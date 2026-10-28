@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Logs
 logs
 *.log
@@ -22,3 +23,44 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+=======
+# 私有报名与个人材料，禁止提交
+private/
+
+# 官方作品信息收集表与团队材料
+*作品信息收集表*.docx
+*团队合照*
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node
+node_modules/
+.next/
+dist/
+build/
+coverage/
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log
+
+# Office temporary files
+~$*
+>>>>>>> 36b327f61ac9d1149dda2dd3d9b35c180f5fd97d
