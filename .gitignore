@@ -19,6 +19,8 @@ dist-ssr
 .idea
 .DS_Store
 *.suo
+desktop.ini
+package-lock.json
 *.ntvs*
 *.njsproj
 *.sln
