@@ -1,6 +1,6 @@
 # WeaveTime（织时）
 
-> Y_Cubed 团队参加第十一届华为 ICT 大赛中国创新赛赛题 2 的作品仓库。
+> Ycubed 团队参加第十一届华为 ICT 大赛中国创新赛赛题 2 的作品仓库。
 
 WeaveTime 是一款面向大学生与课程项目小组的日程规划 Agent。它把课程、DDL、比赛任务和个人约束编织成可执行的一周计划，并在计划被打断时进行最小改动的重规划。
 
@@ -34,6 +34,16 @@ WeaveTime 是一款面向大学生与课程项目小组的日程规划 Agent。�
 - [ ] 动态重规划与评测
 - [ ] 在线 Demo 与演示视频
 - [ ] 初赛材料定稿
+
+## 产品目标
+
+把零散任务转化为一份：
+
+- **可执行**：任务拆解到具体的日期和时间段；
+- **可校验**：不冲突、不超负荷、依赖顺序正确；
+- **可解释**：每个安排都有原因和来源依据；
+- **可调整**：发生中断时尽量少改原有安排；
+- **可复盘**：根据完成情况改进下一次规划。
 
 ## 核心流程
 
@@ -80,7 +90,6 @@ Ycubed_WeaveTime/
 │     ├─ WeekPlanBoard.tsx    # 周计划可视化区
 │     └─ ExplanationPanel.tsx # 解释区（理由 / 依据 / 置信度 / 校验）
 ├─ docs/
-│  ├─ 00-strategy-and-award-path.md
 │  ├─ 01-product-scope.md
 │  ├─ 02-cloud-platform-checklist.md
 │  ├─ 03-user-flow-and-scenarios.md
@@ -108,7 +117,6 @@ npm run lint     # ESLint
 
 ## 产品文档
 
-- [参赛策略备忘](docs/00-strategy-and-award-path.md)
 - [产品范围 v1.0](docs/01-product-scope.md)
 - [华为云 / AgentArts / MaaS 开通与资源清单](docs/02-cloud-platform-checklist.md)
 - [用户流程与典型日程场景](docs/03-user-flow-and-scenarios.md)
@@ -123,7 +131,7 @@ npm run lint     # ESLint
 | 方可圆 | 队长 / 产品与 Agent 架构 | 产品范围、AgentArts 编排、系统集成、材料与答辩 |
 | 李丹阳 | 算法与工具开发 | 约束模型、排程算法、MCP/工具、知识库与评测 |
 | 任俊瑶 | 前端与用户体验 | 可视化 Demo、交互设计、用户测试、视频与展示 |
-| 刘汉强老师 | 指导教师 | 报名信息中的指导教师 |
+| 刘汉强老师 | 指导教师 | 指导学生完成选题、技术路线设计和答辩准备 |
 
 ## 环境变量
 
@@ -135,20 +143,20 @@ Copy-Item .env.example .env
 
 真实密钥只保存在本地 `.env`，不得提交到 GitHub。AgentArts 和 MaaS 的实际变量名以官方 SDK / 控制台说明为准。
 
-## 数据与隐私
+## 开发说明
 
-- 公开仓库只使用脱敏演示数据；
-- 不提交个人日历、手机号、学号、团队合照或 API Key；
-- 用户可清空演示数据；
-- 涉及真实用户测试时，仅收集完成项目所必需的信息。
+项目处于初始化阶段。安装、运行、测试和部署命令会在首个可运行版本完成后补充。
 
 ## 比赛信息
 
 - 赛事：第十一届华为 ICT 大赛中国创新赛
 - 赛题：赛题 2“基于华为云 AgentArts 智能体开发平台的 Agent 设计和应用”
-- 团队：Y_Cubed
+- 团队：Ycubed
 - 作品：织时 WeaveTime
 
+## 数据安全
+
+公开仓库仅使用脱敏演示数据，API Key 等敏感信息不得提交。
 ## 许可证
 
 本项目采用 [MIT License](LICENSE)。
