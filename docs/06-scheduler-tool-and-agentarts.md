@@ -209,13 +209,15 @@ python -m weavetime.cli data/cases.json --export out/ # 导出计划 JSON
 
 ## 7. 接入 AgentArts 作为可调用工具
 
-> 平台对自定义工具的具体格式（OpenAPI / URL+参数 / MCP）以控制台实际要求为准，下面按最常见的 HTTP 工具写法准备，11/1 接入时按平台提示微调。
+> **控制台实测（10/29）**：应用入口在「开发中心 → 智能体管理」，工具/Skill 配置在「开发配置」，部署在「智能体运行时」，对外访问走「网关」。
+> 也就是说，注册路径是：**智能体管理 → 选择 `weavetime-planner-v0` → 工具/Skill → 新增自定义工具（HTTP）→ 填 URL 与参数 → 保存并发版**；调用链在「观测」里看。
+> 平台对自定义工具的具体格式（OpenAPI / URL+参数 / MCP）以页面要求为准，下面按最常见的 HTTP 工具写法准备。
 
-**前置条件**：AgentArts 要能访问到这个服务，所以需要公网地址。三条路，按优先级：
+**前置条件**：AgentArts 要能访问到这个服务，所以需要公网地址（当前运行时已有网关域名，但那是 AgentArts 侧入口，不等于能访问我们的服务）。三条路，按优先级：
 
 1. 部署到华为云 ECS（2C4G 足够），绑定域名或 IP——**决赛要求可公网访问，迟早要做**；
 2. 内网穿透（cpolar / frp）临时演示，仅限开发期；
-3. 平台若支持"本地/MCP 托管"，按平台要求注册。
+3. 平台若支持"自定义工具/MCP 托管"，按平台要求注册（需在"开发配置"里确认）。
 
 **工具描述写法**（给模型的工具说明，直接可用）：
 
@@ -259,5 +261,42 @@ python -m weavetime.cli data/cases.json --export out/ # 导出计划 JSON
 | 5 条测试样例 | ✅ 完成（`backend/data/cases.json`） |
 | 校验器骨架 | ✅ 完成并覆盖 13 类规则（`validator.py`） |
 | 第一版排程工具 + 单元测试 | ✅ 完成，59 个测试全过 |
-| 封装为 AgentArts 可调用服务 | ✅ 本地服务完成（`service.py` + `openapi.yaml`）；平台注册待 11/1 |
+| 封装为 AgentArts 可调用服务 | ✅ 本地服务完成（`service.py` + `openapi.yaml`）；平台注册待 10/31 |
 | 相同输入结果稳定 | ✅ 已用测试与指纹证明 |
+
+---
+
+## 10. 与 AgentArts 当前输出包的对齐（10/30 补充）
+
+队长 10/30 的首跑返回了 `tasks`、`schedule_draft`、`validation_result`、`need_confirmation`、`clarifying_questions` 五个字段。它和排程工具的边界必须写死，否则 10/31 联调一定返工。
+
+**边界原则**：Agent 负责“把话变成参数 + 把结果讲给人听”，排程工具只负责“给定参数算计划”。两边用同一套字段，不做二次翻译。
+
+| Agent 输出字段 | 来源 | 与工具的对应关系 |
+|---|---|---|
+| `tasks[]` | 理解 Agent 从对话抽取 | 直接作为 `/v1/schedule` 的 `tasks`；字段名必须一致（`estimateMinutes` / `dependsOn` / `constraintLevel`） |
+| `constraints` | 对话中的作息与偏好 | 直接作为请求的 `constraints` |
+| `schedule_draft` | **工具返回** | 等于工具返回的 `plan.blocks`，不要模型自己重写时间 |
+| `validation_result` | **工具返回** | 由 `plan.issues` + `plan.summary` 组成，`status` 取 `passed` / `failed` / `not_run` |
+| `need_confirmation` | 工具返回推导 | `plan.unscheduled` 非空 或 `errorCount > 0` 时为 `true` |
+| `clarifying_questions[]` | 理解 Agent 生成 | 采用对象结构（与 10/30 实测一致），不再退回字符串数组 |
+
+`clarifying_questions` 建议结构（前端可直接渲染）：
+
+```json
+{
+  "question": "实验报告大概要写几个小时？",
+  "options": ["4 小时", "6 小时", "不确定"],
+  "allowFreeText": true,
+  "relatedTaskId": "t_report",
+  "why": "时长决定能否在截止前排完"
+}
+```
+
+**三条硬规则（写进主 Agent 提示词）**
+
+1. `schedule_draft` 的时间只能来自工具返回，**模型不得自行编造或微调**；
+2. `validation_result.status` 只能是 `not_run` / `passed` / `failed`；工具没调用就必须是 `not_run`，不许伪造成 `passed`；
+3. `unscheduled` 非空时，`need_confirmation` 必须为 `true`，并把 `reason` 原样转述。
+
+> 10/30 首跑已经做对了第 2 条（缺信息时返回空计划 + `not_run`），保持这个习惯。

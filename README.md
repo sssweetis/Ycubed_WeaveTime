@@ -129,9 +129,11 @@ npm run lint     # ESLint
 - [前端线框说明](docs/04-frontend-wireframe.md)
 - [AgentArts 工作区开通与能力整理（手动操作手册）](docs/05-agentarts-workspace-checklist.md)
 - [排程工具设计与 AgentArts 接入说明](docs/06-scheduler-tool-and-agentarts.md)
+- [成本控制规则](docs/07-cost-control.md)
+- [AgentArts 控制台实测记录（10/29）](docs/evidence/agentarts/20261029-platform-notes.md)
 - [后端运行说明](backend/README.md)
 - [证据归档规范](docs/evidence/README.md)
-- [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)
+- [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)、[10-30](docs/logs/2026-10-30.md)
 
 ## 团队与分工
 
