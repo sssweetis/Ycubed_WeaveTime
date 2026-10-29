@@ -29,6 +29,9 @@ WeaveTime 是一款面向大学生与课程项目小组的日程规划 Agent。�
 - [x] 产品范围 v1.0、团队信息、README、许可证与环境变量模板
 - [x] 用户流程 S0–S7 + 3 个典型日程场景
 - [x] 前端项目骨架：首页、对话区、周计划区、解释区（线框 + Mock 数据）
+- [x] 任务/约束 JSON 结构与 5 条测试样例
+- [x] 确定性排程工具与校验器（59 个单元测试通过）
+- [x] 排程工具本地 HTTP 服务与 OpenAPI 描述
 - [ ] AgentArts 工作区与最小工作流
 - [ ] 一周计划端到端闭环
 - [ ] 动态重规划与评测
@@ -76,6 +79,7 @@ Ycubed_WeaveTime/
 ├─ README.md
 ├─ LICENSE
 ├─ .env.example
+├─ .gitignore
 ├─ index.html                 # Vite 入口
 ├─ src/
 │  ├─ App.tsx                 # 首页 / 工作台路由与对话状态
@@ -89,14 +93,16 @@ Ycubed_WeaveTime/
 │     ├─ ChatPanel.tsx        # 对话协商区
 │     ├─ WeekPlanBoard.tsx    # 周计划可视化区
 │     └─ ExplanationPanel.tsx # 解释区（理由 / 依据 / 置信度 / 校验）
+├─ backend/                   # 排程工具与校验器（Python，零第三方依赖）
+│  ├─ weavetime/              # 数据结构 / 排程 / 校验 / HTTP 服务
+│  ├─ data/cases.json         # 5 条脱敏测试样例
+│  ├─ tests/                  # 59 个单元测试
+│  └─ openapi.yaml            # 工具注册用的 OpenAPI 描述
 ├─ docs/
-│  ├─ 01-product-scope.md
-│  ├─ 02-cloud-platform-checklist.md
-│  ├─ 03-user-flow-and-scenarios.md
-│  ├─ 04-frontend-wireframe.md
-│  ├─ evidence/
+│  ├─ 00-06 系列设计与操作文档
+│  ├─ evidence/               # 截图与评测证据（脱敏）
 │  ├─ internal/
-│  └─ logs/
+│  └─ logs/                   # 每日工作日志
 └─ private/                   # 个人信息与报名材料，不进入 GitHub
 ```
 
@@ -121,8 +127,11 @@ npm run lint     # ESLint
 - [华为云 / AgentArts / MaaS 开通与资源清单](docs/02-cloud-platform-checklist.md)
 - [用户流程与典型日程场景](docs/03-user-flow-and-scenarios.md)
 - [前端线框说明](docs/04-frontend-wireframe.md)
+- [AgentArts 工作区开通与能力整理（手动操作手册）](docs/05-agentarts-workspace-checklist.md)
+- [排程工具设计与 AgentArts 接入说明](docs/06-scheduler-tool-and-agentarts.md)
+- [后端运行说明](backend/README.md)
 - [证据归档规范](docs/evidence/README.md)
-- [工作日志](docs/logs/)
+- [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)
 
 ## 团队与分工
 
@@ -143,9 +152,20 @@ Copy-Item .env.example .env
 
 真实密钥只保存在本地 `.env`，不得提交到 GitHub。AgentArts 和 MaaS 的实际变量名以官方 SDK / 控制台说明为准。
 
+## 本地运行（排程工具）
+
+```bash
+cd backend
+python -m unittest discover -s tests -t .   # 59 个测试
+python -m weavetime.cli data/cases.json     # 跑 5 条样例
+python -m weavetime.service                 # 启动 HTTP 服务（127.0.0.1:8000）
+```
+
+只依赖 Python 3.10 标准库，无需安装第三方包。接口与设计见 [backend/README.md](backend/README.md) 与 [docs/06](docs/06-scheduler-tool-and-agentarts.md)。
+
 ## 开发说明
 
-项目处于初始化阶段。安装、运行、测试和部署命令会在首个可运行版本完成后补充。
+后端排程核心已可运行；AgentArts 编排与前端 Demo 开发中。
 
 ## 比赛信息
 

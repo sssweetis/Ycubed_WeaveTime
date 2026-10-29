@@ -1,0 +1,291 @@
+openapi: 3.0.3
+info:
+  title: 织时 WeaveTime 排程工具
+  version: 1.0.0
+  description: |
+    把结构化任务与固定安排排成一周计划，并用确定性规则校验冲突、依赖、截止与负荷。
+
+    - 相同输入 -> 相同输出（服务端保证，可用 planFingerprint 现场比对）
+    - 只做排程与校验，不生成自然语言解释；解释字段随计划一起返回
+    - 放不下时不硬塞：返回 unscheduled 列表与可选动作
+
+    用途：注册为 AgentArts 自定义工具 / MCP 服务。接入前请把 servers 改为实际可公网访问的地址。
+servers:
+  - url: http://127.0.0.1:8000
+    description: 本地开发
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: 健康检查
+      responses:
+        "200":
+          description: 服务可用
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  toolVersion: { type: string }
+                  schemaVersion: { type: string }
+
+  /v1/schema:
+    get:
+      operationId: getSchema
+      summary: 字段说明（给工具配置与调试用）
+      responses:
+        "200":
+          description: 接口与字段结构
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /v1/schedule:
+    post:
+      operationId: scheduleWeek
+      summary: 生成一周计划
+      description: |
+        输入任务、固定事件与约束，返回时间块、未排入任务、校验问题与汇总指标。
+        error.code=SCHEMA_ERROR 时，按 error.details[].path 修正字段后重试。
+        unscheduled 非空时必须把 reason 原样转告用户，不得自行改写或忽略。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleRequest"
+      responses:
+        "200":
+          description: 排程成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleResponse"
+        "400":
+          description: 输入结构错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/validate:
+    post:
+      operationId: validatePlan
+      summary: 校验已有计划
+      description: 传入 blocks 与原始输入，返回违约列表，不重新排程。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ScheduleRequest"
+                - type: object
+                  properties:
+                    blocks:
+                      type: array
+                      items:
+                        $ref: "#/components/schemas/PlanBlock"
+      responses:
+        "200":
+          description: 校验结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  issues:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Issue"
+                  summary:
+                    type: object
+                    properties:
+                      errorCount: { type: integer }
+                      warningCount: { type: integer }
+                      hardConstraintSatisfied: { type: boolean }
+        "400":
+          description: 输入结构错误
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    ScheduleRequest:
+      type: object
+      required: [constraints, tasks]
+      properties:
+        schemaVersion: { type: string, example: "1.0.0" }
+        constraints:
+          $ref: "#/components/schemas/Constraints"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Task"
+
+    Constraints:
+      type: object
+      required: [horizonStart]
+      properties:
+        horizonStart: { type: string, format: date-time, example: "2026-10-26T00:00:00+08:00" }
+        horizonDays: { type: integer, minimum: 1, maximum: 31, default: 7 }
+        sleepStart: { type: string, example: "23:30" }
+        sleepEnd: { type: string, example: "07:30" }
+        workWindowStart: { type: string, example: "08:00" }
+        workWindowEnd: { type: string, example: "23:00" }
+        dailyTaskLimitMinutes: { type: integer, default: 360 }
+        focusBlockMinutes: { type: integer, default: 90 }
+        bufferMinutes: { type: integer, default: 15 }
+        preferredFocusWindows:
+          type: array
+          items:
+            type: array
+            items: { type: string }
+            example: ["09:00", "11:30"]
+        noWorkDays:
+          type: array
+          items: { type: integer, minimum: 1, maximum: 7 }
+        granularityMinutes: { type: integer, default: 15 }
+
+    Task:
+      type: object
+      required: [id, title, estimateMinutes]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        deadline: { type: string, format: date-time, nullable: true }
+        estimateMinutes: { type: integer, minimum: 15, maximum: 1440 }
+        estimateSource:
+          type: string
+          enum: [user, model, history]
+          default: user
+        priority:
+          type: string
+          enum: [high, medium, low]
+          default: medium
+        splittable: { type: boolean, default: true }
+        minChunkMinutes: { type: integer, default: 30 }
+        maxChunkMinutes: { type: integer, nullable: true }
+        dependsOn:
+          type: array
+          items: { type: string }
+        constraintLevel:
+          type: string
+          enum: [hard, soft]
+          default: hard
+        locked: { type: boolean, default: false }
+        start: { type: string, format: date-time, nullable: true }
+        end: { type: string, format: date-time, nullable: true }
+        sourceText: { type: string, nullable: true }
+        missing:
+          type: array
+          items: { type: string }
+
+    Event:
+      type: object
+      required: [id, title, start, end]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        recurrence:
+          type: string
+          enum: [none, daily, weekly]
+          default: none
+        locked: { type: boolean, default: true }
+
+    PlanBlock:
+      type: object
+      properties:
+        taskId: { type: string }
+        taskTitle: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        chunkIndex: { type: integer }
+        chunkMinutes: { type: integer }
+        reason: { type: string, description: 为什么排在这里 }
+        evidence: { type: string, description: 依据来源：用户输入 / 系统估计 / 历史记录 }
+        confidence: { type: string, enum: [high, medium, low] }
+
+    UnscheduledTask:
+      type: object
+      properties:
+        taskId: { type: string }
+        taskTitle: { type: string }
+        reasonCode:
+          type: string
+          enum: [NO_SLOT_BEFORE_DEADLINE, DAILY_LIMIT, NO_FREE_TIME, DEPENDENCY_BLOCKED]
+        reason: { type: string }
+        placedMinutes: { type: integer }
+        remainingMinutes: { type: integer }
+        options:
+          type: array
+          items: { type: string }
+
+    Issue:
+      type: object
+      properties:
+        code: { type: string }
+        severity: { type: string, enum: [error, warning, info] }
+        message: { type: string }
+        taskIds:
+          type: array
+          items: { type: string }
+
+    ScheduleResponse:
+      type: object
+      properties:
+        toolVersion: { type: string }
+        schemaVersion: { type: string }
+        requestFingerprint: { type: string }
+        planFingerprint: { type: string }
+        plan:
+          type: object
+          properties:
+            blocks:
+              type: array
+              items:
+                $ref: "#/components/schemas/PlanBlock"
+            unscheduled:
+              type: array
+              items:
+                $ref: "#/components/schemas/UnscheduledTask"
+            issues:
+              type: array
+              items:
+                $ref: "#/components/schemas/Issue"
+            summary:
+              type: object
+              properties:
+                blockCount: { type: integer }
+                scheduledMinutes: { type: integer }
+                unscheduledCount: { type: integer }
+                errorCount: { type: integer }
+                warningCount: { type: integer }
+                hardConstraintSatisfied: { type: boolean }
+                maxDailyLoadMinutes: { type: integer }
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: SCHEMA_ERROR }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  path: { type: string }
+                  message: { type: string }

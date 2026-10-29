@@ -1,0 +1,153 @@
+# WeaveTime 排程工具（后端 v1）
+
+排程与校验的确定性实现，**零第三方依赖**（只用 Python 3.10 标准库），任何一台装了 Python 的电脑都能直接跑。
+
+设计说明见 [`docs/06-scheduler-tool-and-agentarts.md`](../docs/06-scheduler-tool-and-agentarts.md)。
+
+---
+
+## 快速开始
+
+```bash
+cd backend
+
+# 1) 跑全部测试样例，看摘要
+python -m weavetime.cli data/cases.json
+
+# 2) 跑单元测试（59 个）
+python -m unittest discover -s tests -t .
+
+# 3) 稳定性检查：每个样例跑 3 次，比对指纹
+python -m weavetime.cli data/cases.json --stability 3
+
+# 4) 启动 HTTP 服务（默认 127.0.0.1:8000）
+python -m weavetime.service
+```
+
+Windows PowerShell 指定端口：
+
+```powershell
+$env:WEAVETIME_PORT="8000"; python -m weavetime.service
+```
+
+---
+
+## 目录结构
+
+```
+backend/
+├── weavetime/
+│   ├── timeutil.py     时间解析、区间运算、canonical JSON、指纹
+│   ├── models.py       数据结构 + JSON 解析（未知字段直接报错）
+│   ├── scheduler.py    排程器 v1（确定性贪心）
+│   ├── validator.py    校验器（13 类规则）
+│   ├── service.py      HTTP 服务（stdlib http.server）
+│   └── cli.py          命令行入口
+├── data/cases.json     5 条测试样例
+├── tests/              59 个单元测试
+└── openapi.yaml        工具注册用的 OpenAPI 描述
+```
+
+---
+
+## 测试样例
+
+| id | 场景 | 考察点 |
+|---|---|---|
+| `case_a` | 竞赛冲刺周 | 固定课表、任务拆分、软硬约束、睡眠保护 |
+| `case_b` | 考试周 + 跨人依赖 | 外部依赖、依赖顺序、考试前倒排 |
+| `case_c` | 多 DDL 冲突 | 过载识别、敢说"排不下"、硬任务不部分塞入 |
+| `case_d` | 极简输入 | 缺字段标注、系统估计证据、可解释字段 |
+| `case_e` | 不可行 + 依赖阻塞 | 原因码、依赖阻塞、软任务仍可排 |
+
+样例全部为脱敏演示数据，不含任何真实个人信息。
+
+---
+
+## 命令行
+
+```bash
+python -m weavetime.cli data/cases.json                 # 摘要表
+python -m weavetime.cli data/cases.json --case case_a   # 单个样例完整计划
+python -m weavetime.cli data/cases.json --validate      # 只看校验问题
+python -m weavetime.cli data/cases.json --stability 3   # 稳定性检查
+python -m weavetime.cli data/cases.json --export out/   # 导出计划 JSON
+```
+
+---
+
+## HTTP 接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/healthz` | 健康检查 |
+| GET | `/v1/schema` | 字段说明 |
+| POST | `/v1/schedule` | 排程 |
+| POST | `/v1/validate` | 校验已有计划 |
+
+调用示例（PowerShell）：
+
+```powershell
+$body = Get-Content -Raw data/cases.json | ConvertFrom-Json
+$req = $body.cases[0].request | ConvertTo-Json -Depth 20 -Compress
+Invoke-RestMethod -Uri http://127.0.0.1:8000/v1/schedule -Method POST `
+  -Body $req -ContentType "application/json; charset=utf-8"
+```
+
+或 Python：
+
+```python
+import json, urllib.request
+
+case = json.load(open("data/cases.json", encoding="utf-8"))["cases"][0]
+req = urllib.request.Request(
+    "http://127.0.0.1:8000/v1/schedule",
+    data=json.dumps(case["request"]).encode("utf-8"),
+    headers={"Content-Type": "application/json"},
+)
+with urllib.request.urlopen(req) as resp:
+    payload = json.load(resp)
+print(payload["planFingerprint"], payload["plan"]["summary"])
+```
+
+响应要点：
+
+- `requestFingerprint` / `planFingerprint`：与时间无关的指纹，同一请求两次调用完全相同；
+- `plan.blocks[]`：每块带 `reason` / `evidence` / `confidence`；
+- `plan.unscheduled[]`：放不下的任务，带 `reasonCode` 与可选动作；
+- `plan.issues[]`：校验问题，`error` 级别的存在即表示硬约束未满足。
+
+错误格式：
+
+```json
+{"error": {"code": "SCHEMA_ERROR", "message": "...", "details": [{"path": "$.constraints.horizonStart", "message": "..."}]}}
+```
+
+---
+
+## 设计要点
+
+1. **模型不参与"排得对不对"的判断**：排程与校验都是确定性代码，可测试、可复现。
+2. **同一时间段不会被放两次**：每放一块都从可用时段中扣除。
+3. **硬约束任务不接受"部分排入"**：放不下就整体撤销并说明原因，避免计划看起来完成了实际没有。
+4. **不可拆分任务忽略专注上限**：整块放入，否则进 `unscheduled`。
+5. **不输出时间戳**：计划里没有任何与运行时刻相关的字段，保证指纹稳定。
+
+---
+
+## 常见问题
+
+| 现象 | 处理 |
+|---|---|
+| `ModuleNotFoundError: weavetime` | 必须在 `backend/` 目录下运行，或设置 `PYTHONPATH` 指向 `backend/` |
+| 端口被占用 | 设 `WEAVETIME_PORT=8010` 换端口 |
+| 中文乱码 | 终端编码设为 UTF-8；HTTP 响应已声明 `charset=utf-8` |
+| 想接真实模型 | 本工具不调用大模型；模型调用在 AgentArts 侧完成，本服务只负责排程与校验 |
+
+---
+
+## 下一步
+
+- 11/1：注册为 AgentArts 自定义工具（需要公网地址，`openapi.yaml` 已备好）；
+- 11/2：补日历读取与计划提交接口；
+- 11/8：实现最小改动重规划（输出 `ChangeSet`）。

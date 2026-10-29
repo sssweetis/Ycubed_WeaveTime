@@ -1,0 +1,421 @@
+{
+  "meta": {
+    "name": "织时 WeaveTime 排程工具测试样例",
+    "version": "1.0.0",
+    "date": "2026-10-29",
+    "owner": "李丹阳",
+    "note": "5 条样例对应 docs/03 第 5 节的三个真实场景 + 极简输入 + 不可行/依赖阻塞。全部数据为脱敏演示数据。",
+    "horizonWeek1Monday": "2026-10-26",
+    "horizonWeek2Monday": "2026-11-09"
+  },
+  "cases": [
+    {
+      "id": "case_a",
+      "name": "竞赛冲刺周：固定课表 + 依赖 + 偏好",
+      "testsWhat": "常规规划、锁定事件、任务拆分、软硬约束区分、睡眠时段保护",
+      "request": {
+        "constraints": {
+          "horizonStart": "2026-10-26T00:00:00+08:00",
+          "horizonDays": 7,
+          "sleepStart": "23:30",
+          "sleepEnd": "07:30",
+          "workWindowStart": "08:00",
+          "workWindowEnd": "23:00",
+          "dailyTaskLimitMinutes": 360,
+          "focusBlockMinutes": 90,
+          "bufferMinutes": 15
+        },
+        "events": [
+          {
+            "id": "e_ml_class",
+            "title": "机器学习课",
+            "start": "2026-10-26T08:00:00+08:00",
+            "end": "2026-10-26T09:40:00+08:00",
+            "recurrence": "weekly",
+            "locked": true
+          },
+          {
+            "id": "e_club",
+            "title": "社团活动",
+            "start": "2026-10-28T19:00:00+08:00",
+            "end": "2026-10-28T21:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          },
+          {
+            "id": "e_lab_meeting",
+            "title": "实验室组会",
+            "start": "2026-10-29T14:00:00+08:00",
+            "end": "2026-10-29T16:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          },
+          {
+            "id": "e_gym",
+            "title": "健身",
+            "start": "2026-10-31T15:00:00+08:00",
+            "end": "2026-10-31T17:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          }
+        ],
+        "tasks": [
+          {
+            "id": "t_report",
+            "title": "人工智能实验报告",
+            "deadline": "2026-10-30T18:00:00+08:00",
+            "estimateMinutes": 360,
+            "priority": "high",
+            "splittable": true,
+            "minChunkMinutes": 45,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "user",
+            "sourceText": "周五前交实验报告"
+          },
+          {
+            "id": "t_entry_form",
+            "title": "竞赛作品信息表",
+            "deadline": "2026-10-30T18:00:00+08:00",
+            "estimateMinutes": 120,
+            "priority": "high",
+            "splittable": false,
+            "minChunkMinutes": 60,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "user",
+            "sourceText": "30 号要交作品信息表"
+          },
+          {
+            "id": "t_contest_dev",
+            "title": "竞赛代码开发",
+            "deadline": "2026-11-01T22:00:00+08:00",
+            "estimateMinutes": 360,
+            "priority": "medium",
+            "splittable": true,
+            "minChunkMinutes": 60,
+            "dependsOn": [],
+            "constraintLevel": "soft",
+            "estimateSource": "model",
+            "missing": ["本周是否必须完成"]
+          },
+          {
+            "id": "t_listening",
+            "title": "六级听力练习",
+            "deadline": "2026-11-01T22:00:00+08:00",
+            "estimateMinutes": 90,
+            "priority": "low",
+            "splittable": true,
+            "minChunkMinutes": 30,
+            "maxChunkMinutes": 30,
+            "dependsOn": [],
+            "constraintLevel": "soft",
+            "estimateSource": "user"
+          }
+        ]
+      },
+      "expect": {
+        "allHardScheduled": true,
+        "errorCount": 0,
+        "reportFinishedBeforeDeadline": true,
+        "noBlocksInSleepWindow": true,
+        "noOverlap": true,
+        "maxDailyLoadMinutesAtMost": 360
+      }
+    },
+    {
+      "id": "case_b",
+      "name": "考试周 + 跨人依赖：等待队友数据",
+      "testsWhat": "外部依赖、依赖顺序、考试前倒排、软截止风险提示",
+      "request": {
+        "constraints": {
+          "horizonStart": "2026-11-09T00:00:00+08:00",
+          "horizonDays": 7,
+          "sleepStart": "23:30",
+          "sleepEnd": "07:30",
+          "workWindowStart": "08:00",
+          "workWindowEnd": "23:00",
+          "dailyTaskLimitMinutes": 360,
+          "focusBlockMinutes": 90,
+          "bufferMinutes": 15
+        },
+        "events": [
+          {
+            "id": "e_morning_class",
+            "title": "早课",
+            "start": "2026-11-09T08:00:00+08:00",
+            "end": "2026-11-09T09:40:00+08:00",
+            "recurrence": "daily",
+            "locked": true
+          },
+          {
+            "id": "e_team_meeting",
+            "title": "小组线上会",
+            "start": "2026-11-09T20:00:00+08:00",
+            "end": "2026-11-09T21:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          }
+        ],
+        "tasks": [
+          {
+            "id": "t_teammate_data",
+            "title": "等待并整理队友实验数据",
+            "deadline": "2026-11-10T12:00:00+08:00",
+            "estimateMinutes": 30,
+            "priority": "high",
+            "minChunkMinutes": 30,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "model",
+            "missing": ["队友实际交付时间"],
+            "sourceText": "等队友 10 号给数据"
+          },
+          {
+            "id": "t_ppt",
+            "title": "小组项目 PPT",
+            "deadline": "2026-11-12T22:00:00+08:00",
+            "estimateMinutes": 180,
+            "priority": "medium",
+            "minChunkMinutes": 45,
+            "dependsOn": ["t_teammate_data"],
+            "constraintLevel": "hard",
+            "estimateSource": "user"
+          },
+          {
+            "id": "t_math_review",
+            "title": "高数复习",
+            "deadline": "2026-11-11T09:00:00+08:00",
+            "estimateMinutes": 480,
+            "priority": "high",
+            "minChunkMinutes": 60,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "user"
+          },
+          {
+            "id": "t_physics_review",
+            "title": "大学物理复习",
+            "deadline": "2026-11-13T09:00:00+08:00",
+            "estimateMinutes": 360,
+            "priority": "high",
+            "minChunkMinutes": 60,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "user"
+          }
+        ]
+      },
+      "expect": {
+        "allHardScheduled": true,
+        "errorCount": 0,
+        "dependencyOrderRespected": true,
+        "mathFinishedBeforeExam": true
+      }
+    },
+    {
+      "id": "case_c",
+      "name": "多 DDL 冲突 + 突发会议：必须敢说排不下",
+      "testsWhat": "过载识别、不可行说明、软任务可放弃、突发事件避让",
+      "request": {
+        "constraints": {
+          "horizonStart": "2026-10-26T00:00:00+08:00",
+          "horizonDays": 7,
+          "sleepStart": "23:30",
+          "sleepEnd": "07:30",
+          "workWindowStart": "08:00",
+          "workWindowEnd": "23:00",
+          "dailyTaskLimitMinutes": 240,
+          "focusBlockMinutes": 90,
+          "bufferMinutes": 15
+        },
+        "events": [
+          {
+            "id": "e_tutor_tue",
+            "title": "家教兼职",
+            "start": "2026-10-27T19:00:00+08:00",
+            "end": "2026-10-27T21:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          },
+          {
+            "id": "e_tutor_thu",
+            "title": "家教兼职",
+            "start": "2026-10-29T19:00:00+08:00",
+            "end": "2026-10-29T21:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          },
+          {
+            "id": "e_sudden_meeting",
+            "title": "临时会议",
+            "start": "2026-10-27T14:00:00+08:00",
+            "end": "2026-10-27T16:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          },
+          {
+            "id": "e_rest",
+            "title": "生病休息",
+            "start": "2026-10-28T08:00:00+08:00",
+            "end": "2026-10-28T12:00:00+08:00",
+            "recurrence": "none",
+            "locked": true
+          }
+        ],
+        "tasks": [
+          {
+            "id": "t_paper",
+            "title": "课程论文",
+            "deadline": "2026-10-30T23:59:00+08:00",
+            "estimateMinutes": 480,
+            "priority": "high",
+            "minChunkMinutes": 60,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "user"
+          },
+          {
+            "id": "t_poster",
+            "title": "社团招新海报",
+            "deadline": "2026-10-30T18:00:00+08:00",
+            "estimateMinutes": 180,
+            "priority": "high",
+            "minChunkMinutes": 45,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "user"
+          },
+          {
+            "id": "t_code_refactor",
+            "title": "竞赛代码重构",
+            "deadline": "2026-10-30T18:00:00+08:00",
+            "estimateMinutes": 480,
+            "priority": "high",
+            "minChunkMinutes": 60,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "model",
+            "missing": ["重构范围"]
+          },
+          {
+            "id": "t_weekly_report",
+            "title": "竞赛周报",
+            "deadline": "2026-10-30T18:00:00+08:00",
+            "estimateMinutes": 90,
+            "priority": "medium",
+            "minChunkMinutes": 30,
+            "dependsOn": [],
+            "constraintLevel": "soft",
+            "estimateSource": "user"
+          }
+        ]
+      },
+      "expect": {
+        "unscheduledAtLeast": 1,
+        "hardTaskNotPartiallyPlaced": true,
+        "expectMissingTaskError": true,
+        "noOverlap": true,
+        "dailyLimitRespected": true,
+        "noForcedPlacementAfterDeadline": true,
+        "note": "硬约束任务放不下时整个不进计划，并由校验器报 MISSING_TASK，这就是'敢说排不下'"
+      }
+    },
+    {
+      "id": "case_d",
+      "name": "极简输入：只有一句话 + 系统估计",
+      "testsWhat": "缺字段时不静默填充、evidence 标注为系统估计、可解释字段完整",
+      "request": {
+        "constraints": {
+          "horizonStart": "2026-10-26T00:00:00+08:00",
+          "horizonDays": 7
+        },
+        "events": [],
+        "tasks": [
+          {
+            "id": "t_report",
+            "title": "人工智能实验报告",
+            "deadline": "2026-10-30T18:00:00+08:00",
+            "estimateMinutes": 360,
+            "priority": "high",
+            "minChunkMinutes": 45,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "model",
+            "missing": ["预计时长", "是否需要图表"],
+            "sourceText": "周五前交实验报告"
+          }
+        ]
+      },
+      "expect": {
+        "allHardScheduled": true,
+        "errorCount": 0,
+        "evidenceMarksSystemEstimate": true,
+        "everyBlockHasReason": true
+      }
+    },
+    {
+      "id": "case_e",
+      "name": "不可行 + 依赖阻塞：计划必须给出理由",
+      "testsWhat": "放不下时明确说明、前置任务失败时后继任务不硬排、软任务可正常排入",
+      "request": {
+        "constraints": {
+          "horizonStart": "2026-10-26T00:00:00+08:00",
+          "horizonDays": 7,
+          "sleepStart": "23:30",
+          "sleepEnd": "07:30",
+          "workWindowStart": "08:00",
+          "workWindowEnd": "23:00",
+          "dailyTaskLimitMinutes": 360,
+          "focusBlockMinutes": 90,
+          "bufferMinutes": 15
+        },
+        "events": [],
+        "tasks": [
+          {
+            "id": "t_early_talk",
+            "title": "临时汇报",
+            "deadline": "2026-10-26T09:00:00+08:00",
+            "estimateMinutes": 120,
+            "priority": "high",
+            "minChunkMinutes": 30,
+            "dependsOn": [],
+            "constraintLevel": "hard",
+            "estimateSource": "user"
+          },
+          {
+            "id": "t_defense_ppt",
+            "title": "答辩 PPT",
+            "deadline": "2026-10-27T18:00:00+08:00",
+            "estimateMinutes": 60,
+            "priority": "medium",
+            "minChunkMinutes": 30,
+            "dependsOn": ["t_early_talk"],
+            "constraintLevel": "hard",
+            "estimateSource": "user"
+          },
+          {
+            "id": "t_vocabulary",
+            "title": "英语单词",
+            "deadline": "2026-10-28T22:00:00+08:00",
+            "estimateMinutes": 60,
+            "priority": "low",
+            "minChunkMinutes": 30,
+            "dependsOn": [],
+            "constraintLevel": "soft",
+            "estimateSource": "user"
+          }
+        ]
+      },
+      "expect": {
+        "reasonCodes": {
+          "t_early_talk": "NO_SLOT_BEFORE_DEADLINE",
+          "t_defense_ppt": "DEPENDENCY_BLOCKED"
+        },
+        "vocabularyScheduled": true,
+        "hardTaskNotPartiallyPlaced": true,
+        "errorsAtLeast": 2
+      }
+    }
+  ]
+}
