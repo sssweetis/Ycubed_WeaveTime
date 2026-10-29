@@ -24,6 +24,12 @@ const confidenceText: Record<PlanBlock['confidence'], string> = {
   low: '低置信',
 };
 
+const priorityText: Record<NonNullable<PlanBlock['priority']>, string> = {
+  high: '高优先级',
+  medium: '中优先级',
+  low: '低优先级',
+};
+
 function formatDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
   const weekday = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][
@@ -62,6 +68,28 @@ export default function ExplanationPanel({ block, checks }: ExplanationPanelProp
             <h4>为什么排在这里</h4>
             <p className="reason-text">{block.reason}</p>
           </div>
+
+          {(block.priority || block.conflictNote) && (
+            <div className="explain-section">
+              <h4>优先级与冲突</h4>
+              <div className="meta-list">
+                {block.priority && (
+                  <div className="meta-row">
+                    <span>优先级</span>
+                    <strong className={`priority-${block.priority}`}>
+                      {priorityText[block.priority]}
+                    </strong>
+                  </div>
+                )}
+                {block.conflictNote && (
+                  <div className="meta-row">
+                    <span>冲突检查</span>
+                    <p>{block.conflictNote}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="explain-section">
             <h4>依据来源</h4>

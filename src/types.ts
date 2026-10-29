@@ -28,6 +28,10 @@ export interface PlanBlock {
   locked?: boolean;
   /** 线框阶段用于展示“系统估计” */
   estimated?: boolean;
+  /** Mock 排程给出的优先级 */
+  priority?: 'high' | 'medium' | 'low';
+  /** Mock 排程的冲突检查说明 */
+  conflictNote?: string;
 }
 
 export interface PlanDeadline {

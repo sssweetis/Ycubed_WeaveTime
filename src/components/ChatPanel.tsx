@@ -96,7 +96,7 @@ export default function ChatPanel({ messages, pending, onSend }: ChatPanelProps)
           <Input.TextArea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="例：周四临时加了一个会，帮我看看原计划还能不能保住…"
+            placeholder="例：周五下午交报告，大概 2 小时…"
             autoSize={{ minRows: 1, maxRows: 4 }}
             onPressEnter={(event) => {
               if (!event.shiftKey) {
@@ -114,12 +114,13 @@ export default function ChatPanel({ messages, pending, onSend }: ChatPanelProps)
               type="primary"
               icon={<SendOutlined />}
               onClick={submit}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || pending}
+              loading={pending}
               aria-label="发送"
             />
           </div>
         </div>
-        <p className="compose-hint">Enter 发送 · Shift + Enter 换行 · 当前为 Mock 对话</p>
+        <p className="compose-hint">Enter 发送 · Shift + Enter 换行 · Mock 排程会生成任务卡</p>
       </div>
     </section>
   );
