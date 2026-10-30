@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Input, Tooltip } from 'antd';
-import { PaperClipOutlined, SendOutlined } from '@ant-design/icons';
+import { Button, Input, Spin, Tooltip } from 'antd';
+import {
+  BugOutlined,
+  PaperClipOutlined,
+  SendOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 import type { ChatMessage } from '../types';
 
 interface ChatPanelProps {
   messages: ChatMessage[];
   pending: boolean;
   onSend: (text: string) => void;
+  onRetry?: () => void;
 }
 
-export default function ChatPanel({ messages, pending, onSend }: ChatPanelProps) {
+export default function ChatPanel({
+  messages,
+  pending,
+  onSend,
+  onRetry,
+}: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -54,7 +65,19 @@ export default function ChatPanel({ messages, pending, onSend }: ChatPanelProps)
                 {message.role === 'user' ? '我' : '织'}
               </span>
               <div className="chat-body">
-                <div className="chat-bubble">{message.text}</div>
+                <div className={`chat-bubble${message.isError ? ' is-error' : ''}`}>
+                  {message.isError && (
+                    <span className="chat-error-head">
+                      <WarningOutlined /> 请求失败
+                    </span>
+                  )}
+                  {message.text}
+                  {message.isError && isLast && onRetry && (
+                    <button type="button" className="retry-button" onClick={onRetry}>
+                      重试
+                    </button>
+                  )}
+                </div>
                 {isLast && message.quickReplies && message.quickReplies.length > 0 && (
                   <div className="quick-replies" aria-label="快捷回答">
                     {message.quickReplies.map((reply) => (
@@ -80,11 +103,9 @@ export default function ChatPanel({ messages, pending, onSend }: ChatPanelProps)
               织
             </span>
             <div className="chat-body">
-              <div className="chat-bubble typing">
-                <span />
-                <span />
-                <span />
-                <em>正在校验约束…</em>
+              <div className="chat-bubble loading-bubble">
+                <Spin size="small" />
+                <em>正在生成计划…</em>
               </div>
             </div>
           </div>
@@ -107,6 +128,15 @@ export default function ChatPanel({ messages, pending, onSend }: ChatPanelProps)
             aria-label="输入你的日程需求"
           />
           <div className="compose-actions">
+            <Tooltip title="模拟一次网络错误">
+              <Button
+                type="text"
+                icon={<BugOutlined />}
+                aria-label="模拟网络错误"
+                onClick={() => onSend('模拟报错')}
+                disabled={pending}
+              />
+            </Tooltip>
             <Tooltip title="线框阶段：附件解析待接入">
               <Button type="text" icon={<PaperClipOutlined />} aria-label="添加附件" />
             </Tooltip>
@@ -120,7 +150,9 @@ export default function ChatPanel({ messages, pending, onSend }: ChatPanelProps)
             />
           </div>
         </div>
-        <p className="compose-hint">Enter 发送 · Shift + Enter 换行 · Mock 排程会生成任务卡</p>
+        <p className="compose-hint">
+          Enter 发送 · Shift + Enter 换行 · Mock API 至少加载 1 秒
+        </p>
       </div>
     </section>
   );

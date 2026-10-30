@@ -52,6 +52,8 @@ export interface ChatMessage {
   role: 'agent' | 'user';
   text: string;
   quickReplies?: string[];
+  /** Mock API 失败时展示错误气泡 */
+  isError?: boolean;
 }
 
 export interface CheckItem {
