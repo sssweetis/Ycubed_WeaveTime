@@ -5,7 +5,10 @@ import {
   HistoryOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import { planDays, samplePrompts } from '../data/mockData';
+import { adaptPlanResponse } from '../api/contractAdapter';
+import { demoPlanResponse, samplePrompts } from '../data/mockData';
+
+const demoPlan = adaptPlanResponse(demoPlanResponse);
 
 interface LandingPageProps {
   onStart: () => void;
@@ -65,27 +68,27 @@ export default function LandingPage({ onStart, onPickPrompt }: LandingPageProps)
             </Button>
           </div>
           <p className="hero-note">
-            当前为 10/29 前端线框版本 · 演示数据已脱敏 · Agent 接口尚未接入
+            当前为 10/31 契约 v1 Mock · 数据来源 examples/demo-response-1031.json
           </p>
         </div>
 
         <div className="hero-preview" aria-label="一周计划缩略预览">
           <div className="preview-head">
             <span>本周计划</span>
-            <span className="preview-range">10/26 – 11/01</span>
+            <span className="preview-range">{demoPlan.rangeLabel}</span>
           </div>
           <div className="preview-grid">
-            {planDays.map((day) => (
+            {demoPlan.days.map((day) => (
               <div className="preview-day" key={day.date}>
                 <span className="preview-day-label">{day.label}</span>
                 <div className="preview-blocks">
                   {day.blocks.map((item) => (
                     <span
-                      key={item.id}
+                      key={item.key}
                       className={`preview-block kind-${item.kind}`}
-                      title={`${item.start} ${item.title}`}
+                      title={`${item.start_time} ${item.taskTitle}`}
                     >
-                      {item.start}
+                      {item.start_time}
                     </span>
                   ))}
                 </div>
@@ -94,13 +97,10 @@ export default function LandingPage({ onStart, onPickPrompt }: LandingPageProps)
           </div>
           <div className="preview-foot">
             <span>
-              <i className="dot dot-hard" /> 固定安排
+              <i className="dot dot-task" /> 硬约束任务
             </span>
             <span>
-              <i className="dot dot-task" /> 可排任务
-            </span>
-            <span>
-              <i className="dot dot-soft" /> 软偏好
+              <i className="dot dot-soft" /> 软约束任务
             </span>
           </div>
         </div>

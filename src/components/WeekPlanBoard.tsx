@@ -1,19 +1,13 @@
-import { LockOutlined } from '@ant-design/icons';
-import type { PlanBlock, PlanDay } from '../types';
+import type { PlanBlockView, PlanDayView } from '../types';
 
 interface WeekPlanBoardProps {
-  days: PlanDay[];
-  selectedId: string | null;
-  onSelect: (block: PlanBlock) => void;
+  days: PlanDayView[];
+  today: string;
+  selectedKey: string | null;
+  onSelect: (block: PlanBlockView) => void;
 }
 
-const kindLabel: Record<PlanBlock['kind'], string> = {
-  hard: '固定安排',
-  task: '可排任务',
-  soft: '软偏好',
-};
-
-const confidenceLabel: Record<PlanBlock['confidence'], string> = {
+const confidenceLabel: Record<PlanBlockView['confidence'], string> = {
   high: '高置信',
   medium: '中置信',
   low: '低置信',
@@ -24,17 +18,18 @@ function toMinutes(time: string): number {
   return hour * 60 + minute;
 }
 
-function dayLoad(day: PlanDay): string {
-  const minutes = day.blocks
-    .filter((item) => item.kind !== 'hard')
-    .reduce((total, item) => total + toMinutes(item.end) - toMinutes(item.start), 0);
-
-  return minutes === 0 ? '无任务' : `任务 ${(minutes / 60).toFixed(1)}h`;
+function dayLoad(day: PlanDayView): string {
+  const minutes = day.blocks.reduce(
+    (total, item) => total + toMinutes(item.end_time) - toMinutes(item.start_time),
+    0,
+  );
+  return minutes === 0 ? '无安排' : `${(minutes / 60).toFixed(1)}h`;
 }
 
 export default function WeekPlanBoard({
   days,
-  selectedId,
+  today,
+  selectedKey,
   onSelect,
 }: WeekPlanBoardProps) {
   return (
@@ -46,13 +41,10 @@ export default function WeekPlanBoard({
         </div>
         <div className="legend" aria-label="图例">
           <span>
-            <i className="dot dot-hard" /> 固定
+            <i className="dot dot-task" /> 硬约束任务
           </span>
           <span>
-            <i className="dot dot-task" /> 任务
-          </span>
-          <span>
-            <i className="dot dot-soft" /> 偏好
+            <i className="dot dot-soft" /> 软约束任务
           </span>
         </div>
       </div>
@@ -61,42 +53,43 @@ export default function WeekPlanBoard({
         <div className="week-grid">
           {days.map((day) => (
             <div
-              className={`week-day${day.date === '2026-10-29' ? ' is-today' : ''}`}
+              className={`week-day${day.date === today ? ' is-today' : ''}`}
               key={day.date}
             >
               <div className="day-head">
                 <div className="day-title">
                   <strong>{day.label}</strong>
                   <span>{day.shortDate}</span>
-                  {day.date === '2026-10-29' && <em className="today-badge">今天</em>}
+                  {day.date === today && <em className="today-badge">今天</em>}
                 </div>
                 <span className="day-load">{dayLoad(day)}</span>
               </div>
 
               <div className="day-blocks">
                 {day.blocks.length === 0 && (
-                  <p className="day-empty">留白，留给休息或缓冲</p>
+                  <p className="day-empty">无排程，留给休息或缓冲</p>
                 )}
 
                 {day.blocks.map((item) => (
                   <button
                     type="button"
-                    key={item.id}
+                    key={item.key}
                     className={`plan-block kind-${item.kind}${
-                      selectedId === item.id ? ' is-selected' : ''
+                      selectedKey === item.key ? ' is-selected' : ''
                     }`}
+                    data-block-key={item.key}
                     onClick={() => onSelect(item)}
-                    aria-pressed={selectedId === item.id}
-                    title={`${item.title} ${item.start}–${item.end}`}
+                    aria-pressed={selectedKey === item.key}
+                    title={`${item.taskTitle} ${item.start_time}–${item.end_time}`}
                   >
                     <span className="block-time">
-                      {item.start} – {item.end}
-                      {item.locked && <LockOutlined aria-label="锁定" />}
+                      {item.start_time} – {item.end_time}
                     </span>
-                    <span className="block-title">{item.title}</span>
+                    <span className="block-title">{item.taskTitle}</span>
                     <span className="block-meta">
-                      {kindLabel[item.kind]} · {confidenceLabel[item.confidence]}
-                      {item.estimated && ' · 系统估计'}
+                      {item.constraintType === 'hard' ? '硬约束' : '软约束'} ·{' '}
+                      {confidenceLabel[item.confidence]}
+                      {item.assumed && ' · 系统估计'}
                     </span>
                   </button>
                 ))}
@@ -114,7 +107,9 @@ export default function WeekPlanBoard({
       </div>
 
       <p className="plan-footnote">
-        点击任意时间块，右侧解释区会给出安排理由、依据来源与置信度。灰色锁定块代表硬约束。
+        点击任意计划块，右侧解释区直接渲染 reason / evidence / confidence 字段；块 key 为
+        {' '}
+        <code>{'${task_id}#${date}#${start_time}'}</code>。
       </p>
     </section>
   );

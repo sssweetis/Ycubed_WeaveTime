@@ -6,10 +6,11 @@ import {
   SendOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
-import type { ChatMessage } from '../types';
+import type { ChatMessage, ClarifyingQuestion } from '../types';
 
 interface ChatPanelProps {
   messages: ChatMessage[];
+  questions: ClarifyingQuestion[];
   pending: boolean;
   onSend: (text: string) => void;
   onRetry?: () => void;
@@ -17,6 +18,7 @@ interface ChatPanelProps {
 
 export default function ChatPanel({
   messages,
+  questions,
   pending,
   onSend,
   onRetry,
@@ -29,7 +31,7 @@ export default function ChatPanel({
     if (node) {
       node.scrollTop = node.scrollHeight;
     }
-  }, [messages, pending]);
+  }, [messages, pending, questions]);
 
   const submit = () => {
     const text = draft.trim();
@@ -78,24 +80,37 @@ export default function ChatPanel({
                     </button>
                   )}
                 </div>
-                {isLast && message.quickReplies && message.quickReplies.length > 0 && (
-                  <div className="quick-replies" aria-label="快捷回答">
-                    {message.quickReplies.map((reply) => (
-                      <button
-                        type="button"
-                        className="quick-reply"
-                        key={reply}
-                        onClick={() => onSend(reply)}
-                      >
-                        {reply}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           );
         })}
+
+        {!pending && questions.length > 0 && (
+          <div className="clarify-card" role="group" aria-label="需要确认的问题">
+            {questions.map((question) => (
+              <div className="clarify-item" key={question.id}>
+                <p>{question.question}</p>
+                {question.options.length > 0 && (
+                  <div className="quick-replies">
+                    {question.options.map((option) => (
+                      <button
+                        type="button"
+                        className="quick-reply"
+                        key={option.id}
+                        onClick={() => onSend(option.label)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {question.free_input && (
+                  <span className="clarify-hint">也可以直接在输入框补充</span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
 
         {pending && (
           <div className="chat-row is-agent" aria-live="polite">
@@ -117,7 +132,7 @@ export default function ChatPanel({
           <Input.TextArea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="例：周五下午交报告，大概 2 小时…"
+            placeholder="例：周五交报告，大概 2 小时…"
             autoSize={{ minRows: 1, maxRows: 4 }}
             onPressEnter={(event) => {
               if (!event.shiftKey) {

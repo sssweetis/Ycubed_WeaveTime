@@ -1,63 +1,115 @@
 export type View = 'home' | 'workspace';
 
-export type BlockKind = 'hard' | 'task' | 'soft';
+export type Priority = 'low' | 'medium' | 'high' | 'urgent';
+
+export type ConstraintType = 'hard' | 'soft';
 
 export type Confidence = 'high' | 'medium' | 'low';
 
-export interface Evidence {
-  /** 来源名称，如“用户输入”“课程表”“知识库 · 实验报告模板” */
-  source: string;
-  /** 可追溯的片段或说明 */
-  detail: string;
-}
+export type ValidationStatus = 'not_run' | 'pass' | 'fail';
 
-export interface PlanBlock {
+/** 对外契约：docs/05-data-contract.md + schemas/plan.schema.json */
+export interface ClarifyingOption {
   id: string;
-  title: string;
-  /** ISO 日期，如 2026-10-29 */
-  date: string;
-  /** HH:mm */
-  start: string;
-  /** HH:mm */
-  end: string;
-  kind: BlockKind;
-  reason: string;
-  evidence: Evidence[];
-  confidence: Confidence;
-  /** 硬约束是否为锁定项 */
-  locked?: boolean;
-  /** 线框阶段用于展示“系统估计” */
-  estimated?: boolean;
-  /** Mock 排程给出的优先级 */
-  priority?: 'high' | 'medium' | 'low';
-  /** Mock 排程的冲突检查说明 */
-  conflictNote?: string;
+  label: string;
 }
 
-export interface PlanDeadline {
+export interface ClarifyingQuestion {
+  id: string;
+  question: string;
+  options: ClarifyingOption[];
+  free_input: boolean;
+}
+
+export interface Task {
+  task_id: string;
+  title: string;
+  deadline: string;
+  priority: Priority;
+  estimated_minutes: number;
+  constraint_type: ConstraintType;
+  dependencies: string[];
+  assumed: boolean;
+}
+
+export interface ScheduleBlock {
+  task_id: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  reason: string;
+  evidence: string[];
+  confidence: Confidence;
+}
+
+export interface ValidationIssue {
+  code?: string;
+  message?: string;
+  task_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface ValidationResult {
+  status: ValidationStatus;
+  reason: string;
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+}
+
+export interface PlanResponse {
+  assistant_message: string;
+  clarifying_questions: ClarifyingQuestion[];
+  tasks: Task[];
+  schedule_draft: ScheduleBlock[];
+  validation_result: ValidationResult;
+  need_confirmation: boolean;
+}
+
+/** 前端展示模型：全部由 PlanResponse 派生，不引入契约外字段。 */
+export interface PlanBlockView extends ScheduleBlock {
+  key: string;
+  taskTitle: string;
+  kind: 'task' | 'soft';
+  constraintType: ConstraintType;
+  priority: Priority;
+  assumed: boolean;
+}
+
+export interface PlanDeadlineView {
   time: string;
   title: string;
 }
 
-export interface PlanDay {
+export interface PlanDayView {
   date: string;
   label: string;
   shortDate: string;
-  blocks: PlanBlock[];
-  deadline?: PlanDeadline;
+  blocks: PlanBlockView[];
+  deadline?: PlanDeadlineView;
+}
+
+export interface PlanView {
+  days: PlanDayView[];
+  blocks: PlanBlockView[];
+  tasks: Task[];
+  unscheduledTasks: Task[];
+  selectedDefaultKey: string | null;
+  rangeLabel: string;
+  today: string;
+  needConfirmation: boolean;
+  validation: ValidationResult;
+  validationStatus: ValidationStatus;
+  stats: {
+    taskCount: number;
+    blockCount: number;
+    scheduledHours: string;
+    unscheduledCount: number;
+  };
 }
 
 export interface ChatMessage {
   id: string;
   role: 'agent' | 'user';
   text: string;
-  quickReplies?: string[];
-  /** Mock API 失败时展示错误气泡 */
   isError?: boolean;
-}
-
-export interface CheckItem {
-  label: string;
-  state: 'pass' | 'warn';
-  detail: string;
 }

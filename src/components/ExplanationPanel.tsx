@@ -2,32 +2,44 @@ import {
   BulbOutlined,
   CheckCircleFilled,
   ClockCircleOutlined,
+  ExclamationCircleFilled,
   LinkOutlined,
   WarningFilled,
 } from '@ant-design/icons';
-import type { CheckItem, PlanBlock } from '../types';
+import type {
+  PlanBlockView,
+  Task,
+  ValidationIssue,
+  ValidationResult,
+  ValidationStatus,
+} from '../types';
 
 interface ExplanationPanelProps {
-  block: PlanBlock | null;
-  checks: CheckItem[];
+  block: PlanBlockView | null;
+  tasks: Task[];
+  validation: ValidationResult;
+  validationStatus: ValidationStatus;
+  unscheduledTasks: Task[];
+  needConfirmation: boolean;
 }
 
-const kindText: Record<PlanBlock['kind'], string> = {
-  hard: '固定安排 · 硬约束',
-  task: '可排任务',
-  soft: '软偏好',
+const statusText: Record<ValidationStatus, string> = {
+  not_run: '未校验',
+  pass: '校验通过',
+  fail: '校验未通过',
 };
 
-const confidenceText: Record<PlanBlock['confidence'], string> = {
+const priorityText: Record<Task['priority'], string> = {
+  low: '低',
+  medium: '中',
+  high: '高',
+  urgent: '紧急',
+};
+
+const confidenceText: Record<PlanBlockView['confidence'], string> = {
   high: '高置信',
   medium: '中置信',
   low: '低置信',
-};
-
-const priorityText: Record<NonNullable<PlanBlock['priority']>, string> = {
-  high: '高优先级',
-  medium: '中优先级',
-  low: '低优先级',
 };
 
 function formatDate(date: string): string {
@@ -38,7 +50,28 @@ function formatDate(date: string): string {
   return `${month}/${day} ${weekday}`;
 }
 
-export default function ExplanationPanel({ block, checks }: ExplanationPanelProps) {
+function issueText(issue: ValidationIssue): string {
+  if (issue.message) {
+    return String(issue.message);
+  }
+  if (issue.code) {
+    return String(issue.code);
+  }
+  return '未提供说明';
+}
+
+export default function ExplanationPanel({
+  block,
+  tasks,
+  validation,
+  validationStatus,
+  unscheduledTasks,
+  needConfirmation,
+}: ExplanationPanelProps) {
+  const task = block
+    ? tasks.find((item) => item.task_id === block.task_id) ?? null
+    : null;
+
   return (
     <aside className="panel explain-panel" aria-labelledby="explain-title">
       <div className="panel-head">
@@ -53,14 +86,18 @@ export default function ExplanationPanel({ block, checks }: ExplanationPanelProp
         <>
           <div className="explain-card">
             <div className="explain-tags">
-              <span className={`kind-pill kind-${block.kind}`}>{kindText[block.kind]}</span>
+              <span className={`kind-pill kind-${block.kind}`}>
+                {block.constraintType === 'hard' ? '硬约束任务' : '软约束任务'}
+              </span>
               <span className={`confidence confidence-${block.confidence}`}>
                 {confidenceText[block.confidence]}
               </span>
+              {block.assumed && <span className="confidence confidence-medium">系统估计</span>}
             </div>
-            <h3>{block.title}</h3>
+            <h3>{block.taskTitle}</h3>
             <p className="explain-time">
-              <ClockCircleOutlined /> {formatDate(block.date)} · {block.start}–{block.end}
+              <ClockCircleOutlined /> {formatDate(block.date)} · {block.start_time}–
+              {block.end_time}
             </p>
           </div>
 
@@ -69,72 +106,123 @@ export default function ExplanationPanel({ block, checks }: ExplanationPanelProp
             <p className="reason-text">{block.reason}</p>
           </div>
 
-          {(block.priority || block.conflictNote) && (
+          <div className="explain-section">
+            <h4>依据来源</h4>
+            <ul className="evidence-list">
+              {block.evidence.map((item) => (
+                <li key={item}>
+                  <span className="evidence-source">
+                    <LinkOutlined /> {item}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {task && (
             <div className="explain-section">
-              <h4>优先级与冲突</h4>
+              <h4>任务信息</h4>
               <div className="meta-list">
-                {block.priority && (
-                  <div className="meta-row">
-                    <span>优先级</span>
-                    <strong className={`priority-${block.priority}`}>
-                      {priorityText[block.priority]}
-                    </strong>
-                  </div>
-                )}
-                {block.conflictNote && (
-                  <div className="meta-row">
-                    <span>冲突检查</span>
-                    <p>{block.conflictNote}</p>
-                  </div>
-                )}
+                <div className="meta-row">
+                  <span>task_id</span>
+                  <strong>{task.task_id}</strong>
+                </div>
+                <div className="meta-row">
+                  <span>block key</span>
+                  <p>{block.key}</p>
+                </div>
+                <div className="meta-row">
+                  <span>优先级</span>
+                  <strong>{priorityText[task.priority]}</strong>
+                </div>
+                <div className="meta-row">
+                  <span>预计时长</span>
+                  <strong>{task.estimated_minutes} 分钟</strong>
+                </div>
+                <div className="meta-row">
+                  <span>截止时间</span>
+                  <p>{task.deadline}</p>
+                </div>
+                <div className="meta-row">
+                  <span>约束类型</span>
+                  <strong>{task.constraint_type === 'hard' ? '硬约束' : '软约束'}</strong>
+                </div>
               </div>
             </div>
           )}
 
           <div className="explain-section">
-            <h4>依据来源</h4>
-            <ul className="evidence-list">
-              {block.evidence.map((item) => (
-                <li key={`${item.source}-${item.detail}`}>
-                  <span className="evidence-source">
-                    <LinkOutlined /> {item.source}
-                  </span>
-                  <p>{item.detail}</p>
-                </li>
-              ))}
-            </ul>
+            <h4>校验结果</h4>
+            <div className={`validation-status status-${validationStatus}`}>
+              {validationStatus === 'pass' && <CheckCircleFilled />}
+              {validationStatus === 'fail' && <ExclamationCircleFilled />}
+              {validationStatus === 'not_run' && <ClockCircleOutlined />}
+              <strong>{statusText[validationStatus]}</strong>
+            </div>
+            <p className="validation-reason">{validation.reason}</p>
+
+            {validation.errors.length > 0 && (
+              <ul className="issue-list">
+                {validation.errors.map((issue, index) => (
+                  <li className="issue-item is-error" key={`error-${index}`}>
+                    <WarningFilled />
+                    <div>
+                      <strong>{String(issue.code ?? 'ERROR')}</strong>
+                      <p>{issueText(issue)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {validation.warnings.length > 0 && (
+              <ul className="issue-list">
+                {validation.warnings.map((issue, index) => (
+                  <li className="issue-item is-warning" key={`warning-${index}`}>
+                    <WarningFilled />
+                    <div>
+                      <strong>{String(issue.code ?? 'WARNING')}</strong>
+                      <p>{issueText(issue)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
-          <div className="explain-section">
-            <h4>整周约束校验</h4>
-            <ul className="check-list">
-              {checks.map((check) => (
-                <li className={`check-item is-${check.state}`} key={check.label}>
-                  {check.state === 'pass' ? (
-                    <CheckCircleFilled aria-label="通过" />
-                  ) : (
-                    <WarningFilled aria-label="提示" />
-                  )}
-                  <div>
-                    <strong>{check.label}</strong>
-                    <p>{check.detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {unscheduledTasks.length > 0 && (
+            <div className="explain-section">
+              <h4>未排任务</h4>
+              <ul className="unscheduled-list">
+                {unscheduledTasks.map((item) => (
+                  <li key={item.task_id}>
+                    <strong>{item.title}</strong>
+                    <span>
+                      {item.task_id} · 预计 {item.estimated_minutes} 分钟
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="validation-reason">未排任务会触发 need_confirmation。</p>
+            </div>
+          )}
 
           <p className="explain-note">
-            理由由规划 Agent 生成；重叠、依赖、截止与负荷由确定性代码校验，不交给模型“感觉”。
+            reason / evidence / confidence 直接来自契约字段，前端未改写；校验状态由
+            validation_result 与未排任务共同判定。
           </p>
+
+          {needConfirmation && (
+            <p className="explain-note">need_confirmation = true，提交前需要用户确认。</p>
+          )}
         </>
       ) : (
         <div className="explain-empty">
           <span className="empty-mark" aria-hidden="true">
             ✳
           </span>
-          <h3>选一个时间块</h3>
-          <p>点击周计划里的任意色块，这里会显示安排理由、依据来源、置信度和约束校验结果。</p>
+          <h3>选一个计划块</h3>
+          <p>点击周计划里的任意块，这里会直接渲染 reason、evidence、confidence 和校验状态。</p>
         </div>
       )}
     </aside>
