@@ -34,6 +34,7 @@ WeaveTime 是一款面向大学生与课程项目小组的日程规划 Agent。�
 - [x] 排程工具本地 HTTP 服务与 OpenAPI 描述
 - [x] AgentArts 工作区与单 Agent（`weavetime-planner-v0` + 运行时）
 - [x] 平台编排能力确认（支持工作流 / 多智能体）
+- [x] AgentArts 单 Agent、运行时与 IAM 调用
 - [ ] 自定义工具接入与首个工作流（10/31–11/3）
 - [ ] 一周计划端到端闭环
 - [ ] 动态重规划与评测
@@ -135,6 +136,10 @@ npm run lint     # ESLint
 - [成本控制规则](docs/07-cost-control.md)
 - [AgentArts 控制台实测记录（10/29）](docs/evidence/agentarts/20261029-platform-notes.md)
 - [后端运行说明](backend/README.md)
+- [数据契约 v1](docs/05-data-contract.md)
+- [架构图 v1](docs/07-architecture-v1.md)
+- [10/31 完整演示脚本](docs/08-demo-script-1031.md)
+- [2026-10-31 架构评审](docs/reviews/2026-10-31-review.md)
 - [证据归档规范](docs/evidence/README.md)
 - [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)、[10-30](docs/logs/2026-10-30.md)、[10-30 后端](docs/logs/2026-10-30-backend.md)
 

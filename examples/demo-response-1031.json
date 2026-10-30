@@ -1,0 +1,71 @@
+{
+  "assistant_message": "已生成 2026-10-31 至 2026-11-06 的一周计划。实验报告安排在周六完成，比赛材料安排在周四晚间完成；未安排 23:30 至 07:00 的任务。由于 validate_schedule 尚未接入，本计划暂未执行自动校验，请确认后使用。",
+  "clarifying_questions": [],
+  "tasks": [
+    {
+      "task_id": "T1",
+      "title": "人工智能实验报告",
+      "deadline": "2026-11-01T23:59:00+08:00",
+      "priority": "high",
+      "estimated_minutes": 240,
+      "constraint_type": "hard",
+      "dependencies": [],
+      "assumed": false
+    },
+    {
+      "task_id": "T2",
+      "title": "华为比赛材料",
+      "deadline": "2026-11-06T18:00:00+08:00",
+      "priority": "high",
+      "estimated_minutes": 180,
+      "constraint_type": "hard",
+      "dependencies": [],
+      "assumed": false
+    }
+  ],
+  "schedule_draft": [
+    {
+      "task_id": "T1",
+      "date": "2026-10-31",
+      "start_time": "09:00",
+      "end_time": "11:00",
+      "reason": "周末上午专注时间完整，优先处理最近截止的任务",
+      "evidence": [
+        "用户输入",
+        "可用学习时间"
+      ],
+      "confidence": "high"
+    },
+    {
+      "task_id": "T1",
+      "date": "2026-10-31",
+      "start_time": "14:00",
+      "end_time": "16:00",
+      "reason": "下午连续两小时可完成实验报告剩余工作量",
+      "evidence": [
+        "用户输入",
+        "可用学习时间"
+      ],
+      "confidence": "high"
+    },
+    {
+      "task_id": "T2",
+      "date": "2026-11-05",
+      "start_time": "19:00",
+      "end_time": "22:00",
+      "reason": "周四晚间连续三小时可完成比赛材料，并早于周五截止时间",
+      "evidence": [
+        "用户输入",
+        "可用学习时间"
+      ],
+      "confidence": "high"
+    }
+  ],
+  "validation_result": {
+    "status": "not_run",
+    "reason": "validate_schedule 尚未接入",
+    "errors": [],
+    "warnings": []
+  },
+  "need_confirmation": true
+}
