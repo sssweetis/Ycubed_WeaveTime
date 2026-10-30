@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WeaveTime · 结构化输出演示</title>
+<style>
+  :root {
+    --bg: #080d10;
+    --panel: #0d151a;
+    --panel-2: #111d23;
+    --line: #1d323b;
+    --text: #e7f3f1;
+    --muted: #88a4aa;
+    --green: #72e0b0;
+    --cyan: #83d7ef;
+    --yellow: #f3d271;
+    --orange: #f1a66a;
+    --purple: #c8a8ff;
+    --red: #ff8f91;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-width: 1280px;
+    background:
+      radial-gradient(circle at 14% 0%, rgba(59, 140, 122, .18), transparent 34%),
+      radial-gradient(circle at 92% 90%, rgba(61, 115, 145, .13), transparent 30%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Microsoft YaHei", monospace;
+  }
+  .page {
+    width: 1560px;
+    margin: 0 auto;
+    padding: 32px 36px;
+  }
+  .terminal {
+    background: rgba(10, 18, 23, .94);
+    border: 1px solid #21353d;
+    border-radius: 18px;
+    box-shadow: 0 22px 80px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255,255,255,.035);
+    overflow: hidden;
+  }
+  .topbar {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    background: #101b20;
+    border-bottom: 1px solid #20333a;
+  }
+  .left, .right { display: flex; align-items: center; gap: 14px; }
+  .dots { display: flex; gap: 8px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.red { background: #ec6a5e; }
+  .dot.yellow { background: #f4bf4f; }
+  .dot.green { background: #61c454; }
+  .terminal-title { color: #a9bdc1; font-size: 14px; }
+  .badge {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(243, 210, 113, .38);
+    background: rgba(243, 210, 113, .09);
+    color: var(--yellow);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .08em;
+  }
+  .time { color: #77949a; font-size: 13px; }
+  .content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    min-height: 790px;
+  }
+  .code-pane {
+    padding: 24px 24px 20px 28px;
+    border-right: 1px solid #1c2e35;
+    background: linear-gradient(180deg, rgba(13, 21, 26, .96), rgba(8, 13, 16, .98));
+  }
+  .prompt {
+    margin-bottom: 18px;
+    padding-bottom: 16px;
+    border-bottom: 1px dashed #20343b;
+    color: #91acb0;
+    font-size: 14px;
+  }
+  .prompt .cmd { color: var(--green); }
+  .prompt .path { color: var(--cyan); }
+  pre {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.48;
+    white-space: pre-wrap;
+    tab-size: 2;
+    color: #dcebea;
+    letter-spacing: .01em;
+  }
+  .key { color: var(--green); }
+  .string { color: var(--cyan); }
+  .number { color: var(--orange); }
+  .boolean { color: var(--purple); }
+  .null { color: var(--red); }
+  .punct { color: #8da8ad; }
+  .side {
+    padding: 24px;
+    background: #0b1216;
+  }
+  .side-label {
+    color: #6e8b90;
+    font-size: 12px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    margin-bottom: 18px;
+  }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  .metric {
+    padding: 16px;
+    min-height: 92px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .metric .num {
+    color: var(--green);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+  .metric .label { color: #a9bec3; font-size: 13px; }
+  .card {
+    padding: 18px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel-2);
+  }
+  .card h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: #b6cbd0;
+    font-weight: 700;
+  }
+  .task {
+    padding: 12px 0;
+    border-top: 1px solid #1a2b31;
+  }
+  .task:first-of-type { border-top: 0; padding-top: 0; }
+  .task-title { color: var(--text); font-size: 15px; font-weight: 700; }
+  .task-meta { color: #78979d; font-size: 12px; margin-top: 6px; line-height: 1.55; }
+  .ok-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 0;
+    color: #a6bcc1;
+    font-size: 13px;
+  }
+  .ok { color: var(--green); font-weight: 700; }
+  .mock-note {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--yellow);
+    background: rgba(243, 210, 113, .07);
+    color: #c7b67c;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 24px;
+    border-top: 1px solid #1d3037;
+    background: #0b1317;
+    color: #668187;
+    font-size: 12px;
+  }
+  .footer strong { color: #9db8bd; }
+  .json-tag {
+    color: var(--green);
+    border: 1px solid #31574c;
+    background: rgba(114,224,176,.06);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="terminal">
+    <header class="topbar">
+      <div class="left">
+        <div class="dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+        <span class="terminal-title">weavetime-agent / structured-output.demo</span>
+      </div>
+      <div class="right">
+        <span class="badge">MOCK · 格式演示</span>
+        <span class="time">2026-10-30 18:00 · Asia/Shanghai</span>
+      </div>
+    </header>
+
+    <div class="content">
+      <section class="code-pane">
+        <div class="prompt">
+          <span class="cmd">$</span> python structured_output_demo.py
+          <span class="path"> --mode mock</span>
+        </div>
+        <pre id="jsonOutput" aria-label="结构化 JSON 输出"></pre>
+      </section>
+
+      <aside class="side">
+        <div class="side-label">STRUCTURE SUMMARY</div>
+        <div class="summary-grid">
+          <div class="metric"><div class="num">2</div><div class="label">结构化任务</div></div>
+          <div class="metric"><div class="num">2</div><div class="label">日程时间块</div></div>
+          <div class="metric"><div class="num">0</div><div class="label">时间冲突</div></div>
+          <div class="metric"><div class="num">1</div><div class="label">等待用户确认</div></div>
+        </div>
+
+        <div class="card">
+          <h3>任务识别</h3>
+          <div class="task">
+            <div class="task-title">高数作业</div>
+            <div class="task-meta">T1 · high priority<br>截止 2026-11-02 23:59</div>
+          </div>
+          <div class="task">
+            <div class="task-title">英语复习</div>
+            <div class="task-meta">T2 · medium priority<br>截止 2026-11-05 21:00</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>校验状态</h3>
+          <div class="ok-line"><span>JSON 结构</span><span class="ok">VALID</span></div>
+          <div class="ok-line"><span>硬冲突</span><span class="ok">0</span></div>
+          <div class="ok-line"><span>待确认</span><span class="ok">YES</span></div>
+          <div class="ok-line"><span>输出类型</span><span class="json-tag">JSON</span></div>
+        </div>
+
+        <div class="mock-note">
+          本页为 <strong>Mock 结构化输出演示</strong>。<br>
+          用于展示 Agent 的前端字段与 JSON 契约，不代表一次真实模型调用。
+        </div>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      <span><strong>织时 WeaveTime</strong> · Ycubed · AgentArts 创新赛作品</span>
+      <span>演示数据 · 请勿作为真实调用记录</span>
+    </footer>
+  </section>
+</main>
+
+<script>
+  const demo = {
+    assistant_message: "已为您生成本周计划草案。",
+    tasks: [
+      {
+        task_id: "T1",
+        title: "高数作业",
+        deadline: "2026-11-02T23:59:00+08:00",
+        priority: "high"
+      },
+      {
+        task_id: "T2",
+        title: "英语复习",
+        deadline: "2026-11-05T21:00:00+08:00",
+        priority: "medium"
+      }
+    ],
+    schedule_draft: [
+      {
+        task_id: "T1",
+        date: "2026-10-31",
+        start_time: "09:00",
+        end_time: "11:00",
+        reason: "周末上午专注时间连续，优先处理高数作业。"
+      },
+      {
+        task_id: "T2",
+        date: "2026-11-01",
+        start_time: "14:00",
+        end_time: "15:30",
+        reason: "在安静时段完成英语复习，并为晚间保留缓冲。"
+      }
+    ],
+    validation_result: {
+      is_valid: true,
+      conflicts: []
+    },
+    need_confirmation: true
+  };
+
+  function escapeHtml(value) {
+    return value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;");
+  }
+
+  function highlight(json) {
+    return escapeHtml(json)
+      .replace(/(&quot;.*?&quot;)(\s*:)/g, '<span class="key">$1</span><span class="punct">$2</span>')
+      .replace(/:\s*(&quot;.*?&quot;)/g, ': <span class="string">$1</span>')
+      .replace(/\b(true|false)\b/g, '<span class="boolean">$1</span>')
+      .replace(/\bnull\b/g, '<span class="null">null</span>')
+      .replace(/\b(-?\d+(?:\.\d+)?)\b/g, '<span class="number">$1</span>');
+  }
+
+  const json = JSON.stringify(demo, null, 2);
+  document.getElementById("jsonOutput").innerHTML = highlight(json);
+</script>
+</body>
+</html>
