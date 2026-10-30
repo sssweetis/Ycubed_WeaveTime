@@ -1,4 +1,4 @@
-# WeaveTime（织时）
+﻿# WeaveTime（织时）
 
 > Ycubed 团队参加第十一届华为 ICT 大赛中国创新赛赛题 2 的作品仓库。
 
@@ -30,7 +30,7 @@ WeaveTime 是一款面向大学生与课程项目小组的日程规划 Agent。�
 - [x] 用户流程 S0–S7 + 3 个典型日程场景
 - [x] 前端项目骨架：首页、对话区、周计划区、解释区（线框 + Mock 数据）
 - [x] 任务/约束 JSON 结构与 5 条测试样例
-- [x] 确定性排程工具与校验器（59 个单元测试通过）
+- [x] 确定性排程工具与校验器（71 个单元测试通过）
 - [x] 排程工具本地 HTTP 服务与 OpenAPI 描述
 - [x] AgentArts 工作区与单 Agent（`weavetime-planner-v0` + 运行时）
 - [x] 平台编排能力确认（支持工作流 / 多智能体）
@@ -98,10 +98,11 @@ Ycubed_WeaveTime/
 ├─ backend/                   # 排程工具与校验器（Python，零第三方依赖）
 │  ├─ weavetime/              # 数据结构 / 排程 / 校验 / HTTP 服务
 │  ├─ data/cases.json         # 5 条脱敏测试样例
-│  ├─ tests/                  # 59 个单元测试
+│  ├─ schemas/                # 请求 / 响应的 JSON Schema（给工具注册与前端用）
+│  ├─ tests/                  # 71 个单元测试（含黄金快照）
 │  └─ openapi.yaml            # 工具注册用的 OpenAPI 描述
 ├─ docs/
-│  ├─ 00-06 系列设计与操作文档
+│  ├─ 00-07 系列设计与操作文档
 │  ├─ evidence/               # 截图与评测证据（脱敏）
 │  ├─ internal/
 │  └─ logs/                   # 每日工作日志
@@ -135,7 +136,7 @@ npm run lint     # ESLint
 - [AgentArts 控制台实测记录（10/29）](docs/evidence/agentarts/20261029-platform-notes.md)
 - [后端运行说明](backend/README.md)
 - [证据归档规范](docs/evidence/README.md)
-- [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)、[10-30](docs/logs/2026-10-30.md)
+- [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)、[10-30](docs/logs/2026-10-30.md)、[10-30 后端](docs/logs/2026-10-30-backend.md)
 
 ## 团队与分工
 
@@ -160,7 +161,7 @@ Copy-Item .env.example .env
 
 ```bash
 cd backend
-python -m unittest discover -s tests -t .   # 59 个测试
+python -m unittest discover -s tests -t .   # 71 个测试
 python -m weavetime.cli data/cases.json     # 跑 5 条样例
 python -m weavetime.service                 # 启动 HTTP 服务（127.0.0.1:8000）
 ```

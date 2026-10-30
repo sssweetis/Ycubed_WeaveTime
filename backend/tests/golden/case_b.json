@@ -1,0 +1,178 @@
+{
+  "blocks": [
+    {
+      "chunkIndex": 1,
+      "chunkMinutes": 30,
+      "confidence": "high",
+      "end": "2026-11-09T10:10:00+08:00",
+      "evidence": "系统估计：「等队友 10 号给数据」",
+      "reason": "距截止还有 25 小时 50 分钟；周一 09:40–10:10 是可用空档",
+      "start": "2026-11-09T09:40:00+08:00",
+      "taskId": "t_teammate_data",
+      "taskTitle": "等待并整理队友实验数据"
+    },
+    {
+      "chunkIndex": 1,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-09T11:55:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 45 小时 5 分钟；周一 10:25–11:55 是可用空档；第 1/6 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-09T10:25:00+08:00",
+      "taskId": "t_math_review",
+      "taskTitle": "高数复习"
+    },
+    {
+      "chunkIndex": 2,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-09T13:25:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 43 小时 35 分钟；周一 11:55–13:25 是可用空档；第 2/6 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-09T11:55:00+08:00",
+      "taskId": "t_math_review",
+      "taskTitle": "高数复习"
+    },
+    {
+      "chunkIndex": 3,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-09T14:55:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 42 小时 5 分钟；周一 13:25–14:55 是可用空档；第 3/6 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-09T13:25:00+08:00",
+      "taskId": "t_math_review",
+      "taskTitle": "高数复习"
+    },
+    {
+      "chunkIndex": 4,
+      "chunkMinutes": 60,
+      "confidence": "low",
+      "end": "2026-11-09T15:55:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 41 小时 5 分钟；周一 14:55–15:55 是可用空档；第 4/6 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-09T14:55:00+08:00",
+      "taskId": "t_math_review",
+      "taskTitle": "高数复习"
+    },
+    {
+      "chunkIndex": 5,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-10T11:10:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 21 小时 50 分钟；周二 09:40–11:10 是可用空档；第 5/6 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-10T09:40:00+08:00",
+      "taskId": "t_math_review",
+      "taskTitle": "高数复习"
+    },
+    {
+      "chunkIndex": 6,
+      "chunkMinutes": 60,
+      "confidence": "low",
+      "end": "2026-11-10T12:10:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 20 小时 50 分钟；周二 11:10–12:10 是可用空档；第 6/6 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-10T11:10:00+08:00",
+      "taskId": "t_math_review",
+      "taskTitle": "高数复习"
+    },
+    {
+      "chunkIndex": 1,
+      "chunkMinutes": 90,
+      "confidence": "high",
+      "end": "2026-11-10T13:55:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 56 小时 5 分钟；周二 12:25–13:55 是可用空档；第 1/2 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-10T12:25:00+08:00",
+      "taskId": "t_ppt",
+      "taskTitle": "小组项目 PPT"
+    },
+    {
+      "chunkIndex": 2,
+      "chunkMinutes": 90,
+      "confidence": "high",
+      "end": "2026-11-10T15:25:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 54 小时 35 分钟；周二 13:55–15:25 是可用空档；第 2/2 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-10T13:55:00+08:00",
+      "taskId": "t_ppt",
+      "taskTitle": "小组项目 PPT"
+    },
+    {
+      "chunkIndex": 1,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-11T11:10:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 45 小时 50 分钟；周三 09:40–11:10 是可用空档；第 1/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-11T09:40:00+08:00",
+      "taskId": "t_physics_review",
+      "taskTitle": "大学物理复习"
+    },
+    {
+      "chunkIndex": 2,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-11T12:40:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 44 小时 20 分钟；周三 11:10–12:40 是可用空档；第 2/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-11T11:10:00+08:00",
+      "taskId": "t_physics_review",
+      "taskTitle": "大学物理复习"
+    },
+    {
+      "chunkIndex": 3,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-11T14:10:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 42 小时 50 分钟；周三 12:40–14:10 是可用空档；第 3/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-11T12:40:00+08:00",
+      "taskId": "t_physics_review",
+      "taskTitle": "大学物理复习"
+    },
+    {
+      "chunkIndex": 4,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-11-11T15:40:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 41 小时 20 分钟；周三 14:10–15:40 是可用空档；第 4/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-11-11T14:10:00+08:00",
+      "taskId": "t_physics_review",
+      "taskTitle": "大学物理复习"
+    }
+  ],
+  "issues": [],
+  "summary": {
+    "activeDays": [
+      "2026-11-09",
+      "2026-11-10",
+      "2026-11-11"
+    ],
+    "blockCount": 13,
+    "dailyLoadMinutes": {
+      "2026-11-09": 360,
+      "2026-11-10": 330,
+      "2026-11-11": 360
+    },
+    "errorCount": 0,
+    "hardConstraintSatisfied": true,
+    "horizonDays": [
+      "2026-11-09",
+      "2026-11-10",
+      "2026-11-11",
+      "2026-11-12",
+      "2026-11-13",
+      "2026-11-14",
+      "2026-11-15"
+    ],
+    "maxDailyLoadMinutes": 360,
+    "scheduledMinutes": 1050,
+    "splitTaskCount": 3,
+    "unscheduledCount": 0,
+    "warningCount": 0
+  },
+  "unscheduled": []
+}

@@ -1,0 +1,86 @@
+{
+  "blocks": [
+    {
+      "chunkIndex": 1,
+      "chunkMinutes": 60,
+      "confidence": "high",
+      "end": "2026-10-26T09:00:00+08:00",
+      "evidence": "用户输入",
+      "reason": "距截止还有 61 小时 0 分钟；周一 08:00–09:00 是可用空档",
+      "start": "2026-10-26T08:00:00+08:00",
+      "taskId": "t_vocabulary",
+      "taskTitle": "英语单词"
+    }
+  ],
+  "issues": [
+    {
+      "code": "MISSING_TASK",
+      "message": "答辩 PPT 未进入计划（hard 约束）",
+      "severity": "error",
+      "taskIds": [
+        "t_defense_ppt"
+      ]
+    },
+    {
+      "code": "MISSING_TASK",
+      "message": "临时汇报 未进入计划（hard 约束）",
+      "severity": "error",
+      "taskIds": [
+        "t_early_talk"
+      ]
+    }
+  ],
+  "summary": {
+    "activeDays": [
+      "2026-10-26"
+    ],
+    "blockCount": 1,
+    "dailyLoadMinutes": {
+      "2026-10-26": 60
+    },
+    "errorCount": 2,
+    "hardConstraintSatisfied": false,
+    "horizonDays": [
+      "2026-10-26",
+      "2026-10-27",
+      "2026-10-28",
+      "2026-10-29",
+      "2026-10-30",
+      "2026-10-31",
+      "2026-11-01"
+    ],
+    "maxDailyLoadMinutes": 60,
+    "scheduledMinutes": 60,
+    "splitTaskCount": 0,
+    "unscheduledCount": 2,
+    "warningCount": 0
+  },
+  "unscheduled": [
+    {
+      "options": [
+        "延长截止时间",
+        "减少预计时长",
+        "提高优先级（当前为high）"
+      ],
+      "placedMinutes": 0,
+      "reason": "截止时间前的可用时间不足，放入会超时或被其他任务占满；已尝试排入的部分已撤销，未把无法完成的任务写进计划",
+      "reasonCode": "NO_SLOT_BEFORE_DEADLINE",
+      "remainingMinutes": 120,
+      "taskId": "t_early_talk",
+      "taskTitle": "临时汇报"
+    },
+    {
+      "options": [
+        "先解决前置任务",
+        "取消该任务",
+        "与前置任务一起延期"
+      ],
+      "placedMinutes": 0,
+      "reason": "前置任务未排入计划，无法安排（依赖 t_early_talk）",
+      "reasonCode": "DEPENDENCY_BLOCKED",
+      "remainingMinutes": 60,
+      "taskId": "t_defense_ppt",
+      "taskTitle": "答辩 PPT"
+    }
+  ]
+}

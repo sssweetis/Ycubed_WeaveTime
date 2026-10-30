@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weavetime.local/schemas/plan.schema.json",
+  "title": "WeaveTime 排程响应",
+  "description": "POST /v1/schedule 的响应体。planFingerprint 与时间无关，同一请求多次调用应完全一致。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["toolVersion", "schemaVersion", "requestFingerprint", "planFingerprint", "plan"],
+  "properties": {
+    "toolVersion": { "type": "string" },
+    "schemaVersion": { "type": "string" },
+    "requestFingerprint": { "type": "string" },
+    "planFingerprint": { "type": "string" },
+    "plan": { "$ref": "#/$defs/plan" }
+  },
+  "$defs": {
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blocks", "unscheduled", "issues", "summary"],
+      "properties": {
+        "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+        "unscheduled": { "type": "array", "items": { "$ref": "#/$defs/unscheduled" } },
+        "issues": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+        "summary": { "$ref": "#/$defs/summary" }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId", "taskTitle", "start", "end",
+        "chunkIndex", "chunkMinutes", "reason", "evidence", "confidence"
+      ],
+      "properties": {
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "start": { "type": "string", "format": "date-time" },
+        "end": { "type": "string", "format": "date-time" },
+        "chunkIndex": { "type": "integer", "minimum": 1 },
+        "chunkMinutes": { "type": "integer", "minimum": 1 },
+        "reason": { "type": "string", "minLength": 1 },
+        "evidence": { "type": "string", "minLength": 1 },
+        "confidence": { "type": "string", "enum": ["high", "medium", "low"] }
+      }
+    },
+    "unscheduled": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId", "taskTitle", "reasonCode", "reason",
+        "placedMinutes", "remainingMinutes", "options"
+      ],
+      "properties": {
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "reasonCode": {
+          "type": "string",
+          "enum": ["NO_SLOT_BEFORE_DEADLINE", "DAILY_LIMIT", "NO_FREE_TIME", "DEPENDENCY_BLOCKED"]
+        },
+        "reason": { "type": "string", "minLength": 1 },
+        "placedMinutes": { "type": "integer", "minimum": 0 },
+        "remainingMinutes": { "type": "integer", "minimum": 0 },
+        "options": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message", "taskIds"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "EVENT_CONFLICT", "SLEEP_VIOLATION", "WORKWINDOW_VIOLATION",
+            "NO_WORKDAY_VIOLATION", "OVERLAP", "DEPENDENCY_ORDER", "DEADLINE_MISS",
+            "DAILY_OVERLOAD", "UNSPLITTABLE_SPLIT", "MIN_CHUNK_VIOLATION",
+            "LOCKED_TASK_MOVED", "MISSING_TASK", "BUFFER_VIOLATION",
+            "PREF_WINDOW_VIOLATION"
+          ]
+        },
+        "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+        "message": { "type": "string", "minLength": 1 },
+        "taskIds": { "type": "array", "items": { "type": "string" } },
+        "start": { "type": "string", "format": "date-time" },
+        "end": { "type": "string", "format": "date-time" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blockCount", "scheduledMinutes", "unscheduledCount",
+        "errorCount", "warningCount", "hardConstraintSatisfied",
+        "maxDailyLoadMinutes", "dailyLoadMinutes", "activeDays",
+        "horizonDays", "splitTaskCount"
+      ],
+      "properties": {
+        "blockCount": { "type": "integer", "minimum": 0 },
+        "scheduledMinutes": { "type": "integer", "minimum": 0 },
+        "unscheduledCount": { "type": "integer", "minimum": 0 },
+        "errorCount": { "type": "integer", "minimum": 0 },
+        "warningCount": { "type": "integer", "minimum": 0 },
+        "hardConstraintSatisfied": { "type": "boolean" },
+        "maxDailyLoadMinutes": { "type": "integer", "minimum": 0 },
+        "dailyLoadMinutes": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "activeDays": { "type": "array", "items": { "type": "string" } },
+        "horizonDays": { "type": "array", "items": { "type": "string" } },
+        "splitTaskCount": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

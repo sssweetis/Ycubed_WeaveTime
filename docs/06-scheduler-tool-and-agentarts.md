@@ -1,4 +1,4 @@
-# 排程工具设计与 AgentArts 接入说明
+﻿# 排程工具设计与 AgentArts 接入说明
 
 > 负责人：李丹阳　日期：2026-10-29
 > 对应任务：定义任务/时间/依赖/硬约束/软偏好 JSON 结构；建立 5 条测试样例和校验器骨架；实现第一版排程工具并补单元测试；封装为 AgentArts 可调用服务并保证结果稳定
@@ -18,14 +18,18 @@ backend/
 │   ├── service.py      HTTP 服务（stdlib，零依赖）
 │   └── cli.py          命令行：跑样例 / 校验 / 稳定性检查 / 导出
 ├── data/cases.json     5 条测试样例（对应 docs/03 的三个真实场景）
-└── tests/              59 个单元测试（结构 / 排程 / 校验 / 稳定性）
+├── schemas/            request / plan 的 JSON Schema（机器可读的结构定义）
+└── tests/              71 个单元测试（结构 / 排程 / 校验 / 稳定性 / Schema 一致性 / 黄金快照）
 ```
 
-**测试结果**：`python -m unittest discover -s tests -t .` → 59 passed；5 条样例连续 3 次运行指纹完全一致；打乱 tasks/events 输入顺序结果不变。
+**测试结果**：`python -m unittest discover -s tests -t .` → 71 passed；5 条样例连续 3 次运行指纹完全一致；打乱 tasks/events 输入顺序结果不变。
 
 ---
 
 ## 2. JSON 结构定义（v1）
+
+机器可读版本：`backend/schemas/request.schema.json` 与 `backend/schemas/plan.schema.json`（JSON Schema 2020-12）。
+下面是同一份结构的人读版。
 
 ### 2.1 顶层
 
@@ -202,6 +206,8 @@ python -m weavetime.cli data/cases.json --export out/ # 导出计划 JSON
 | 无隐式顺序 | 排序键含 id 兜底；输出 JSON 键排序 | `test_input_order_does_not_matter` |
 | 无浮点时间 | 全部用带时区 datetime + 整数分钟 | 结构与算法评审 |
 | 指纹可现场比对 | `requestFingerprint` / `planFingerprint` 与时间无关 | `test_request_fingerprint_ignores_key_order` |
+| 输出不因重构漂移 | 5 条样例的完整计划存为黄金快照，逐字段比对 | `test_golden.py`（`tests/golden/`） |
+| Schema 与代码不分叉 | 字段、required、枚举、issue code 双向校验 | `test_schema_sync.py` |
 
 **现场演示用法**：同一请求连点两次，两个 `planFingerprint` 完全相同——比说十句"我们结果稳定"都管用。
 
@@ -259,8 +265,10 @@ python -m weavetime.cli data/cases.json --export out/ # 导出计划 JSON
 |---|---|
 | 定义 JSON 结构 | ✅ 完成（docs/06 第 2 节 + `models.py`） |
 | 5 条测试样例 | ✅ 完成（`backend/data/cases.json`） |
+| 5 条样例的黄金快照 | ✅ 完成（`backend/tests/golden/`，`test_golden.py` 逐字段比对） |
+| JSON Schema（机器可读） | ✅ 完成（`backend/schemas/request.schema.json`、`plan.schema.json`） |
 | 校验器骨架 | ✅ 完成并覆盖 13 类规则（`validator.py`） |
-| 第一版排程工具 + 单元测试 | ✅ 完成，59 个测试全过 |
+| 第一版排程工具 + 单元测试 | ✅ 完成，71 个测试全过 |
 | 封装为 AgentArts 可调用服务 | ✅ 本地服务完成（`service.py` + `openapi.yaml`）；平台注册待 10/31 |
 | 相同输入结果稳定 | ✅ 已用测试与指纹证明 |
 

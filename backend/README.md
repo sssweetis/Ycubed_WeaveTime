@@ -1,4 +1,4 @@
-# WeaveTime 排程工具（后端 v1）
+﻿# WeaveTime 排程工具（后端 v1）
 
 排程与校验的确定性实现，**零第三方依赖**（只用 Python 3.10 标准库），任何一台装了 Python 的电脑都能直接跑。
 
@@ -14,7 +14,7 @@ cd backend
 # 1) 跑全部测试样例，看摘要
 python -m weavetime.cli data/cases.json
 
-# 2) 跑单元测试（59 个）
+# 2) 跑单元测试（71 个）
 python -m unittest discover -s tests -t .
 
 # 3) 稳定性检查：每个样例跑 3 次，比对指纹
@@ -44,7 +44,8 @@ backend/
 │   ├── service.py      HTTP 服务（stdlib http.server）
 │   └── cli.py          命令行入口
 ├── data/cases.json     5 条测试样例
-├── tests/              59 个单元测试
+├── schemas/            请求 / 响应 JSON Schema（工具注册、前端契约）
+├── tests/              71 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 
@@ -61,6 +62,29 @@ backend/
 | `case_e` | 不可行 + 依赖阻塞 | 原因码、依赖阻塞、软任务仍可排 |
 
 样例全部为脱敏演示数据，不含任何真实个人信息。
+
+---
+
+## JSON Schema 与黄金快照
+
+| 文件 | 用途 |
+|---|---|
+| `schemas/request.schema.json` | 请求体结构，给 AgentArts 工具注册、前端契约、队友对齐字段用 |
+| `schemas/plan.schema.json` | 响应结构，含 `issues` 的全部 code 枚举 |
+| `tests/golden/*.json` | 5 条样例的完整计划快照 |
+
+两层防漂移：
+
+1. `tests/test_schema_sync.py`：Schema 与代码必须一致——代码多出字段、枚举不同、required 没被强制，测试都会失败；
+2. `tests/test_golden.py`：任何算法改动导致已有场景输出变化，测试都会失败，必须显式更新快照。
+
+确认输出变化是有意为之（例如修 bug 或调规则）后，重新生成快照：
+
+```bash
+python -m tests.regen_golden
+```
+
+并在提交信息里写清"为什么输出变了"，方便回溯。
 
 ---
 

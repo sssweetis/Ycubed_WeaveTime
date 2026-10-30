@@ -1,0 +1,75 @@
+{
+  "blocks": [
+    {
+      "chunkIndex": 1,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-10-26T09:30:00+08:00",
+      "evidence": "系统估计：「周五前交实验报告」",
+      "reason": "距截止还有 104 小时 30 分钟；周一 08:00–09:30 是可用空档；第 1/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-10-26T08:00:00+08:00",
+      "taskId": "t_report",
+      "taskTitle": "人工智能实验报告"
+    },
+    {
+      "chunkIndex": 2,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-10-26T11:00:00+08:00",
+      "evidence": "系统估计：「周五前交实验报告」",
+      "reason": "距截止还有 103 小时 0 分钟；周一 09:30–11:00 是可用空档；第 2/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-10-26T09:30:00+08:00",
+      "taskId": "t_report",
+      "taskTitle": "人工智能实验报告"
+    },
+    {
+      "chunkIndex": 3,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-10-26T12:30:00+08:00",
+      "evidence": "系统估计：「周五前交实验报告」",
+      "reason": "距截止还有 101 小时 30 分钟；周一 11:00–12:30 是可用空档；第 3/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-10-26T11:00:00+08:00",
+      "taskId": "t_report",
+      "taskTitle": "人工智能实验报告"
+    },
+    {
+      "chunkIndex": 4,
+      "chunkMinutes": 90,
+      "confidence": "low",
+      "end": "2026-10-26T14:00:00+08:00",
+      "evidence": "系统估计：「周五前交实验报告」",
+      "reason": "距截止还有 100 小时 0 分钟；周一 12:30–14:00 是可用空档；第 4/4 段，每段不超过 90 分钟专注上限",
+      "start": "2026-10-26T12:30:00+08:00",
+      "taskId": "t_report",
+      "taskTitle": "人工智能实验报告"
+    }
+  ],
+  "issues": [],
+  "summary": {
+    "activeDays": [
+      "2026-10-26"
+    ],
+    "blockCount": 4,
+    "dailyLoadMinutes": {
+      "2026-10-26": 360
+    },
+    "errorCount": 0,
+    "hardConstraintSatisfied": true,
+    "horizonDays": [
+      "2026-10-26",
+      "2026-10-27",
+      "2026-10-28",
+      "2026-10-29",
+      "2026-10-30",
+      "2026-10-31",
+      "2026-11-01"
+    ],
+    "maxDailyLoadMinutes": 360,
+    "scheduledMinutes": 360,
+    "splitTaskCount": 1,
+    "unscheduledCount": 0,
+    "warningCount": 0
+  },
+  "unscheduled": []
+}

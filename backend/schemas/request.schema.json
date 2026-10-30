@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weavetime.local/schemas/request.schema.json",
+  "title": "WeaveTime 排程请求",
+  "description": "POST /v1/schedule 的请求体。字段与 backend/weavetime/models.py 一一对应；未知字段会被拒绝（防止大模型拼错字段名）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tasks"],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "结构版本，当前为 1.0.0"
+    },
+    "meta": {
+      "type": "object",
+      "description": "调用方透传信息（如会话 id、场景名），服务端不解析"
+    },
+    "constraints": { "$ref": "#/$defs/constraints" },
+    "events": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/event" },
+      "description": "固定安排：课程、会议、兼职等"
+    },
+    "tasks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/task" },
+      "description": "待安排任务"
+    }
+  },
+  "$defs": {
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "规划周期与偏好。horizonStart 可省略，此时取所有任务/事件最早时间所在周的周一。",
+      "properties": {
+        "horizonStart": { "type": "string", "format": "date-time" },
+        "horizonDays": { "type": "integer", "minimum": 1, "maximum": 31, "default": 7 },
+        "sleepStart": { "$ref": "#/$defs/hhmm", "description": "睡眠开始，默认 23:30" },
+        "sleepEnd": { "$ref": "#/$defs/hhmm", "description": "睡眠结束，默认 07:30；支持跨夜" },
+        "workWindowStart": { "$ref": "#/$defs/hhmm", "description": "可工作时段开始，默认 08:00" },
+        "workWindowEnd": { "$ref": "#/$defs/hhmm", "description": "可工作时段结束，默认 23:00" },
+        "dailyTaskLimitMinutes": { "type": "integer", "minimum": 30, "maximum": 1440, "default": 360 },
+        "focusBlockMinutes": { "type": "integer", "minimum": 15, "maximum": 480, "default": 90 },
+        "bufferMinutes": { "type": "integer", "minimum": 0, "maximum": 120, "default": 15 },
+        "preferredFocusWindows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/hhmm" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "偏好专注时段，如 [[\"09:00\",\"11:30\"]]；设置后任务只能落在这些时段内"
+        },
+        "noWorkDays": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 7 },
+          "description": "不排任务的星期，1=周一"
+        },
+        "granularityMinutes": { "type": "integer", "minimum": 5, "maximum": 60, "default": 15 }
+      }
+    },
+    "hhmm": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "estimateMinutes"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "enum": ["task", "event"], "default": "task" },
+        "deadline": {
+          "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
+          "description": "截止时间；null 表示无截止，按优先级插入"
+        },
+        "estimateMinutes": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 1440,
+          "description": "预计时长（分钟），必填，不默认"
+        },
+        "estimateSource": {
+          "type": "string",
+          "enum": ["user", "model", "history"],
+          "default": "user",
+          "description": "时长来源，决定 evidence 文案"
+        },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"], "default": "medium" },
+        "splittable": { "type": "boolean", "default": true },
+        "minChunkMinutes": { "type": "integer", "minimum": 15, "maximum": 240, "default": 30 },
+        "maxChunkMinutes": {
+          "oneOf": [{ "type": "integer", "minimum": 15, "maximum": 240 }, { "type": "null" }],
+          "description": "单块上限；null 时使用 constraints.focusBlockMinutes"
+        },
+        "dependsOn": { "type": "array", "items": { "type": "string" } },
+        "constraintLevel": {
+          "type": "string",
+          "enum": ["hard", "soft"],
+          "default": "hard",
+          "description": "hard：必须完成，放不下就整体不排；soft：可放弃或部分排入"
+        },
+        "locked": { "type": "boolean", "default": false },
+        "start": {
+          "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
+          "description": "锁定任务的开始时间，与 end 同时提供"
+        },
+        "end": {
+          "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
+          "description": "锁定任务的结束时间，与 start 同时提供"
+        },
+        "sourceText": { "type": ["string", "null"], "description": "用户原话，写进 evidence" },
+        "missing": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "待确认字段，会提示给用户"
+        },
+        "confidence": {
+          "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }]
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "start", "end"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "start": { "type": "string", "format": "date-time" },
+        "end": { "type": "string", "format": "date-time" },
+        "recurrence": { "type": "string", "enum": ["none", "daily", "weekly"], "default": "none" },
+        "locked": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}
