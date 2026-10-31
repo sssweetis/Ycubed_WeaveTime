@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Button } from 'antd';
+import { Button, Segmented } from 'antd';
 import {
   CheckOutlined,
   CloseOutlined,
   ReloadOutlined,
+  UnorderedListOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import AppHeader from './components/AppHeader';
@@ -11,13 +12,16 @@ import LandingPage from './components/LandingPage';
 import ChatPanel from './components/ChatPanel';
 import WeekPlanBoard from './components/WeekPlanBoard';
 import ExplanationPanel from './components/ExplanationPanel';
+import TaskListDrawer from './components/TaskListDrawer';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
+import { RealPlanApiError, requestRealPlan } from './api/realPlanApi';
 import { adaptPlanResponse } from './api/contractAdapter';
 import { demoPlanResponse, initialMessages } from './data/mockData';
 import { mockBlockState } from './data/mockCardState';
 import type {
   ChatMessage,
   PlanBlockView,
+  PlanMode,
   PlanResponse,
   ValidationStatus,
   View,
@@ -44,6 +48,8 @@ export default function App() {
   const [confirmed, setConfirmed] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
+  const [mode, setMode] = useState<PlanMode>('mock');
+  const [taskListOpen, setTaskListOpen] = useState(false);
 
   const plan = useMemo(
     () => adaptPlanResponse(response, mockBlockState),
@@ -77,11 +83,14 @@ export default function App() {
     setApiError(null);
 
     try {
-      const nextResponse = await generatePlan({
-        text: trimmed,
-        current: response,
-        bypassError: options?.bypassError,
-      });
+      const nextResponse =
+        mode === 'real'
+          ? await requestRealPlan(trimmed)
+          : await generatePlan({
+              text: trimmed,
+              current: response,
+              bypassError: options?.bypassError,
+            });
 
       const previousKeys = new Set(plan.blocks.map((block) => block.key));
       const nextPlan = adaptPlanResponse(nextResponse, mockBlockState);
@@ -106,7 +115,7 @@ export default function App() {
       setLastFailedText(null);
     } catch (error) {
       const message =
-        error instanceof MockApiError
+        error instanceof MockApiError || error instanceof RealPlanApiError
           ? error.message
           : '网络开小差了：请求没有成功，请稍后重试。';
       setApiError(message);
@@ -135,6 +144,17 @@ export default function App() {
     setSelectedKey(block.key);
   };
 
+  const handleModeChange = (next: PlanMode) => {
+    setMode(next);
+    setApiError(null);
+    setLastFailedText(null);
+    setNotice(
+      next === 'real'
+        ? '已切换到真实模式：下次发送会请求后端适配层 /api/plan。'
+        : '已切换到 Mock 模式：使用本地模拟响应。',
+    );
+  };
+
   const statusText = validationLabel[plan.validationStatus];
   const unplacedCount = plan.unscheduledTasks.length;
   const unplacedTitles = plan.unscheduledTasks
@@ -150,7 +170,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <AppHeader view={view} onNavigate={navigate} />
+      <AppHeader view={view} mode={mode} onNavigate={navigate} />
 
       {view === 'home' ? (
         <LandingPage
@@ -196,11 +216,29 @@ export default function App() {
             </div>
 
             <div className="workspace-actions">
+              <Segmented
+                className="mode-switch"
+                size="small"
+                value={mode}
+                options={[
+                  { label: 'Mock', value: 'mock' },
+                  { label: '真实', value: 'real' },
+                ]}
+                onChange={(value) => handleModeChange(value as PlanMode)}
+              />
+              <Button
+                icon={<UnorderedListOutlined />}
+                onClick={() => setTaskListOpen(true)}
+              >
+                任务列表 ({plan.tasks.length})
+              </Button>
               <Button
                 icon={<ReloadOutlined />}
                 onClick={() =>
                   setNotice(
-                    'Mock 模式：重新生成应由后端适配层触发，前端不伪造新计划或校验结果。',
+                    mode === 'mock'
+                      ? 'Mock 模式：重新生成应由后端适配层触发，前端不伪造新计划或校验结果。'
+                      : '真实模式：请重新发送需求，由后端适配层重新生成计划。',
                   )
                 }
               >
@@ -297,8 +335,15 @@ export default function App() {
             />
           </div>
 
+          <TaskListDrawer
+            open={taskListOpen}
+            onClose={() => setTaskListOpen(false)}
+            tasks={plan.tasks}
+            unscheduledTasks={plan.unscheduledTasks}
+          />
+
           <p className="workspace-foot">
-            织时 WeaveTime · 契约 v1（snake_case）· Mock 来源 examples/demo-response-1031.json ·
+            织时 WeaveTime · 契约 v1（snake_case）· 当前模式：{mode === 'mock' ? 'Mock' : '真实（/api/plan）'} ·
             前端不直接调用 /v1/schedule 或 /v1/validate。
           </p>
         </main>

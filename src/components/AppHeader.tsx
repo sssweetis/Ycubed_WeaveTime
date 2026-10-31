@@ -1,12 +1,13 @@
 import { Tag } from 'antd';
-import type { View } from '../types';
+import type { PlanMode, View } from '../types';
 
 interface AppHeaderProps {
   view: View;
+  mode: PlanMode;
   onNavigate: (view: View) => void;
 }
 
-export default function AppHeader({ view, onNavigate }: AppHeaderProps) {
+export default function AppHeader({ view, mode, onNavigate }: AppHeaderProps) {
   return (
     <header className="app-header">
       <button
@@ -47,7 +48,9 @@ export default function AppHeader({ view, onNavigate }: AppHeaderProps) {
       </nav>
 
       <div className="header-meta">
-        <Tag className="mock-tag">Mock 数据</Tag>
+        <Tag className={`mock-tag${mode === 'real' ? ' real-tag' : ''}`}>
+          {mode === 'mock' ? 'Mock 数据' : '真实模式'}
+        </Tag>
         <span className="team-name">Y_Cubed</span>
       </div>
     </header>

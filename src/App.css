@@ -123,6 +123,12 @@
   letter-spacing: 0.4px;
 }
 
+.header-meta .mock-tag.real-tag {
+  border-color: #e6c8c1;
+  background: #fbeeeb;
+  color: #a14a40;
+}
+
 .team-name {
   font-family: var(--mono);
   font-size: 11px;
@@ -646,7 +652,21 @@
 
 .workspace-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.mode-switch {
+  align-self: center;
+  padding: 2px;
+  background: rgba(224, 218, 204, 0.7);
+}
+
+.mode-switch .ant-segmented-item-label {
+  min-height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
+  line-height: 24px;
 }
 
 .workspace-actions .ant-btn {
@@ -1661,6 +1681,133 @@
   color: var(--ink-soft);
 }
 
+/* -------------------------------- task drawer ------------------------------ */
+
+.task-drawer .ant-drawer-header {
+  border-bottom-color: var(--line);
+}
+
+.task-drawer .ant-drawer-content-wrapper {
+  max-width: 92vw;
+}
+
+.task-drawer .ant-drawer-title {
+  font-family: var(--serif);
+  font-size: 17px;
+  letter-spacing: 0.5px;
+}
+
+.task-drawer .ant-drawer-body {
+  padding: 16px;
+  background: var(--surface);
+}
+
+.drawer-summary {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.drawer-section + .drawer-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.drawer-section h3 {
+  margin-bottom: 10px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.drawer-task-list,
+.drawer-unscheduled-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drawer-task {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.drawer-task.is-unscheduled {
+  border-color: #e6c8c1;
+  background: #fbeeeb;
+}
+
+.drawer-task-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.drawer-task-head strong {
+  font-size: 12.5px;
+}
+
+.drawer-task p {
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.drawer-task .drawer-deps {
+  color: var(--indigo);
+}
+
+.drawer-task .drawer-unscheduled-mark {
+  color: #a14a40;
+  font-weight: 600;
+}
+
+.drawer-unscheduled-list li {
+  padding: 9px 10px;
+  border: 1px dashed #e6c8c1;
+  border-radius: 8px;
+  background: #fbeeeb;
+}
+
+.drawer-unscheduled-list strong {
+  display: block;
+  font-size: 12px;
+  color: #8f3f36;
+}
+
+.drawer-unscheduled-list span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: #a14a40;
+}
+
+.drawer-unscheduled-list p {
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 1.55;
+  color: #8f3f36;
+}
+
+.drawer-empty {
+  padding: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .evidence-list {
   list-style: none;
   border-top: 1px solid var(--line);
@@ -2015,6 +2162,10 @@
 
   .workspace-actions {
     width: 100%;
+  }
+
+  .workspace-actions .mode-switch {
+    flex: 1 1 100%;
   }
 
   .workspace-actions .ant-btn {
