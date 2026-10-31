@@ -1,4 +1,4 @@
-﻿# WeaveTime（织时）
+# WeaveTime（织时）
 
 > Ycubed 团队参加第十一届华为 ICT 大赛中国创新赛赛题 2 的作品仓库。
 
@@ -139,6 +139,8 @@ npm run lint     # ESLint
 - [数据契约 v1](docs/05-data-contract.md)
 - [架构图 v1](docs/07-architecture-v1.md)
 - [10/31 完整演示脚本](docs/08-demo-script-1031.md)
+- [11/01 执行计划](docs/09-plan-1101.md)
+- [初版演示脚本 v0](docs/10-demo-script-v0.md)
 - [2026-10-31 架构评审](docs/reviews/2026-10-31-review.md)
 - [证据归档规范](docs/evidence/README.md)
 - [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)、[10-30](docs/logs/2026-10-30.md)、[10-30 后端](docs/logs/2026-10-30-backend.md)
