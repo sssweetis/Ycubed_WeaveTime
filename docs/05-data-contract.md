@@ -1,4 +1,4 @@
-﻿# WeaveTime 数据契约 v1
+# WeaveTime 对外数据契约 v1
 
 > 版本：v1.0  
 > 日期：2026-10-31  
@@ -6,7 +6,7 @@
 
 ## 1. 目标
 
-统一 AgentArts、后端校验器、前端展示和测试脚本之间的数据格式，避免每个模块使用不同字段。
+本文件只定义**对外契约**，供前端、AgentArts 主 Agent 和适配层使用。后端工具的 camelCase Schema 位于 `backend/schemas/`，由适配层负责转换，前端不直接依赖。
 
 ## 2. 顶层结构
 
@@ -18,6 +18,7 @@ Agent 最终只返回以下 JSON：
   "clarifying_questions": [],
   "tasks": [],
   "schedule_draft": [],
+  "unscheduled": [],
   "validation_result": {
     "status": "not_run",
     "reason": "尚未接入校验工具",
@@ -89,7 +90,35 @@ Agent 最终只返回以下 JSON：
 - 硬约束不得重叠；
 - 每个块必须能追溯到任务。
 
-## 6. ValidationResult
+
+## 6. Unscheduled
+
+`unscheduled` 是顶层可选数组：为兼容旧输出可以省略，但适配层必须始终显式提供；没有未排任务时返回空数组。
+
+```json
+{
+  "task_id": "T1",
+  "task_title": "课程论文",
+  "reason_code": "DAILY_LIMIT",
+  "reason": "截止前的可用时间不足，未将无法完成的任务写入计划",
+  "placed_minutes": 0,
+  "remaining_minutes": 240,
+  "options": ["降低每日其他任务负荷", "调整截止时间"]
+}
+```
+
+`reason_code` 固定为：
+
+```text
+NO_SLOT_BEFORE_DEADLINE
+DAILY_LIMIT
+NO_FREE_TIME
+DEPENDENCY_BLOCKED
+```
+
+前端必须优先读取 `unscheduled`，不能只通过 `tasks` 与 `schedule_draft` 的时长差推算，否则会丢失原因和可选项。
+
+## 7. ValidationResult
 
 ```json
 {
@@ -108,11 +137,11 @@ Agent 最终只返回以下 JSON：
 
 状态：
 
-- `not_run`：校验工具尚未接入或用户还未提供足够信息；
-- `pass`：所有硬约束通过；
-- `fail`：存在硬冲突、超截止、依赖错误或负荷超限。
+- `not_run`：未调用校验工具；
+- `pass`：无 error，且 `unscheduled` 为空；
+- `fail`：存在 error，或 `unscheduled` 非空。
 
-## 7. 校验器输入输出
+## 8. 校验器输入输出
 
 校验器输入：
 
@@ -141,11 +170,14 @@ Agent 最终只返回以下 JSON：
 
 AgentArts 将校验器结果摘要写入 `validation_result`，不得伪造 `pass`。
 
-## 8. 当前决定
+## 9. 当前决定
 
 - 缺失信息时允许任务和计划为空；
 - 追问最多 3 条；
 - 用户未回答时允许估计，但必须标记 `assumed=true`；
 - `validate_schedule` 未接入时统一返回 `not_run`；
 - 计划生成后必须请用户确认，`need_confirmation=true`；
+- `unscheduled` 非空时，`need_confirmation=true`；
+- 前端计划块 key 使用 `${task_id}#${date}#${start_time}`；
+- 对外状态只允许 `not_run / pass / fail`。
 - 字段冻结后，10 月 31 日至 11 月 15 日只允许兼容性扩展，不允许重命名。

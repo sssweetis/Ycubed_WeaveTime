@@ -204,6 +204,57 @@
     },
     "need_confirmation": {
       "type": "boolean"
+    },
+    "unscheduled": {
+      "type": "array",
+      "description": "适配层从工具响应 plan.unscheduled 显式映射；没有未排任务时返回空数组。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "task_id",
+          "task_title",
+          "reason_code",
+          "reason",
+          "placed_minutes",
+          "remaining_minutes",
+          "options"
+        ],
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "task_title": {
+            "type": "string"
+          },
+          "reason_code": {
+            "enum": [
+              "NO_SLOT_BEFORE_DEADLINE",
+              "DAILY_LIMIT",
+              "NO_FREE_TIME",
+              "DEPENDENCY_BLOCKED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "placed_minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remaining_minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }
