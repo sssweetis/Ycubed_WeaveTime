@@ -61,6 +61,7 @@
       "confidence": "high"
     }
   ],
+  "unscheduled": [],
   "validation_result": {
     "status": "not_run",
     "reason": "validate_schedule 尚未接入",

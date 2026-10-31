@@ -99,29 +99,16 @@ export function adaptPlanResponse(response: PlanResponse): PlanView {
 
   const days = buildDays(blocks, response.tasks);
 
-  const scheduledMinutesByTask = new Map<string, number>();
-  blocks.forEach((block) => {
-    const minutes =
-      toMinutes(block.end_time) - toMinutes(block.start_time);
-    scheduledMinutesByTask.set(
-      block.task_id,
-      (scheduledMinutesByTask.get(block.task_id) ?? 0) + minutes,
-    );
-  });
-
-  const unscheduledTasks = response.tasks.filter(
-    (task) =>
-      (scheduledMinutesByTask.get(task.task_id) ?? 0) <
-      task.estimated_minutes,
-  );
+  const unscheduledTasks = response.unscheduled;
+  const hasUnscheduled = unscheduledTasks.length > 0;
 
   const validationStatus: ValidationStatus =
-    response.validation_result.status === 'not_run'
-      ? 'not_run'
-      : response.validation_result.status === 'fail' ||
-          response.validation_result.errors.length > 0 ||
-          unscheduledTasks.length > 0
-        ? 'fail'
+    hasUnscheduled ||
+    response.validation_result.errors.length > 0 ||
+    response.validation_result.status === 'fail'
+      ? 'fail'
+      : response.validation_result.status === 'not_run'
+        ? 'not_run'
         : 'pass';
 
   const scheduledMinutes = blocks.reduce(
@@ -143,7 +130,7 @@ export function adaptPlanResponse(response: PlanResponse): PlanView {
     selectedDefaultKey: blocks[0]?.key ?? null,
     rangeLabel,
     today: DEMO_TODAY,
-    needConfirmation: response.need_confirmation || unscheduledTasks.length > 0,
+    needConfirmation: response.need_confirmation || hasUnscheduled,
     validation: response.validation_result,
     validationStatus,
     stats: {

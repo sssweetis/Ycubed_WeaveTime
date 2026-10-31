@@ -42,6 +42,16 @@ export interface ScheduleBlock {
   confidence: Confidence;
 }
 
+/** 对外契约新增的未排任务条目；保留可选字段以兼容适配层扩展。 */
+export interface UnscheduledTask {
+  task_id: string;
+  task_title?: string;
+  title?: string;
+  reason?: string;
+  options?: string[];
+  [key: string]: unknown;
+}
+
 export interface ValidationIssue {
   code?: string;
   message?: string;
@@ -61,6 +71,7 @@ export interface PlanResponse {
   clarifying_questions: ClarifyingQuestion[];
   tasks: Task[];
   schedule_draft: ScheduleBlock[];
+  unscheduled: UnscheduledTask[];
   validation_result: ValidationResult;
   need_confirmation: boolean;
 }
@@ -92,7 +103,7 @@ export interface PlanView {
   days: PlanDayView[];
   blocks: PlanBlockView[];
   tasks: Task[];
-  unscheduledTasks: Task[];
+  unscheduledTasks: UnscheduledTask[];
   selectedDefaultKey: string | null;
   rangeLabel: string;
   today: string;

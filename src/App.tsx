@@ -134,7 +134,13 @@ export default function App() {
   const statusText = validationLabel[plan.validationStatus];
   const unplacedCount = plan.unscheduledTasks.length;
   const unplacedTitles = plan.unscheduledTasks
-    .map((task) => task.title)
+    .map(
+      (item) =>
+        plan.tasks.find((task) => task.task_id === item.task_id)?.title ??
+        item.task_title ??
+        item.title ??
+        item.task_id,
+    )
     .slice(0, 3)
     .join('、');
 

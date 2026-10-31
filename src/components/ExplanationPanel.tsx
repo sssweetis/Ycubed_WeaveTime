@@ -9,6 +9,7 @@ import {
 import type {
   PlanBlockView,
   Task,
+  UnscheduledTask,
   ValidationIssue,
   ValidationResult,
   ValidationStatus,
@@ -19,7 +20,7 @@ interface ExplanationPanelProps {
   tasks: Task[];
   validation: ValidationResult;
   validationStatus: ValidationStatus;
-  unscheduledTasks: Task[];
+  unscheduledTasks: UnscheduledTask[];
   needConfirmation: boolean;
 }
 
@@ -192,18 +193,35 @@ export default function ExplanationPanel({
 
           {unscheduledTasks.length > 0 && (
             <div className="explain-section">
-              <h4>未排任务</h4>
+              <h4>未排任务（unscheduled）</h4>
               <ul className="unscheduled-list">
-                {unscheduledTasks.map((item) => (
-                  <li key={item.task_id}>
-                    <strong>{item.title}</strong>
-                    <span>
-                      {item.task_id} · 预计 {item.estimated_minutes} 分钟
-                    </span>
-                  </li>
-                ))}
+                {unscheduledTasks.map((item) => {
+                  const itemTask = tasks.find(
+                    (task) => task.task_id === item.task_id,
+                  );
+                  return (
+                    <li key={item.task_id}>
+                      <strong>
+                        {itemTask?.title ??
+                          item.task_title ??
+                          item.title ??
+                          item.task_id}
+                      </strong>
+                      <span>
+                        {item.task_id}
+                        {itemTask ? ` · 预计 ${itemTask.estimated_minutes} 分钟` : ''}
+                      </span>
+                      {item.reason && <p>{item.reason}</p>}
+                      {item.options && item.options.length > 0 && (
+                        <p>建议：{item.options.join(' / ')}</p>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
-              <p className="validation-reason">未排任务会触发 need_confirmation。</p>
+              <p className="validation-reason">
+                unscheduled 非空，校验状态按 fail 处理，并强制 need_confirmation=true。
+              </p>
             </div>
           )}
 

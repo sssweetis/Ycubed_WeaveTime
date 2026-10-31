@@ -1524,6 +1524,13 @@
   color: #a14a40;
 }
 
+.unscheduled-list p {
+  margin-top: 3px;
+  font-size: 9.5px;
+  line-height: 1.55;
+  color: #8f3f36;
+}
+
 .plan-footnote code {
   font-size: 9.5px;
   color: var(--ink-soft);
