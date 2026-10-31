@@ -14,6 +14,7 @@ import ExplanationPanel from './components/ExplanationPanel';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
 import { adaptPlanResponse } from './api/contractAdapter';
 import { demoPlanResponse, initialMessages } from './data/mockData';
+import { mockBlockState } from './data/mockCardState';
 import type {
   ChatMessage,
   PlanBlockView,
@@ -36,7 +37,7 @@ export default function App() {
   const [response, setResponse] = useState<PlanResponse>(demoPlanResponse);
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [selectedKey, setSelectedKey] = useState<string | null>(
-    () => adaptPlanResponse(demoPlanResponse).selectedDefaultKey,
+    () => adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey,
   );
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
@@ -44,7 +45,10 @@ export default function App() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
 
-  const plan = useMemo(() => adaptPlanResponse(response), [response]);
+  const plan = useMemo(
+    () => adaptPlanResponse(response, mockBlockState),
+    [response],
+  );
   const selected =
     plan.blocks.find((block) => block.key === selectedKey) ?? null;
 
@@ -80,7 +84,7 @@ export default function App() {
       });
 
       const previousKeys = new Set(plan.blocks.map((block) => block.key));
-      const nextPlan = adaptPlanResponse(nextResponse);
+      const nextPlan = adaptPlanResponse(nextResponse, mockBlockState);
       const newBlock = nextPlan.blocks.find(
         (block) => !previousKeys.has(block.key),
       );

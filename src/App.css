@@ -1236,6 +1236,131 @@
   opacity: 0.72;
 }
 
+.block-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 3px 0 2px;
+}
+
+.block-status,
+.priority-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 8px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.block-status.status-todo {
+  background: #eef1f5;
+  color: #58677c;
+}
+
+.block-status.status-doing {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+
+.block-status.status-done {
+  background: #eef7f1;
+  color: #35775a;
+}
+
+.block-status.status-overdue {
+  background: #fbeeeb;
+  color: #a14a40;
+}
+
+.priority-badge.priority-low {
+  background: #f1f1ef;
+  color: #6e7784;
+}
+
+.priority-badge.priority-medium {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.priority-badge.priority-high,
+.priority-badge.priority-urgent {
+  background: #fbeeeb;
+  color: #a14a40;
+}
+
+.plan-block.status-done {
+  opacity: 0.74;
+}
+
+.plan-block.has-conflict {
+  box-shadow: inset 0 0 0 1px #e6c8c1;
+}
+
+.deadline-countdown {
+  display: block;
+  margin-top: 3px;
+  font-size: 8.5px;
+  color: var(--muted);
+}
+
+.deadline-countdown.is-overdue {
+  color: #a14a40;
+  font-weight: 600;
+}
+
+.deadline-countdown.is-done {
+  color: #35775a;
+}
+
+.block-deps {
+  display: block;
+  margin-top: 3px;
+  font-size: 8.5px;
+  line-height: 1.45;
+  color: var(--indigo);
+}
+
+.block-conflict {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 3px 4px;
+  border-left: 2px solid #a14a40;
+  border-radius: 3px;
+  background: #fdeaea;
+  color: #8f3f36;
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.block-conflict .anticon {
+  margin-top: 1px;
+  flex: none;
+}
+
+.plan-conflict-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 7px 9px;
+  border: 1px solid #e6c8c1;
+  border-radius: 8px;
+  background: #fbeeeb;
+  color: #8f3f36;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.plan-conflict-banner .anticon {
+  margin-top: 2px;
+  flex: none;
+  color: #a14a40;
+}
+
 .deadline-chip {
   display: flex;
   align-items: center;

@@ -7,8 +7,9 @@ import {
 } from '@ant-design/icons';
 import { adaptPlanResponse } from '../api/contractAdapter';
 import { demoPlanResponse, samplePrompts } from '../data/mockData';
+import { mockBlockState } from '../data/mockCardState';
 
-const demoPlan = adaptPlanResponse(demoPlanResponse);
+const demoPlan = adaptPlanResponse(demoPlanResponse, mockBlockState);
 
 interface LandingPageProps {
   onStart: () => void;

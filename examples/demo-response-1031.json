@@ -19,7 +19,9 @@
       "priority": "high",
       "estimated_minutes": 180,
       "constraint_type": "hard",
-      "dependencies": [],
+      "dependencies": [
+        "T1"
+      ],
       "assumed": false
     }
   ],

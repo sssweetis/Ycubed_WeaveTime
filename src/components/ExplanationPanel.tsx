@@ -9,6 +9,7 @@ import {
 import type {
   PlanBlockView,
   Task,
+  TaskStatus,
   UnscheduledTask,
   ValidationIssue,
   ValidationResult,
@@ -41,6 +42,13 @@ const confidenceText: Record<PlanBlockView['confidence'], string> = {
   high: '高置信',
   medium: '中置信',
   low: '低置信',
+};
+
+const taskStatusText: Record<TaskStatus, string> = {
+  todo: '待办',
+  doing: '进行中',
+  done: '已完成',
+  overdue: '已超时',
 };
 
 function formatDate(date: string): string {
@@ -120,6 +128,20 @@ export default function ExplanationPanel({
             </ul>
           </div>
 
+          {block.hasConflict && (
+            <div className="explain-section">
+              <h4>冲突提示</h4>
+              <div className="block-conflict">
+                <WarningFilled />
+                <span>
+                  {block.conflictMessages.length > 0
+                    ? block.conflictMessages.join('；')
+                    : '数据标记该计划块存在时间冲突。'}
+                </span>
+              </div>
+            </div>
+          )}
+
           {task && (
             <div className="explain-section">
               <h4>任务信息</h4>
@@ -133,8 +155,20 @@ export default function ExplanationPanel({
                   <p>{block.key}</p>
                 </div>
                 <div className="meta-row">
+                  <span>状态</span>
+                  <strong>{taskStatusText[block.status]}</strong>
+                </div>
+                <div className="meta-row">
                   <span>优先级</span>
                   <strong>{priorityText[task.priority]}</strong>
+                </div>
+                <div className="meta-row">
+                  <span>前置依赖</span>
+                  <p>
+                    {block.dependencyTitles.length > 0
+                      ? block.dependencyTitles.join('、')
+                      : '无'}
+                  </p>
                 </div>
                 <div className="meta-row">
                   <span>预计时长</span>

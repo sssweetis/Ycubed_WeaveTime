@@ -8,6 +8,14 @@ export type Confidence = 'high' | 'medium' | 'low';
 
 export type ValidationStatus = 'not_run' | 'pass' | 'fail';
 
+export type TaskStatus = 'todo' | 'doing' | 'done' | 'overdue';
+
+export interface BlockOverride {
+  status?: TaskStatus;
+  has_conflict?: boolean;
+  conflicts?: string[];
+}
+
 /** 对外契约：docs/05-data-contract.md + schemas/plan.schema.json */
 export interface ClarifyingOption {
   id: string;
@@ -30,6 +38,10 @@ export interface Task {
   constraint_type: ConstraintType;
   dependencies: string[];
   assumed: boolean;
+  /** 前端 Mock/后续契约扩展，可选 */
+  status?: TaskStatus;
+  has_conflict?: boolean;
+  conflicts?: string[];
 }
 
 export interface ScheduleBlock {
@@ -40,6 +52,10 @@ export interface ScheduleBlock {
   reason: string;
   evidence: string[];
   confidence: Confidence;
+  /** 以下字段为前端 Mock/后续契约扩展；后端未返回时由本地 Mock 覆盖层提供 */
+  status?: TaskStatus;
+  has_conflict?: boolean;
+  conflicts?: string[];
 }
 
 /** 对外契约新增的未排任务条目；保留可选字段以兼容适配层扩展。 */
@@ -84,6 +100,11 @@ export interface PlanBlockView extends ScheduleBlock {
   constraintType: ConstraintType;
   priority: Priority;
   assumed: boolean;
+  deadline: string;
+  status: TaskStatus;
+  dependencyTitles: string[];
+  hasConflict: boolean;
+  conflictMessages: string[];
 }
 
 export interface PlanDeadlineView {

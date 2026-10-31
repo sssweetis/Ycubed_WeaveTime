@@ -1,4 +1,5 @@
 import type {
+  BlockOverride,
   PlanBlockView,
   PlanDayView,
   PlanResponse,
@@ -73,22 +74,39 @@ function buildDays(blocks: PlanBlockView[], tasks: Task[]): PlanDayView[] {
   });
 }
 
-export function adaptPlanResponse(response: PlanResponse): PlanView {
+export function adaptPlanResponse(
+  response: PlanResponse,
+  overrides: Record<string, BlockOverride> = {},
+): PlanView {
   const tasksById = new Map(response.tasks.map((task) => [task.task_id, task]));
 
   const blocks: PlanBlockView[] = response.schedule_draft
     .map((block) => {
       const task = tasksById.get(block.task_id);
+      const key = getBlockKey(block);
+      const override = overrides[key] ?? {};
       const kind: PlanBlockView['kind'] =
         task?.constraint_type === 'soft' ? 'soft' : 'task';
       return {
         ...block,
-        key: getBlockKey(block),
+        key,
         taskTitle: task?.title ?? block.task_id,
         kind,
         constraintType: task?.constraint_type ?? 'hard',
         priority: task?.priority ?? 'medium',
         assumed: task?.assumed ?? false,
+        deadline: task?.deadline ?? '',
+        status: block.status ?? task?.status ?? override.status ?? 'todo',
+        dependencyTitles: (task?.dependencies ?? []).map(
+          (taskId) => tasksById.get(taskId)?.title ?? taskId,
+        ),
+        hasConflict:
+          block.has_conflict ??
+          task?.has_conflict ??
+          override.has_conflict ??
+          false,
+        conflictMessages:
+          block.conflicts ?? task?.conflicts ?? override.conflicts ?? [],
       };
     })
     .sort(
