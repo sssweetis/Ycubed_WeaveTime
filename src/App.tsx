@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Button, Segmented } from 'antd';
+import { Button, DatePicker, Input, Modal, Segmented, Select } from 'antd';
+import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
 import {
   CheckOutlined,
   CloseOutlined,
@@ -19,10 +21,14 @@ import { adaptPlanResponse } from './api/contractAdapter';
 import { demoPlanResponse, initialMessages } from './data/mockData';
 import { mockBlockState } from './data/mockCardState';
 import type {
+  BlockOverride,
   ChatMessage,
   PlanBlockView,
   PlanMode,
   PlanResponse,
+  Priority,
+  ScheduleBlock,
+  Task,
   ValidationStatus,
   View,
 } from './types';
@@ -33,6 +39,32 @@ const validationLabel: Record<ValidationStatus, string> = {
   pass: '校验通过',
   fail: '校验未通过',
 };
+
+function nextTaskId(tasks: Task[]): string {
+  const numbers = tasks
+    .map((task) => Number(task.task_id.replace(/^T/i, '')))
+    .filter((value) => Number.isFinite(value));
+  return `T${Math.max(0, ...numbers) + 1}`;
+}
+
+function toMinutes(time: string): number {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+function toClock(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(
+    minutes % 60,
+  ).padStart(2, '0')}`;
+}
+
+function makeTimeRange(start: string): { start: string; end: string } {
+  const startMinutes = Math.min(toMinutes(start), 22 * 60 + 59);
+  return {
+    start: toClock(startMinutes),
+    end: toClock(startMinutes + 60),
+  };
+}
 
 export default function App() {
   const [view, setView] = useState<View>(() =>
@@ -50,10 +82,20 @@ export default function App() {
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
   const [mode, setMode] = useState<PlanMode>('mock');
   const [taskListOpen, setTaskListOpen] = useState(false);
+  const [blockOverrides, setBlockOverrides] = useState<Record<string, BlockOverride>>(
+    () => ({ ...mockBlockState }),
+  );
+  const [addTaskOpen, setAddTaskOpen] = useState(false);
+  const [taskName, setTaskName] = useState('');
+  const [taskDateTime, setTaskDateTime] = useState<Dayjs>(() =>
+    dayjs().add(1, 'hour').minute(0).second(0),
+  );
+  const [taskPriority, setTaskPriority] = useState<Priority>('medium');
+  const [deleteTarget, setDeleteTarget] = useState<PlanBlockView | null>(null);
 
   const plan = useMemo(
-    () => adaptPlanResponse(response, mockBlockState),
-    [response],
+    () => adaptPlanResponse(response, blockOverrides),
+    [response, blockOverrides],
   );
   const selected =
     plan.blocks.find((block) => block.key === selectedKey) ?? null;
@@ -93,7 +135,7 @@ export default function App() {
             });
 
       const previousKeys = new Set(plan.blocks.map((block) => block.key));
-      const nextPlan = adaptPlanResponse(nextResponse, mockBlockState);
+      const nextPlan = adaptPlanResponse(nextResponse, blockOverrides);
       const newBlock = nextPlan.blocks.find(
         (block) => !previousKeys.has(block.key),
       );
@@ -153,6 +195,136 @@ export default function App() {
         ? '已切换到真实模式：下次发送会请求后端适配层 /api/plan。'
         : '已切换到 Mock 模式：使用本地模拟响应。',
     );
+  };
+
+  const resetTaskForm = () => {
+    setTaskName('');
+    setTaskDateTime(dayjs().add(1, 'hour').minute(0).second(0));
+    setTaskPriority('medium');
+  };
+
+  const handleAddTask = () => {
+    const title = taskName.trim();
+    if (!title) {
+      return;
+    }
+
+    const date = taskDateTime.format('YYYY-MM-DD');
+    const timeRange = makeTimeRange(taskDateTime.format('HH:mm'));
+    const taskId = nextTaskId(response.tasks);
+    const key = `${taskId}#${date}#${timeRange.start}`;
+    const task: Task = {
+      task_id: taskId,
+      title,
+      deadline: `${date}T${timeRange.end}:00+08:00`,
+      priority: taskPriority,
+      estimated_minutes: 60,
+      constraint_type:
+        taskPriority === 'high' || taskPriority === 'urgent' ? 'hard' : 'soft',
+      dependencies: [],
+      assumed: false,
+    };
+    const block: ScheduleBlock = {
+      task_id: taskId,
+      date,
+      start_time: timeRange.start,
+      end_time: timeRange.end,
+      reason: '用户手动新增任务',
+      evidence: ['手动新增'],
+      confidence: 'high',
+    };
+
+    setResponse((previous) => ({
+      ...previous,
+      tasks: [...previous.tasks, task],
+      schedule_draft: [...previous.schedule_draft, block],
+      validation_result: {
+        status: 'not_run',
+        reason: '手动新增任务后尚未重新校验。',
+        errors: [],
+        warnings: [],
+      },
+      need_confirmation: true,
+    }));
+    setBlockOverrides((previous) => ({
+      ...previous,
+      [key]: { status: 'todo' },
+    }));
+    setSelectedKey(key);
+    setAddTaskOpen(false);
+    setConfirmed(false);
+    setNotice(`已新增任务「${title}」：${date} ${timeRange.start}–${timeRange.end}`);
+    resetTaskForm();
+  };
+
+  const handleToggleComplete = (block: PlanBlockView) => {
+    const nextStatus = block.status === 'done' ? 'todo' : 'done';
+    setBlockOverrides((previous) => ({
+      ...previous,
+      [block.key]: {
+        ...previous[block.key],
+        status: nextStatus,
+      },
+    }));
+    setResponse((previous) => ({
+      ...previous,
+      validation_result: {
+        status: 'not_run',
+        reason: '任务状态变更后尚未重新校验。',
+        errors: [],
+        warnings: [],
+      },
+      need_confirmation: true,
+    }));
+    setConfirmed(false);
+    setNotice(
+      `已${nextStatus === 'done' ? '完成' : '恢复'}任务「${block.taskTitle}」`,
+    );
+  };
+
+  const confirmDeleteTask = () => {
+    if (!deleteTarget) {
+      return;
+    }
+
+    const { task_id: taskId, taskTitle } = deleteTarget;
+    const removedKeys = plan.blocks
+      .filter((block) => block.task_id === taskId)
+      .map((block) => block.key);
+    const remainingBlocks = plan.blocks.filter(
+      (block) => block.task_id !== taskId,
+    );
+
+    setResponse((previous) => ({
+      ...previous,
+      tasks: previous.tasks.filter((task) => task.task_id !== taskId),
+      schedule_draft: previous.schedule_draft.filter(
+        (block) => block.task_id !== taskId,
+      ),
+      unscheduled: previous.unscheduled.filter(
+        (item) => item.task_id !== taskId,
+      ),
+      validation_result: {
+        status: 'not_run',
+        reason: '删除任务后尚未重新校验。',
+        errors: [],
+        warnings: [],
+      },
+      need_confirmation: true,
+    }));
+    setBlockOverrides((previous) => {
+      const next = { ...previous };
+      removedKeys.forEach((key) => {
+        delete next[key];
+      });
+      return next;
+    });
+    if (selectedKey?.startsWith(`${taskId}#`)) {
+      setSelectedKey(remainingBlocks[0]?.key ?? null);
+    }
+    setDeleteTarget(null);
+    setConfirmed(false);
+    setNotice(`已删除任务「${taskTitle}」及其全部计划块。`);
   };
 
   const statusText = validationLabel[plan.validationStatus];
@@ -324,6 +496,9 @@ export default function App() {
               today={plan.today}
               selectedKey={selectedKey}
               onSelect={handleSelect}
+              onAddTask={() => setAddTaskOpen(true)}
+              onToggleComplete={handleToggleComplete}
+              onDelete={setDeleteTarget}
             />
             <ExplanationPanel
               block={selected}
@@ -348,6 +523,74 @@ export default function App() {
           </p>
         </main>
       )}
+
+      <Modal
+        title="新增任务"
+        open={addTaskOpen}
+        onCancel={() => {
+          setAddTaskOpen(false);
+          resetTaskForm();
+        }}
+        onOk={handleAddTask}
+        okText="添加任务"
+        cancelText="取消"
+        okButtonProps={{ disabled: !taskName.trim() }}
+      >
+        <div className="task-form">
+          <label>
+            <span>任务名</span>
+            <Input
+              value={taskName}
+              onChange={(event) => setTaskName(event.target.value)}
+              placeholder="例：整理比赛材料"
+              maxLength={30}
+            />
+          </label>
+          <label>
+            <span>日期时间</span>
+            <DatePicker
+              value={taskDateTime}
+              onChange={(value) => {
+                if (value) {
+                  setTaskDateTime(value);
+                }
+              }}
+              showTime={{ format: 'HH:mm' }}
+              format="YYYY-MM-DD HH:mm"
+              allowClear={false}
+              style={{ width: '100%' }}
+            />
+          </label>
+          <label>
+            <span>优先级</span>
+            <Select
+              value={taskPriority}
+              onChange={(value: Priority) => setTaskPriority(value)}
+              options={[
+                { value: 'low', label: '低' },
+                { value: 'medium', label: '中' },
+                { value: 'high', label: '高' },
+                { value: 'urgent', label: '紧急' },
+              ]}
+              style={{ width: '100%' }}
+            />
+          </label>
+        </div>
+      </Modal>
+
+      <Modal
+        title="删除任务"
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onOk={confirmDeleteTask}
+        okText="确认删除"
+        cancelText="取消"
+        okButtonProps={{ danger: true }}
+      >
+        <p className="delete-confirm-text">
+          确定删除任务「{deleteTarget?.taskTitle}」吗？该任务的全部计划块会一起移除。
+        </p>
+      </Modal>
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { WarningFilled } from '@ant-design/icons';
+import { PlusOutlined, WarningFilled } from '@ant-design/icons';
+import { Button } from 'antd';
 import DeadlineCountdown from './DeadlineCountdown';
 import type { PlanBlockView, PlanDayView, Priority, TaskStatus } from '../types';
 
@@ -7,6 +8,9 @@ interface WeekPlanBoardProps {
   today: string;
   selectedKey: string | null;
   onSelect: (block: PlanBlockView) => void;
+  onAddTask: () => void;
+  onToggleComplete: (block: PlanBlockView) => void;
+  onDelete: (block: PlanBlockView) => void;
 }
 
 const confidenceLabel: Record<PlanBlockView['confidence'], string> = {
@@ -47,6 +51,9 @@ export default function WeekPlanBoard({
   today,
   selectedKey,
   onSelect,
+  onAddTask,
+  onToggleComplete,
+  onDelete,
 }: WeekPlanBoardProps) {
   const conflictBlocks = days
     .flatMap((day) => day.blocks)
@@ -59,13 +66,23 @@ export default function WeekPlanBoard({
           <p className="panel-kicker">WEEK VIEW</p>
           <h2 id="plan-title">周计划区</h2>
         </div>
-        <div className="legend" aria-label="图例">
-          <span>
-            <i className="dot dot-task" /> 硬约束任务
-          </span>
-          <span>
-            <i className="dot dot-soft" /> 软约束任务
-          </span>
+        <div className="plan-head-actions">
+          <div className="legend" aria-label="图例">
+            <span>
+              <i className="dot dot-task" /> 硬约束任务
+            </span>
+            <span>
+              <i className="dot dot-soft" /> 软约束任务
+            </span>
+          </div>
+          <Button
+            size="small"
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={onAddTask}
+          >
+            新增任务
+          </Button>
         </div>
       </div>
 
@@ -104,14 +121,24 @@ export default function WeekPlanBoard({
                 )}
 
                 {day.blocks.map((item) => (
-                  <button
-                    type="button"
+                  <div
+                    role="button"
+                    tabIndex={0}
                     key={item.key}
                     className={`plan-block kind-${item.kind} status-${item.status}${
                       item.hasConflict ? ' has-conflict' : ''
                     }${selectedKey === item.key ? ' is-selected' : ''}`}
                     data-block-key={item.key}
                     onClick={() => onSelect(item)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) {
+                        return;
+                      }
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onSelect(item);
+                      }
+                    }}
                     aria-pressed={selectedKey === item.key}
                     title={`${item.taskTitle} ${item.start_time}–${item.end_time}`}
                   >
@@ -154,7 +181,32 @@ export default function WeekPlanBoard({
                         {item.conflictMessages[0] ?? '时间冲突'}
                       </span>
                     )}
-                  </button>
+
+                    <span className="block-actions">
+                      <button
+                        type="button"
+                        className="block-action is-complete"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onToggleComplete(item);
+                        }}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        {item.status === 'done' ? '恢复' : '完成'}
+                      </button>
+                      <button
+                        type="button"
+                        className="block-action is-delete"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onDelete(item);
+                        }}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        删除
+                      </button>
+                    </span>
+                  </div>
                 ))}
               </div>
 
