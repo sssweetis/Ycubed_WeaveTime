@@ -14,7 +14,7 @@ cd backend
 # 1) 跑全部测试样例，看摘要
 python -m weavetime.cli data/cases.json
 
-# 2) 跑单元测试（71 个）
+# 2) 跑单元测试（92 个）
 python -m unittest discover -s tests -t .
 
 # 3) 稳定性检查：每个样例跑 3 次，比对指纹
@@ -41,11 +41,13 @@ backend/
 │   ├── models.py       数据结构 + JSON 解析（未知字段直接报错）
 │   ├── scheduler.py    排程器 v1（确定性贪心）
 │   ├── validator.py    校验器（13 类规则）
+│   ├── adapter.py      契约 v1（snake_case）↔ 工具层（camelCase）适配
+│   ├── orchestrator.py 统一入口 /api/plan（local / proxy 两种模式）
 │   ├── service.py      HTTP 服务（stdlib http.server）
 │   └── cli.py          命令行入口
 ├── data/cases.json     5 条测试样例
 ├── schemas/            请求 / 响应 JSON Schema（工具注册、前端契约）
-├── tests/              71 个单元测试 + 黄金快照
+├── tests/              92 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 
@@ -104,10 +106,22 @@ python -m weavetime.cli data/cases.json --export out/   # 导出计划 JSON
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/healthz` | 健康检查 |
+| GET | `/healthz` | 健康检查（含当前编排模式与上游配置状态） |
 | GET | `/v1/schema` | 字段说明 |
-| POST | `/v1/schedule` | 排程 |
-| POST | `/v1/validate` | 校验已有计划 |
+| **POST** | **`/api/plan`** | **统一编排入口：契约 v1 进、契约 v1 出（前端只调这个）** |
+| POST | `/api/validate` | 契约 v1 校验（用户手改计划后复验） |
+| POST | `/v1/schedule` | 底层排程工具 |
+| POST | `/v1/validate` | 底层校验工具 |
+
+`/api/plan` 有两种模式，用环境变量切换：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `PLAN_UPSTREAM_MODE` | `local` | `local`：本地排程，不耗 token；`proxy`：转发到 AgentArts 网关 |
+| `PLAN_UPSTREAM_URL` | 空 | proxy 模式的上游地址（只在服务端配置） |
+| `PLAN_UPSTREAM_AUTH` | 空 | 鉴权头；AK/SK 不进代码与仓库 |
+
+完整契约、错误码与公网部署选项见 [`docs/09-plan-api.md`](../docs/09-plan-api.md)。
 
 调用示例（PowerShell）：
 

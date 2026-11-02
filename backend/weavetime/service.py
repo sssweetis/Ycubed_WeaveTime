@@ -19,6 +19,8 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .models import SCHEMA_VERSION, TOOL_VERSION, ScheduleRequest, SchemaError
+from .adapter import ContractError, validate_contract
+from .orchestrator import current_mode, plan_from_contract
 from .scheduler import schedule
 from .timeutil import canonical_json, dumps_pretty, fingerprint
 from .validator import validate
@@ -62,6 +64,15 @@ def handle_validate(body: dict) -> tuple[int, dict]:
         },
         body,
     )
+
+
+def handle_plan(body: dict) -> tuple[int, dict]:
+    """统一编排入口：契约 v1 进、契约 v1 出。"""
+    return 200, plan_from_contract(body)
+
+
+def handle_contract_validate(body: dict) -> tuple[int, dict]:
+    return 200, validate_contract(body)
 
 
 def _block_from_dict(raw: dict):
@@ -122,6 +133,16 @@ SCHEMA_DOC = {
             "determinism": "相同输入返回相同 plan；requestFingerprint 与 planFingerprint 可用于比对。",
         },
         "POST /v1/validate": {"input": "tasks + events + constraints + blocks", "output": "{issues, summary}"},
+        "POST /api/plan": {
+            "purpose": "统一编排入口（前端只调这个），契约 v1 进、契约 v1 出",
+            "input": "{tasks, calendar_events, schedule_draft?, daily_load_limit_minutes?, week_start?}",
+            "output": "{assistant_message, clarifying_questions, tasks, schedule_draft, validation_result, need_confirmation, metrics}",
+            "modes": {
+                "local": "默认；契约 -> 适配层 -> 本地排程 -> 契约，不消耗 token",
+                "proxy": "转发到 PLAN_UPSTREAM_URL（AgentArts 网关），需配置该环境变量",
+            },
+        },
+        "POST /api/validate": {"input": "tasks + calendar_events + schedule_draft", "output": "{valid, errors, warnings, metrics}"},
     },
     "errorFormat": {"error": {"code": "SCHEMA_ERROR", "message": "字段级错误说明", "details": [{"path", "message"}]}},
 }
@@ -153,7 +174,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         path = self.path.split("?")[0].rstrip("/")
         if path in ("", "/healthz", "/v1/healthz"):
-            self._send(200, {"status": "ok", "toolVersion": TOOL_VERSION, "schemaVersion": SCHEMA_VERSION})
+            self._send(
+                200,
+                {
+                    "status": "ok",
+                    "toolVersion": TOOL_VERSION,
+                    "schemaVersion": SCHEMA_VERSION,
+                    "planApi": current_mode(),
+                },
+            )
             return
         if path == "/v1/schema":
             self._send(200, SCHEMA_DOC)
@@ -184,11 +213,23 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_schedule(body)
             elif path == "/v1/validate":
                 status, payload = handle_validate(body)
+            elif path == "/api/plan":
+                status, payload = handle_plan(body)
+            elif path == "/api/validate":
+                status, payload = handle_contract_validate(body)
             else:
                 self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
                 return
         except SchemaError as exc:
             self._send(400, {"error": {"code": "SCHEMA_ERROR", "message": exc.message, "details": exc.details}})
+            return
+        except ContractError as exc:
+            code = 503 if exc.path.startswith("$.env") or exc.path.startswith("$.upstream") else 400
+            self._send(
+                code,
+                {"error": {"code": "CONTRACT_ERROR" if code == 400 else "UPSTREAM_UNAVAILABLE",
+                           "message": exc.message, "details": exc.details}},
+            )
             return
         except Exception as exc:  # noqa: BLE001  —— 现场演示不能白屏，必须返回结构化错误
             self._send(500, {"error": {"code": "INTERNAL_ERROR", "message": str(exc)}})
@@ -204,7 +245,9 @@ def run(host: str | None = None, port: int | None = None) -> None:
     print(f"织时排程服务已启动：http://{host}:{port}")
     print(f"  健康检查  GET  http://{host}:{port}/healthz")
     print(f"  接口文档  GET  http://{host}:{port}/v1/schema")
-    print(f"  排程      POST http://{host}:{port}/v1/schedule")
+    print(f"  统一入口  POST http://{host}:{port}/api/plan")
+    print(f"  排程工具  POST http://{host}:{port}/v1/schedule")
+    print(f"  编排模式  {current_mode()}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
