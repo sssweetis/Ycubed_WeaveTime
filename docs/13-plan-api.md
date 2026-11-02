@@ -176,12 +176,12 @@ $env:PLAN_UPSTREAM_URL="https://<agentarts-gateway>/..."
 
 | 项 | 状态 |
 |---|---|
-| 适配层 | ✅ 完成（`backend/weavetime/adapter.py`，22 个测试） |
+| 适配层 | ✅ 完成（`backend/weavetime/adapter.py`，21 个测试） |
 | `/api/plan` 本地模式 | ✅ 完成，HTTP 实测通过 |
 | `/api/validate` | ✅ 完成 |
 | 代理模式 | ✅ 代码完成；缺 `PLAN_UPSTREAM_URL`（需 AgentArts 网关地址与鉴权方式） |
 | **公网地址** | ❌ **暂无**，当前仅 `127.0.0.1:8000` |
-| 单元测试 | 92 个，全部通过 |
+| 单元测试 | 113 个，全部通过 |
 
 公网访问两条路，都需队长拍板：
 

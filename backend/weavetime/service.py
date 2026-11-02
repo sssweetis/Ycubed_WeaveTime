@@ -16,12 +16,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
+from . import store
 from .models import SCHEMA_VERSION, TOOL_VERSION, ScheduleRequest, SchemaError
 from .adapter import ContractError, validate_contract
 from .orchestrator import current_mode, plan_from_contract
 from .scheduler import schedule
+from .store import StoreError
 from .timeutil import canonical_json, dumps_pretty, fingerprint
 from .validator import validate
 
@@ -73,6 +77,110 @@ def handle_plan(body: dict) -> tuple[int, dict]:
 
 def handle_contract_validate(body: dict) -> tuple[int, dict]:
     return 200, validate_contract(body)
+
+
+# ---------------------------------------------------------------- 日历 / 计划提交
+
+WEEK_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _week_from(query: dict) -> str:
+    values = query.get("week_start") or []
+    week = values[0] if values else ""
+    if not WEEK_RE.match(week):
+        raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
+    return week
+
+
+def handle_calendar_get(query: dict) -> tuple[int, dict]:
+    return 200, store.get_calendar(_week_from(query))
+
+
+def handle_event_create(body: dict) -> tuple[int, dict]:
+    week = body.get("week_start")
+    if not isinstance(week, str) or not WEEK_RE.match(week):
+        raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
+    payload = {k: v for k, v in body.items() if k != "week_start"}
+    return 201, {"event": store.add_event(week, payload)}
+
+
+def handle_event_delete(path: str, query: dict) -> tuple[int, dict]:
+    event_id = path.rsplit("/", 1)[-1]
+    if not event_id:
+        raise ContractError("缺少 event_id", "$.event_id")
+    store.delete_event(_week_from(query), event_id)
+    return 200, {"deleted": True, "event_id": event_id}
+
+
+def handle_task_create(body: dict) -> tuple[int, dict]:
+    week = body.get("week_start")
+    if not isinstance(week, str) or not WEEK_RE.match(week):
+        raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
+    payload = {k: v for k, v in body.items() if k != "week_start"}
+    return 201, {"task": store.add_task(week, payload)}
+
+
+def handle_task_update(path: str, query: dict, body: dict) -> tuple[int, dict]:
+    task_id = path.rsplit("/", 1)[-1]
+    if not task_id:
+        raise ContractError("缺少 task_id", "$.task_id")
+    return 200, {"task": store.update_task(_week_from(query), task_id, body)}
+
+
+def handle_plan_get(query: dict) -> tuple[int, dict]:
+    return 200, store.get_plan(_week_from(query))
+
+
+def handle_plan_commit(body: dict) -> tuple[int, dict]:
+    week = body.get("week_start")
+    if not isinstance(week, str) or not WEEK_RE.match(week):
+        raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
+    blocks = body.get("schedule_draft")
+    if not isinstance(blocks, list) or not blocks:
+        raise ContractError("schedule_draft 必须是非空数组", "$.schedule_draft")
+
+    calendar = store.get_calendar(week)
+    tasks = body.get("tasks") or calendar["tasks"]
+    events = body.get("calendar_events") or calendar["events"]
+
+    known_tasks = {str(t.get("task_id")) for t in tasks}
+    unknown = sorted({str(b.get("task_id")) for b in blocks if str(b.get("task_id")) not in known_tasks})
+    if unknown:
+        raise ContractError(f"计划块引用了未登记的任务：{', '.join(unknown)}", "$.schedule_draft")
+
+    context = {
+        "week_start": week,
+        "tasks": tasks,
+        "calendar_events": events,
+        "schedule_draft": blocks,
+    }
+    if body.get("daily_load_limit_minutes") is not None:
+        context["daily_load_limit_minutes"] = body["daily_load_limit_minutes"]
+
+    result = validate_contract(context)
+    if not result["valid"]:
+        return 422, {
+            "error": {
+                "code": "PLAN_INVALID",
+                "message": "计划未通过校验，已拒绝提交",
+                "details": result["errors"],
+            }
+        }
+
+    plan_fingerprint = fingerprint(blocks)
+    stored = store.commit_plan(week, blocks, result, plan_fingerprint)
+    return 200, {
+        "committed": True,
+        "week_start": week,
+        "plan_fingerprint": plan_fingerprint,
+        "validation_result": {
+            "status": "pass",
+            "reason": "所有硬约束通过",
+            "errors": [],
+            "warnings": result["warnings"],
+        },
+        "plan": stored["plan"],
+    }
 
 
 def _block_from_dict(raw: dict):
@@ -143,6 +251,17 @@ SCHEMA_DOC = {
             },
         },
         "POST /api/validate": {"input": "tasks + calendar_events + schedule_draft", "output": "{valid, errors, warnings, metrics}"},
+        "GET /api/calendar?week_start=YYYY-MM-DD": {"output": "{week_start, events, tasks, plan_committed}"},
+        "POST /api/calendar/events": {"input": "{week_start, title, date, start_time, end_time}", "output": "{event}"},
+        "DELETE /api/calendar/events/{event_id}?week_start=...": {"output": "{deleted}"},
+        "POST /api/calendar/tasks": {"input": "{week_start, title, estimated_minutes, ...}", "output": "{task}"},
+        "PATCH /api/calendar/tasks/{task_id}?week_start=...": {"input": "{status: pending|done}", "output": "{task}"},
+        "GET /api/plan?week_start=YYYY-MM-DD": {"output": "{week_start, committed, plan}"},
+        "POST /api/plan/commit": {
+            "input": "{week_start, schedule_draft, tasks?, calendar_events?}",
+            "output": "{committed, plan_fingerprint, validation_result, plan}",
+            "rule": "计划未通过校验时返回 422，且不写入存储",
+        },
     },
     "errorFormat": {"error": {"code": "SCHEMA_ERROR", "message": "字段级错误说明", "details": [{"path", "message"}]}},
 }
@@ -164,15 +283,60 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):  # noqa: N802
         self._send(204, {})
 
+    # -- 公共工具 ------------------------------------------------------
+
+    def _parse(self):
+        parsed = urlparse(self.path)
+        return parsed.path.rstrip("/"), parse_qs(parsed.query)
+
+    def _read_json(self, path: str):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAX_BODY_BYTES:
+            self._send(400, {"error": {"code": "BAD_BODY", "message": "请求体为空或超过 512KB"}})
+            return None
+        raw = self.rfile.read(length)
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self._send(400, {"error": {"code": "BAD_JSON", "message": f"不是合法 JSON：{exc}"}})
+            return None
+        if not isinstance(body, dict):
+            self._send(400, {"error": {"code": "BAD_JSON", "message": "顶层必须是 JSON 对象"}})
+            return None
+        return body
+
+    def _fail(self, exc) -> None:
+        if isinstance(exc, SchemaError):
+            self._send(400, {"error": {"code": "SCHEMA_ERROR", "message": exc.message, "details": exc.details}})
+        elif isinstance(exc, StoreError):
+            self._send(exc.status, {"error": {"code": exc.code, "message": exc.message}})
+        elif isinstance(exc, ContractError):
+            code = 503 if exc.path.startswith(("$.env", "$.upstream")) else 400
+            self._send(
+                code,
+                {
+                    "error": {
+                        "code": "CONTRACT_ERROR" if code == 400 else "UPSTREAM_UNAVAILABLE",
+                        "message": exc.message,
+                        "details": exc.details,
+                    }
+                },
+            )
+        else:
+            self._send(500, {"error": {"code": "INTERNAL_ERROR", "message": str(exc)}})
+
     def do_GET(self):  # noqa: N802
-        path = self.path.split("?")[0].rstrip("/")
+        path, query = self._parse()
         if path in ("", "/healthz", "/v1/healthz"):
             self._send(
                 200,
@@ -187,25 +351,52 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/schema":
             self._send(200, SCHEMA_DOC)
             return
-        self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
+        try:
+            if path == "/api/calendar":
+                status, payload = handle_calendar_get(query)
+            elif path == "/api/plan":
+                status, payload = handle_plan_get(query)
+            else:
+                self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
+                return
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
+            return
+        self._send(status, payload)
+
+    def do_DELETE(self):  # noqa: N802
+        path, query = self._parse()
+        try:
+            if path.startswith("/api/calendar/events/"):
+                status, payload = handle_event_delete(path, query)
+            else:
+                self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
+                return
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
+            return
+        self._send(status, payload)
+
+    def do_PATCH(self):  # noqa: N802
+        path, query = self._parse()
+        body = self._read_json(path)
+        if body is None:
+            return
+        try:
+            if path.startswith("/api/calendar/tasks/"):
+                status, payload = handle_task_update(path, query, body)
+            else:
+                self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
+                return
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
+            return
+        self._send(status, payload)
 
     def do_POST(self):  # noqa: N802
-        path = self.path.split("?")[0].rstrip("/")
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        if length <= 0 or length > MAX_BODY_BYTES:
-            self._send(400, {"error": {"code": "BAD_BODY", "message": "请求体为空或超过 512KB"}})
-            return
-        raw = self.rfile.read(length)
-        try:
-            body = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            self._send(400, {"error": {"code": "BAD_JSON", "message": f"不是合法 JSON：{exc}"}})
-            return
-        if not isinstance(body, dict):
-            self._send(400, {"error": {"code": "BAD_JSON", "message": "顶层必须是 JSON 对象"}})
+        path, query = self._parse()
+        body = self._read_json(path)
+        if body is None:
             return
 
         try:
@@ -217,22 +408,17 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_plan(body)
             elif path == "/api/validate":
                 status, payload = handle_contract_validate(body)
+            elif path == "/api/calendar/events":
+                status, payload = handle_event_create(body)
+            elif path == "/api/calendar/tasks":
+                status, payload = handle_task_create(body)
+            elif path == "/api/plan/commit":
+                status, payload = handle_plan_commit(body)
             else:
                 self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
                 return
-        except SchemaError as exc:
-            self._send(400, {"error": {"code": "SCHEMA_ERROR", "message": exc.message, "details": exc.details}})
-            return
-        except ContractError as exc:
-            code = 503 if exc.path.startswith("$.env") or exc.path.startswith("$.upstream") else 400
-            self._send(
-                code,
-                {"error": {"code": "CONTRACT_ERROR" if code == 400 else "UPSTREAM_UNAVAILABLE",
-                           "message": exc.message, "details": exc.details}},
-            )
-            return
-        except Exception as exc:  # noqa: BLE001  —— 现场演示不能白屏，必须返回结构化错误
-            self._send(500, {"error": {"code": "INTERNAL_ERROR", "message": str(exc)}})
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
             return
 
         self._send(status, payload)
@@ -246,6 +432,8 @@ def run(host: str | None = None, port: int | None = None) -> None:
     print(f"  健康检查  GET  http://{host}:{port}/healthz")
     print(f"  接口文档  GET  http://{host}:{port}/v1/schema")
     print(f"  统一入口  POST http://{host}:{port}/api/plan")
+    print(f"  日历读取  GET  http://{host}:{port}/api/calendar?week_start=2026-11-02")
+    print(f"  计划提交  POST http://{host}:{port}/api/plan/commit")
     print(f"  排程工具  POST http://{host}:{port}/v1/schedule")
     print(f"  编排模式  {current_mode()}")
     try:

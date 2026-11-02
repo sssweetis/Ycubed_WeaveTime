@@ -1,4 +1,4 @@
-﻿# WeaveTime 排程工具（后端 v1）
+# WeaveTime 排程工具（后端 v1）
 
 排程与校验的确定性实现，**零第三方依赖**（只用 Python 3.10 标准库），任何一台装了 Python 的电脑都能直接跑。
 
@@ -14,7 +14,7 @@ cd backend
 # 1) 跑全部测试样例，看摘要
 python -m weavetime.cli data/cases.json
 
-# 2) 跑单元测试（92 个）
+# 2) 跑单元测试（113 个）
 python -m unittest discover -s tests -t .
 
 # 3) 稳定性检查：每个样例跑 3 次，比对指纹
@@ -43,11 +43,14 @@ backend/
 │   ├── validator.py    校验器（13 类规则）
 │   ├── adapter.py      契约 v1（snake_case）↔ 工具层（camelCase）适配
 │   ├── orchestrator.py 统一入口 /api/plan（local / proxy 两种模式）
+│   ├── store.py        日历 / 任务 / 已提交计划的 JSON 存储
 │   ├── service.py      HTTP 服务（stdlib http.server）
 │   └── cli.py          命令行入口
 ├── data/cases.json     5 条测试样例
+├── data/store.example.json  演示数据模板（首次运行复制到 data/runtime/）
 ├── schemas/            请求 / 响应 JSON Schema（工具注册、前端契约）
-├── tests/              92 个单元测试 + 黄金快照
+├── tools/check_remote.py   公网自检脚本
+├── tests/              113 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 
@@ -112,6 +115,15 @@ python -m weavetime.cli data/cases.json --export out/   # 导出计划 JSON
 | POST | `/api/validate` | 契约 v1 校验（用户手改计划后复验） |
 | POST | `/v1/schedule` | 底层排程工具 |
 | POST | `/v1/validate` | 底层校验工具 |
+| GET | `/api/calendar?week_start=YYYY-MM-DD` | 读一周的固定事件与任务 |
+| POST | `/api/calendar/events` | 新增固定事件 |
+| DELETE | `/api/calendar/events/{event_id}` | 删除事件 |
+| POST | `/api/calendar/tasks` | 新增任务 |
+| PATCH | `/api/calendar/tasks/{task_id}` | 更新任务状态（`pending`/`done`） |
+| GET | `/api/plan?week_start=YYYY-MM-DD` | 读已提交的计划 |
+| POST | `/api/plan/commit` | 提交计划（校验通过才落盘） |
+
+日历与计划存储在 JSON 文件里：默认 `data/runtime/store.json`，首次运行从 `data/store.example.json` 初始化；删除 `data/runtime/` 即可重置演示数据。接口细节见 [`docs/14-calendar-and-plan-api.md`](../docs/14-calendar-and-plan-api.md)。
 
 `/api/plan` 有两种模式，用环境变量切换：
 
@@ -121,7 +133,7 @@ python -m weavetime.cli data/cases.json --export out/   # 导出计划 JSON
 | `PLAN_UPSTREAM_URL` | 空 | proxy 模式的上游地址（只在服务端配置） |
 | `PLAN_UPSTREAM_AUTH` | 空 | 鉴权头；AK/SK 不进代码与仓库 |
 
-完整契约、错误码与公网部署选项见 [`docs/09-plan-api.md`](../docs/09-plan-api.md)。
+完整契约、错误码与公网部署选项见 [`docs/13-plan-api.md`](../docs/13-plan-api.md)。
 
 调用示例（PowerShell）：
 

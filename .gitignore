@@ -19,6 +19,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
+# 运行时数据（首次运行由 data/store.example.json 初始化）
+backend/data/runtime/
+
 # Node
 node_modules/
 .next/

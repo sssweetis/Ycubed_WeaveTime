@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "weeks": {
+    "2026-11-02": {
+      "events": [
+        {
+          "event_id": "e01",
+          "title": "机器学习课",
+          "date": "2026-11-03",
+          "start_time": "08:00",
+          "end_time": "09:40",
+          "recurrence": "weekly",
+          "locked": true
+        },
+        {
+          "event_id": "e02",
+          "title": "实验室组会",
+          "date": "2026-11-04",
+          "start_time": "14:00",
+          "end_time": "16:00",
+          "recurrence": "none",
+          "locked": true
+        }
+      ],
+      "tasks": [
+        {
+          "task_id": "T01",
+          "title": "人工智能实验报告",
+          "deadline": "2026-11-06T18:00:00+08:00",
+          "priority": "high",
+          "estimated_minutes": 240,
+          "constraint_type": "hard",
+          "dependencies": [],
+          "assumed": false,
+          "status": "pending"
+        },
+        {
+          "task_id": "T02",
+          "title": "竞赛作品信息表",
+          "deadline": "2026-11-05T18:00:00+08:00",
+          "priority": "high",
+          "estimated_minutes": 90,
+          "constraint_type": "hard",
+          "dependencies": [],
+          "assumed": false,
+          "status": "pending"
+        }
+      ],
+      "plan": null
+    }
+  }
+}
