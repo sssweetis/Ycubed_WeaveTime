@@ -1,0 +1,96 @@
+import {
+  CheckOutlined,
+  CloseOutlined,
+  LoadingOutlined,
+} from '@ant-design/icons';
+import type { ValidationStatus } from '../types';
+
+interface AgentTraceProps {
+  activeStep: number;
+  running: boolean;
+  validationStatus: ValidationStatus;
+  needConfirmation: boolean;
+  hasError: boolean;
+}
+
+type TraceState = 'pending' | 'active' | 'done' | 'failed';
+
+const steps = [
+  { label: '理解', hint: '解析需求与约束' },
+  { label: '排程', hint: '生成一周计划' },
+  { label: '校验', hint: '检查冲突与负荷' },
+  { label: '待确认', hint: '等待用户确认' },
+];
+
+export default function AgentTrace({
+  activeStep,
+  running,
+  validationStatus,
+  needConfirmation,
+  hasError,
+}: AgentTraceProps) {
+  const stepState = (index: number): TraceState => {
+    if (index === 2 && (hasError || validationStatus === 'fail')) {
+      return 'failed';
+    }
+    if (activeStep < 0) {
+      return 'pending';
+    }
+    if (index < activeStep) {
+      return 'done';
+    }
+    if (index === activeStep) {
+      return 'active';
+    }
+    return 'pending';
+  };
+
+  const hintFor = (index: number): string => {
+    if (index === 2) {
+      if (hasError || validationStatus === 'fail') {
+        return '校验失败';
+      }
+      if (validationStatus === 'not_run') {
+        return '尚未校验';
+      }
+      return '校验通过';
+    }
+    if (index === 3) {
+      return needConfirmation ? '需要用户确认' : '无需确认';
+    }
+    return steps[index].hint;
+  };
+
+  return (
+    <section className="agent-trace" aria-labelledby="agent-trace-title">
+      <div className="trace-head">
+        <div>
+          <p className="panel-kicker">AGENT TRACE</p>
+          <h2 id="agent-trace-title">Agent 运行轨迹</h2>
+        </div>
+        <span className={`trace-status${running ? ' is-running' : ''}`}>
+          {running && <LoadingOutlined />}
+          {running ? '运行中' : activeStep < 0 ? '等待输入' : '已完成'}
+        </span>
+      </div>
+
+      <ol className="trace-steps">
+        {steps.map((step, index) => {
+          const state = stepState(index);
+          return (
+            <li className={`trace-step trace-${state}`} key={step.label}>
+              <span className="trace-node" aria-hidden="true">
+                {state === 'done' && <CheckOutlined />}
+                {state === 'failed' && <CloseOutlined />}
+                {state === 'active' && <span className="trace-dot" />}
+                {state === 'pending' && index + 1}
+              </span>
+              <strong>{step.label}</strong>
+              <span className="trace-hint">{hintFor(index)}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

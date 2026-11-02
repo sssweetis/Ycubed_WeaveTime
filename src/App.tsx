@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, DatePicker, Input, Modal, Segmented, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -15,6 +15,7 @@ import ChatPanel from './components/ChatPanel';
 import WeekPlanBoard from './components/WeekPlanBoard';
 import ExplanationPanel from './components/ExplanationPanel';
 import TaskListDrawer from './components/TaskListDrawer';
+import AgentTrace from './components/AgentTrace';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
 import { RealPlanApiError, requestRealPlan } from './api/realPlanApi';
 import { adaptPlanResponse } from './api/contractAdapter';
@@ -92,6 +93,17 @@ export default function App() {
   );
   const [taskPriority, setTaskPriority] = useState<Priority>('medium');
   const [deleteTarget, setDeleteTarget] = useState<PlanBlockView | null>(null);
+  const [traceStep, setTraceStep] = useState(-1);
+  const [traceRunning, setTraceRunning] = useState(false);
+  const [traceError, setTraceError] = useState(false);
+  const traceTimers = useRef<number[]>([]);
+
+  useEffect(() => {
+    const timers = traceTimers.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, []);
 
   const plan = useMemo(
     () => adaptPlanResponse(response, blockOverrides),
@@ -103,6 +115,24 @@ export default function App() {
   const navigate = (next: View) => {
     setView(next);
     window.history.replaceState(null, '', next === 'workspace' ? '#workspace' : '#');
+  };
+
+  const startTrace = () => {
+    traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+    traceTimers.current = [];
+    setTraceStep(0);
+    setTraceRunning(true);
+    setTraceError(false);
+
+    [1, 2, 3].forEach((step) => {
+      const timer = window.setTimeout(() => {
+        setTraceStep(step);
+        if (step === 3) {
+          setTraceRunning(false);
+        }
+      }, step * 1000);
+      traceTimers.current.push(timer);
+    });
   };
 
   const send = async (
@@ -121,6 +151,7 @@ export default function App() {
       ]);
     }
 
+    startTrace();
     setPending(true);
     setApiError(null);
 
@@ -155,7 +186,13 @@ export default function App() {
       setConfirmed(false);
       setNotice('');
       setLastFailedText(null);
+      setTraceError(false);
     } catch (error) {
+      traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+      traceTimers.current = [];
+      setTraceRunning(false);
+      setTraceError(true);
+      setTraceStep((previous) => Math.max(previous, 2));
       const message =
         error instanceof MockApiError || error instanceof RealPlanApiError
           ? error.message
@@ -482,6 +519,14 @@ export default function App() {
               </span>
             </div>
           )}
+
+          <AgentTrace
+            activeStep={traceStep}
+            running={traceRunning}
+            validationStatus={plan.validationStatus}
+            needConfirmation={plan.needConfirmation}
+            hasError={traceError}
+          />
 
           <div className="workspace-grid">
             <ChatPanel
