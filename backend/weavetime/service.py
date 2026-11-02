@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -30,6 +31,7 @@ from .timeutil import canonical_json, dumps_pretty, fingerprint
 from .validator import validate
 
 MAX_BODY_BYTES = 512 * 1024  # 512KB，足够 20 个任务的请求
+TOOL_TOKEN = (os.environ.get("WEAVETIME_TOOL_TOKEN") or "").strip()
 
 
 def _envelope(payload: dict, request_body: dict) -> dict:
@@ -282,7 +284,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-WeaveTime-Token")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
         self.end_headers()
         self.wfile.write(body)
@@ -291,6 +293,13 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204, {})
 
     # -- 公共工具 ------------------------------------------------------
+
+    def _authorized(self) -> bool:
+        """Optional token guard for public tool invocations."""
+        if not TOOL_TOKEN:
+            return True
+        supplied = (self.headers.get("X-WeaveTime-Token") or "").strip()
+        return hmac.compare_digest(supplied, TOOL_TOKEN)
 
     def _parse(self):
         parsed = urlparse(self.path)
@@ -395,6 +404,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         path, query = self._parse()
+        if path in ("/v1/schedule", "/v1/validate") and not self._authorized():
+            self._send(401, {"error": {"code": "UNAUTHORIZED", "message": "缺少或错误的 X-WeaveTime-Token"}})
+            return
         body = self._read_json(path)
         if body is None:
             return
@@ -435,6 +447,7 @@ def run(host: str | None = None, port: int | None = None) -> None:
     print(f"  日历读取  GET  http://{host}:{port}/api/calendar?week_start=2026-11-02")
     print(f"  计划提交  POST http://{host}:{port}/api/plan/commit")
     print(f"  排程工具  POST http://{host}:{port}/v1/schedule")
+    print("  公网令牌  " + ("已启用 X-WeaveTime-Token" if TOOL_TOKEN else "未配置（仅建议本地使用）"))
     print(f"  编排模式  {current_mode()}")
     try:
         server.serve_forever()

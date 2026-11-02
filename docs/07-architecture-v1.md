@@ -1,4 +1,4 @@
-﻿# WeaveTime 架构图 v1
+# WeaveTime 架构图 v1
 
 > 团队：Ycubed  
 > 版本：v1.0  
@@ -28,7 +28,7 @@
 | 前端 | React + TypeScript + Ant Design | Mock 已完成 | 对话、周计划、解释与校验展示 |
 | 后端 | FastAPI 适配层 | 待开发 | 请求转发、缓存、会话、密钥管理 |
 | Agent 平台 | AgentArts Managed Agents | 已真实调用 | Agent 编排、运行和观测 |
-| 模型 | openPangu-2.0-Pro | 已真实调用 | 理解、任务分解、计划和解释 |
+| 模型 | GLM-5.3 | 迁移中 | 理解、任务分解、计划和解释 |
 | 工具 | validate_schedule | 待实现 | 冲突、依赖、负荷和截止校验 |
 | 工具 | 日历适配器 | Mock | 读写固定安排和任务 |
 | 知识 | 课程/校历/比赛规则 | 待接入 | RAG 检索与来源引用 |
@@ -67,7 +67,8 @@ AgentArts 理解 Agent
 ### 已验证
 
 - AgentArts Managed Agents 创建；
-- openPangu-2.0-Pro 模型调用；
+- openPangu-2.0-Pro 历史调用已完成；
+- 2026-11-02 起主模型迁移为 GLM-5.3。
 - IAM AK/SK + V11 签名；
 - WebSocket 客户端调用；
 - 缺少信息时主动追问；

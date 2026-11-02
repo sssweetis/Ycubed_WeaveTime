@@ -175,6 +175,22 @@ print(payload["planFingerprint"], payload["plan"]["summary"])
 
 ---
 
+## 公网开发与访问令牌
+
+当通过 ECS 或其他稳定公网地址暴露服务时，必须设置：
+
+```powershell
+$env:WEAVETIME_TOOL_TOKEN="随机长令牌"
+```
+
+`/v1/schedule` 和 `/v1/validate` 必须携带：
+
+```text
+X-WeaveTime-Token: <WEAVETIME_TOOL_TOKEN>
+```
+
+`/healthz` 和 `/v1/schema` 保持公开。未配置令牌时仅建议本地开发使用。
+
 ## 设计要点
 
 1. **模型不参与"排得对不对"的判断**：排程与校验都是确定性代码，可测试、可复现。

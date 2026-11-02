@@ -45,6 +45,8 @@ paths:
   /v1/schedule:
     post:
       operationId: scheduleWeek
+      security:
+        - ToolToken: []
       summary: 生成一周计划
       description: |
         输入任务、固定事件与约束，返回时间块、未排入任务、校验问题与汇总指标。
@@ -73,6 +75,8 @@ paths:
   /v1/validate:
     post:
       operationId: validatePlan
+      security:
+        - ToolToken: []
       summary: 校验已有计划
       description: 传入 blocks 与原始输入，返回违约列表，不重新排程。
       requestBody:
@@ -114,6 +118,11 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
 components:
+  securitySchemes:
+    ToolToken:
+      type: apiKey
+      in: header
+      name: X-WeaveTime-Token
   schemas:
     ScheduleRequest:
       type: object
