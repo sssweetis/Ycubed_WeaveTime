@@ -19,7 +19,7 @@ backend/
 │   └── cli.py          命令行：跑样例 / 校验 / 稳定性检查 / 导出
 ├── data/cases.json     5 条测试样例（对应 docs/03 的三个真实场景）
 ├── schemas/            request / plan 的 JSON Schema（机器可读的结构定义）
-└── tests/              113 个单元测试（结构 / 排程 / 校验 / 稳定性 / Schema 一致性 / 黄金快照）
+└── tests/              132 个单元测试（结构 / 排程 / 校验 / 稳定性 / Schema 一致性 / 黄金快照）
 ```
 
 **测试结果**：`python -m unittest discover -s tests -t .` → 71 passed；5 条样例连续 3 次运行指纹完全一致；打乱 tasks/events 输入顺序结果不变。
@@ -268,7 +268,7 @@ python -m weavetime.cli data/cases.json --export out/ # 导出计划 JSON
 | 5 条样例的黄金快照 | ✅ 完成（`backend/tests/golden/`，`test_golden.py` 逐字段比对） |
 | JSON Schema（机器可读） | ✅ 完成（`backend/schemas/request.schema.json`、`plan.schema.json`） |
 | 校验器骨架 | ✅ 完成并覆盖 13 类规则（`validator.py`） |
-| 第一版排程工具 + 单元测试 | ✅ 完成，113 个测试全过 |
+| 第一版排程工具 + 单元测试 | ✅ 完成，132 个测试全过 |
 | 封装为 AgentArts 可调用服务 | ✅ 本地服务完成（`service.py` + `openapi.yaml`）；平台注册待 10/31 |
 | 相同输入结果稳定 | ✅ 已用测试与指纹证明 |
 

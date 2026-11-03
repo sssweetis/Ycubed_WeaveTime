@@ -34,6 +34,8 @@
 
 前端只应该知道 `/api/plan` 和 `/api/validate`；`/v1/*` 是工具层。
 
+**鉴权（11/03 起）**：`/v1/schedule` 与 `/v1/validate` 需要请求头 `X-WeaveTime-Token`，值与服务器环境变量 `WEAVETIME_TOOL_TOKEN` 一致；未配置该变量时不校验（仅限本地开发）。`/healthz`、`/v1/schema`、`/api/*` 不校验令牌，避免前端接触密钥。
+
 ---
 
 ## 3. 请求
@@ -163,7 +165,9 @@ $env:PLAN_UPSTREAM_URL="https://<agentarts-gateway>/..."
 |---|---|---|
 | 400 | `CONTRACT_ERROR` | 字段缺失/类型错误，`details[].path` 可直接定位 |
 | 400 | `SCHEMA_ERROR` | 工具层结构错误（`/v1/*`） |
-| 503 | `UPSTREAM_UNAVAILABLE` | proxy 模式未配置地址，或上游不可达 |
+| 401 | `UNAUTHORIZED` | `/v1/*` 缺少或错误的 `X-WeaveTime-Token` |
+| 502 | `UPSTREAM_BAD_RESPONSE` | 上游返回错误状态、非 JSON，或不符合契约 v1 |
+| 503 | `UPSTREAM_UNAVAILABLE` | proxy 模式未配置地址，或上游连不上 |
 | 500 | `INTERNAL_ERROR` | 兜底，不允许白屏 |
 
 ```json
@@ -179,14 +183,13 @@ $env:PLAN_UPSTREAM_URL="https://<agentarts-gateway>/..."
 | 适配层 | ✅ 完成（`backend/weavetime/adapter.py`，21 个测试） |
 | `/api/plan` 本地模式 | ✅ 完成，HTTP 实测通过 |
 | `/api/validate` | ✅ 完成 |
-| 代理模式 | ✅ 代码完成；缺 `PLAN_UPSTREAM_URL`（需 AgentArts 网关地址与鉴权方式） |
-| **公网地址** | ❌ **暂无**，当前仅 `127.0.0.1:8000` |
-| 单元测试 | 113 个，全部通过 |
+| 工具令牌 | ✅ 完成（`X-WeaveTime-Token`，401/200 已测） |
+| 代理模式 | ✅ 代码 + 本地假上游端到端测试通过（转发、401、502、503 全覆盖）；**缺真实上游地址** |
+| 部署包 | ✅ `deploy/`（systemd + 环境变量模板 + 运维说明） |
+| **公网地址** | ❌ **暂无**，等 11/7 积分到账后部署 ECS |
+| 单元测试 | 132 个，全部通过 |
 
-公网访问两条路，都需队长拍板：
-
-1. **华为云 ECS（2C4G）**：最稳，符合决赛"可公网访问"要求；但当前**无套餐额度**，会产生费用，需确认预算；
-2. **内网穿透（cpolar/frp）**：开发期临时可用，地址会变，不适合最终演示。
+**proxy 的一个前提**：`PLAN_UPSTREAM_URL` 必须是返回契约 v1 的 HTTP 服务。AgentArts 运行时是 WebSocket + AK/SK + V11 签名，不能由本服务直接调用——需要先有一个负责签名的 HTTP 桥（可复用队长本地的 `managed_agents_client.py` 逻辑）。这一点在 `deploy/README.md` 第 5 节也写了。
 
 给出公网地址后，30–60 分钟可上线并跑通 `/healthz` + `/api/plan`。
 

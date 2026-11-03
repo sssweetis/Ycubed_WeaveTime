@@ -1,130 +1,116 @@
-# 待手动完成清单（截至 2026-11-02）
+# 李丹阳待办清单（截至 2026-11-03）
 
-> 负责人：李丹阳　执行人：方可圆（主账号）/ 任俊瑶（配合）
-> 说明：代码侧已全部完成（`/api/plan`、日历与提交接口、113 个测试），下面是**只能在控制台或云上做**的事。
-> 顺序按"今天能不能做完"排，P0 今天必须清掉，P1 本周内。
+> 负责人：李丹阳
+> 范围：**只列李丹阳负责或必须由李丹阳执行的事项**。队长（方可圆）与任俊瑶的任务不在本文，避免混在一起。
+> 对照来源：《Ycubed 团队任务总表 1102》李丹阳列
+> 当前代码状态：132 个测试全过；本地全链路 13/13 通过（`docs/19`）
 
 ---
 
-## P0-1 决定公网访问方式（10 分钟决策）
+## 0. 对照总表：已经完成的（不用再做）
 
-当前服务只在 `127.0.0.1:8000`，AgentArts 访问不到。
-
-| 方案 | 优点 | 代价 | 适用 |
+| 总表日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
-| **A. 华为云 ECS 2C4G** | 稳定、地址固定、符合决赛"可公网访问" | 按量计费，**当前无套餐额度**，需充值 | 推荐，最终演示也用得上 |
-| B. 内网穿透（cpolar/frp） | 快、几乎零成本 | 地址会变、依赖本机开机 | 仅开发期临时验证 |
-
-**需要你定**：选 A 还是 B。选 A 需要确认充值金额（建议先充 1 元，见 `docs/07-cost-control.md`）。
-
----
-
-## P0-2 部署服务（选 A 时约 30–60 分钟）
-
-在 ECS 上执行（Python 3.10+，无需装任何第三方包）：
-
-```bash
-git clone <仓库地址> && cd Ycubed_WeaveTime/backend
-python -m weavetime.service            # 默认 8000，监听 127.0.0.1
-```
-
-对外访问需要监听 `0.0.0.0` 并放行安全组端口：
-
-```bash
-WEAVETIME_HOST=0.0.0.0 WEAVETIME_PORT=8000 python -m weavetime.service
-```
-
-环境变量（**不要写进群、不要提交仓库**）：
-
-| 变量 | 值 |
-|---|---|
-| `WEAVETIME_HOST` | `0.0.0.0` |
-| `PLAN_UPSTREAM_MODE` | `proxy`（要证明走 AgentArts 时）或 `local` |
-| `PLAN_UPSTREAM_URL` | AgentArts 网关地址 |
-| `PLAN_UPSTREAM_AUTH` | 鉴权头（如需） |
-
-**完成标准**：浏览器能打开 `http://<公网IP>:8000/healthz`。
+| 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate`；提供环境变量需求 | ✅ | `backend/weavetime/adapter.py`；`docs/18` 环境变量矩阵；`tests/test_auth.py` 覆盖 401/200 |
+| 11/3 | `POST /api/plan` 编排入口；跑适配层样例；保证测试通过 | ✅ | `docs/13`；132 个测试（总表写的 71 是旧数） |
+| 11/4 | 复核部署环境变量；验证 fingerprint 一致；输出代理接口说明 | ✅ | `docs/17`（5×5 次、乱序、契约层全一致）；`docs/18` |
+| 11/5 | 可部署后端；启动、健康检查、依赖说明 | ✅ | `deploy/`（systemd + env 模板 + 运维）；`backend/requirements.txt`（零依赖） |
+| 11/6 | 本地完整适配链路；检查 `/healthz`、工具令牌、错误返回 | ✅ | `backend/tools/local_e2e.py`，13 项全过；`docs/19` |
+| 11/10 | 日历读取 / 任务提交 MVP 接口 | ✅ 提前完成 | `docs/14`；21 个接口测试 |
+| 11/3（10/31 遗留） | 确认 MCP 托管 | ✅ 已确认 | **开发配置页面不支持导入 MCP**；MCP 在 AgentArts 平台侧。结论：用 HTTP 工具，不影响进度 |
+| 11/8 | 核对 fingerprint / unscheduled / validation 映射；完成接口文档 | 🟡 映射与文档已完成，真实调用待桥 | `docs/19` 第 3 节；`docs/13`、`docs/14`、`docs/18` |
 
 ---
 
-## P0-3 跑自检（2 分钟）
+## 1. 现在就能做（不等 ECS）
 
-```bash
-python backend/tools/check_remote.py --base http://<公网IP>:8000
-```
-
-三项都 PASS 才继续；失败按提示排查（超时=安全组/监听地址，400=字段名，503=上游未配置）。
-
----
-
-## P0-4 注册 AgentArts 工具（20 分钟）
-
-按 `docs/15-agentarts-tool-registration.md` 第 5 节操作，关键点：
-
-1. 智能体管理 → `weavetime-planner-v0` → 工具/Skill → 新增 HTTP 工具；
-2. 名称 `schedule_week`，描述直接复制文档第 3 节；
-3. URL = `http://<公网IP>:8000/v1/schedule`（**不是 `/api/plan`**）；
-4. 参数结构用 `backend/schemas/request.schema.json`；
-5. **发布新版本**，否则不生效。
-
-**完成标准**：试跑返回 `plan.blocks` 非空。
+- [x] **真实签名客户端适配器**：`bridge/agentarts_client.py` 已实现（子进程调用队长脚本，10 个测试通过，含密钥脱敏与超时）
+- [ ] **拿到 `managed_agents_client.py`**：仓库/历史/本机都没有（`private/` 被 gitignore）。二选一：
+  - 把文件放到 `private/tools/`（本地）或服务器同目录，设 `AGENTARTS_CLIENT_PATH` 指向它；
+  - 或把文件内容（AK/SK 换成 `xxx`）发给李丹阳，改成直接 import。
+- [ ] **配置真实调用参数**：`AGENTARTS_CLIENT_PATH`、`AGENTARTS_WS_URL`、`AGENTARTS_AK`、`AGENTARTS_SK`（只放环境变量），把 `BRIDGE_CLIENT` 设为 `agentarts_client:call`
+- [ ] **跑一次真实调用**（等 ECS/桥就绪，见第 3 节）
+- [x] **前端字段对照**：`docs/20-frontend-field-mapping.md`（可直接转给任俊瑶）
+- [x] **11/9 异常测试清单**：`docs/21-exception-test-checklist.md`（19 项，含超时/502/字段缺失/令牌/unscheduled）
+- [ ] **代码提交与推送**（本批改动尚未推送，等你说可以）
 
 ---
 
-## P0-5 一次短调用 + 证据（10 分钟，注意费用）
+## 2. 11/7 ECS 到手后（当天完成）
 
-- 输入 < 200 字，关闭深度思考，**只调 1 次**；
-- 到「观测」确认出现工具节点；
-- 截图三张：工具配置页、成功调用、Trace。
+前置：队长给 **公网 IP、SSH 账号、`WEAVETIME_TOOL_TOKEN`、桥地址**（AK/SK 不要）。
 
-这就是评审材料里"工具编排"的实证，缺它就只能证明"后端会排程"。
+- [ ] 本机打包：`powershell -ExecutionPolicy Bypass -File deploy/package.ps1`
+- [ ] 上传：`scp dist/weavetime-backend.tar.gz ubuntu@<IP>:/tmp/`
+- [ ] 服务器解压：`sudo tar -xzf /tmp/weavetime-backend.tar.gz -C /opt/weavetime`
+- [ ] 配 `/etc/weavetime/weavetime.env`（`WEAVETIME_HOST=0.0.0.0`、端口、令牌、存储路径；先 `PLAN_UPSTREAM_MODE=local`）
+- [ ] 装服务：`sudo cp deploy/weavetime.service /etc/systemd/system/ && sudo systemctl enable --now weavetime`
+- [ ] 检查安全组：22 仅本人 IP；8000 对所需来源放行（不要全开）
+- [ ] 本机 `curl http://<IP>:8000/healthz` 返回 200
+- [ ] 本地跑 `python backend/tools/check_remote.py --base http://<IP>:8000 --token <token>`，三项 PASS
+- [ ] 把真实工具地址交给队长注册：`http://<IP>:8000/v1/schedule`（**不是 `/api/plan`**）
 
----
-
-## P0-6 代金券 / 云资源申请（10/30 遗留，10 分钟发起）
-
-按 `docs/02` 第 4.1 节五条渠道，优先级：
-
-1. 问刘老师 / 学院对接的华为客户经理（最快）；
-2. 大赛官方群 / 报名后台公告；
-3. 华为云大赛平台；
-4. 提工单（`docs/02` 4.2 有现成模板）；
-5. 活动页 / 开发者空间。
-
-**完成标准**：至少发出一次申请并记录时间；11/10 检查点复核到账情况。
+**完成标准**：自检三项 PASS，且队长拿到可用地址。
 
 ---
 
-## P0-7 充值 1 元 + 预算提醒（5 分钟，避免欠费停服）
+## 3. 11/8 真实链路（我负责的部分）
 
-按 `docs/07-cost-control.md` 第 2 节：充值最低金额 → 确认欠费清零 → 设 1/5/10 元三档提醒 → 关闭自动续费。
-
----
-
-## P1-1 确认 MCP 托管（5 分钟，10/31 遗留）
-
-开发中心 → 开发配置，看是否支持导入 MCP。支持则 11/3 可把工具换成 MCP；不支持就用 HTTP 工具，不影响进度。
-
----
-
-## P1-2 给队员开成员许可（5 分钟，可选）
-
-管理中心 → 成员许可 → 给李丹阳、任俊瑶开许可。开不了就沿用"共享登录 + 同一时间只一人编辑"的约定。
+- [ ] 桥配 `BRIDGE_CLIENT=agentarts_client:call`，`GET /healthz` 显示 `client=agentarts_client:call`
+- [ ] 后端切 `PLAN_UPSTREAM_MODE=proxy`，`/healthz` 显示 `mode=proxy`、`upstreamConfigured=true`
+- [ ] `POST /api/plan` 返回 `mode=proxy`，`assistant_message` 来自模型（不是「[MOCK 桥]」）
+- [ ] 核对 `unscheduled` 非空 → `status=fail` + `need_confirmation=true`
+- [ ] 核对只有 `warnings` 时 → `status=pass`，warnings 正常展示
+- [ ] `plan_fingerprint` 两次调用一致；若上游导致不一致，记录差异并说明
+- [ ] 保存请求/响应样本（脱敏）与一次 Trace 截图
+- [ ] 若接口有变化，更新 `docs/13` / `docs/18`
 
 ---
 
-## P1-3 知识库建库（11/4 计划，30 分钟）
+## 4. 后续按总表（李丹阳列）
 
-托管与运行 → 知识库 → 新建空库，先验证权限，再准备校历 / 1–3 门课程大纲 / 比赛规则。
-
----
-
-## 已经准备好、你只需要点/填的东西
-
-| 交付物 | 位置 | 用途 |
+| 日期 | 任务 | 状态 |
 |---|---|---|
-| 工具注册包（名称/描述/参数/步骤） | `docs/15-agentarts-tool-registration.md` | 照抄即可 |
-| 公网自检脚本 | `backend/tools/check_remote.py` | 注册前先跑 |
-| 统一入口与契约 | `docs/13-plan-api.md` | 前端/联调 |
-| 日历与提交接口 | `docs/14-calendar-and-plan-api.md` | 前端接数据 |
-| 成本规则 | `docs/07-cost-control.md` | 充值/预算/调用限制 |
+| 11/9 | 补工具异常、超时、字段错误测试；稳定代理 | 待做 |
+| 11/11 | 接入 `/v1/validate` 重验流程 | 待做（接口已有，缺前端联动） |
+| 11/12 | 接入知识库 / RAG 工具 | 待做（等队长定语料，见第 5 节） |
+| 11/14 | 扩充测试样例与评测统计 | 待做（目标 20 条） |
+| 11/15 | 30 条场景评测与稳定性报告 | 待做 |
+| 11/16 | 导出测试报告、golden、代码说明 | 待做 |
+| 11/18 | 检查 README、部署、复现步骤 | 待做 |
+| 11/19 | 打包数据/知识库/测试集；开源安全检查 | 待做 |
+| 11/20 | 再跑完整回归 + fingerprint 检查 | 待做 |
+| 11/25 | 密钥、隐私、许可证、依赖扫描 | 待做 |
+
+---
+
+## 5. 我这边等别人提供的（不是我的任务）
+
+| 需要什么 | 谁提供 | 卡住什么 |
+|---|---|---|
+| 华为云积分 → ECS 部署 | 队长（11/7） | 上传部署包、公网自检、真实工具地址 |
+| 公网 IP + SSH 账号 | 队长 | 同上传部署 |
+| `WEAVETIME_TOOL_TOKEN` | 队长生成 | 工具鉴权、自检 |
+| 签名桥地址或 `agentarts_client.py` 的签名逻辑 | 队长 | 真实 AgentArts 调用（`proxy` 模式） |
+| 知识库语料（11/12 前） | 队长确定 | RAG 工具接入 |
+| AgentArts 后端地址与模型配置 | 队长 | 已配置 GLM-5.3，无需我操作 |
+
+---
+
+## 6. 已完成事项留档：MCP 结论（11/3）
+
+- 问：AgentArts 的「开发配置」能否导入 MCP？
+- 答：**不能**。「开发配置」页面不支持导入 MCP；MCP 功能位于华为云 AgentArts 智能体开发平台。
+- 结论：工具走 **HTTP 自定义工具**（`/v1/schedule` + 令牌），不阻塞 11/8 进度；MCP 可作为后续加分项在平台侧再确认。
+
+---
+
+## 7. 11/8 验收勾选（仅李丹阳负责项）
+
+- [ ] 桥 /healthz 显示真实 client
+- [ ] 后端 proxy 模式生效
+- [ ] `/api/plan` 返回模型文案
+- [ ] unscheduled → fail + need_confirmation
+- [ ] warnings-only → pass
+- [ ] fingerprint 两次一致（或记录差异）
+- [ ] 样本与 Trace 截图归档到 `docs/evidence/agentarts/`

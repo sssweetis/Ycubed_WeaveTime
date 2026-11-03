@@ -295,10 +295,20 @@ class Handler(BaseHTTPRequestHandler):
     # -- 公共工具 ------------------------------------------------------
 
     def _authorized(self) -> bool:
-        """Optional token guard for public tool invocations."""
+        """工具调用令牌校验。
+
+        兼容两种写法，便于不同平台的工具配置：
+        1. X-WeaveTime-Token: <token>
+        2. Authorization: Bearer <token>
+        未配置 WEAVETIME_TOOL_TOKEN 时不校验（仅限本地开发）。
+        """
         if not TOOL_TOKEN:
             return True
         supplied = (self.headers.get("X-WeaveTime-Token") or "").strip()
+        if not supplied:
+            auth = (self.headers.get("Authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                supplied = auth[7:].strip()
         return hmac.compare_digest(supplied, TOOL_TOKEN)
 
     def _parse(self):
@@ -330,12 +340,21 @@ class Handler(BaseHTTPRequestHandler):
         elif isinstance(exc, StoreError):
             self._send(exc.status, {"error": {"code": exc.code, "message": exc.message}})
         elif isinstance(exc, ContractError):
-            code = 503 if exc.path.startswith(("$.env", "$.upstream")) else 400
+            if exc.path.startswith("$.env") or exc.path.endswith("unreachable"):
+                code = 503
+            elif exc.path.startswith("$.upstream"):
+                code = 502
+            else:
+                code = 400
             self._send(
                 code,
                 {
                     "error": {
-                        "code": "CONTRACT_ERROR" if code == 400 else "UPSTREAM_UNAVAILABLE",
+                        "code": {
+                            400: "CONTRACT_ERROR",
+                            502: "UPSTREAM_BAD_RESPONSE",
+                            503: "UPSTREAM_UNAVAILABLE",
+                        }[code],
                         "message": exc.message,
                         "details": exc.details,
                     }

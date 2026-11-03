@@ -1,0 +1,9 @@
+# 本项目刻意不使用第三方依赖，仅依赖 Python 3.10+ 标准库。
+# 因此不需要 `pip install -r requirements.txt`，保留此文件用于显式声明"零依赖"。
+#
+# 自检：
+#   python -c "import sys; print(sys.version)"
+#   python -m unittest discover -s tests -t .
+#
+# 如果需要打包成 wheel，可直接：
+#   python -m build   # 需自行安装 build，仅发布用，不影响运行

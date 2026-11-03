@@ -2,11 +2,14 @@
 
 用法：
     python backend/tools/check_remote.py --base https://your-domain
-    python backend/tools/check_remote.py --base http://127.0.0.1:8000 --week 2026-11-02
+    python backend/tools/check_remote.py --base https://your-domain --token <工具令牌>
+    python backend/tools/check_remote.py --base http://127.0.0.1:8000
+
+令牌也可用环境变量 WEAVETIME_TOOL_TOKEN 提供；服务端未启用鉴权时可省略。
 
 检查项：
 1. GET  /healthz      服务在线、返回编排模式
-2. POST /v1/schedule  排程工具可调用、返回结构正确
+2. POST /v1/schedule  排程工具可调用（带 X-WeaveTime-Token）、返回结构正确
 3. POST /api/plan     统一入口可调用、契约 v1 结构正确
 
 只用标准库，失败会打印排查建议并返回非零退出码。
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -61,20 +65,19 @@ CONTRACT_SAMPLE = {
 }
 
 
-def request(url: str, method: str = "GET", body: dict | None = None, timeout: int = 15) -> tuple[int, dict]:
+def request(url: str, method: str = "GET", body: dict | None = None, timeout: int = 15, token: str = "") -> tuple[int, dict]:
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(
-        url,
-        data=data,
-        method=method,
-        headers={"Content-Type": "application/json; charset=utf-8"},
-    )
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    if token:
+        headers["X-WeaveTime-Token"] = token
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return response.status, json.loads(response.read().decode("utf-8"))
 
 
-def check(base: str) -> int:
+def check(base: str, token: str = "") -> int:
     failures = 0
+    print(f"工具令牌：{'已配置（不回显）' if token else '未配置（服务端若启用鉴权将返回 401）'}\n")
 
     try:
         status, payload = request(f"{base}/healthz")
@@ -89,7 +92,7 @@ def check(base: str) -> int:
         return failures
 
     try:
-        status, payload = request(f"{base}/v1/schedule", "POST", SAMPLE)
+        status, payload = request(f"{base}/v1/schedule", "POST", SAMPLE, token=token)
         plan = payload.get("plan", {})
         blocks = plan.get("blocks", [])
         errors = plan.get("summary", {}).get("errorCount")
@@ -100,7 +103,10 @@ def check(base: str) -> int:
         failures += 1
         detail = exc.read().decode("utf-8", errors="replace")[:300]
         print(f"[FAIL] /v1/schedule       HTTP {exc.code}: {detail}")
-        print("       排查：字段名是否与 backend/schemas/request.schema.json 一致（看 details[].path）")
+        if exc.code == 401:
+            print("       排查：--token 是否与服务器 WEAVETIME_TOOL_TOKEN 一致（或该环境变量未设置）")
+        else:
+            print("       排查：字段名是否与 backend/schemas/request.schema.json 一致（看 details[].path）")
     except Exception as exc:  # noqa: BLE001
         failures += 1
         print(f"[FAIL] /v1/schedule       {exc}")
@@ -132,10 +138,15 @@ def check(base: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="WeaveTime 公网服务自检")
     parser.add_argument("--base", required=True, help="服务根地址，如 https://example.com（不要带结尾斜杠）")
+    parser.add_argument(
+        "--token",
+        default=os.environ.get("WEAVETIME_TOOL_TOKEN", ""),
+        help="工具令牌，默认读环境变量 WEAVETIME_TOOL_TOKEN；服务端未启用鉴权时可省略",
+    )
     args = parser.parse_args()
     base = args.base.rstrip("/")
     print(f"检查目标：{base}\n")
-    return check(base)
+    return check(base, args.token.strip())
 
 
 if __name__ == "__main__":

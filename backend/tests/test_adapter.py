@@ -183,6 +183,37 @@ class TestContractValidate(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertTrue(any(e["code"] == "OVERLAP" for e in result["errors"]))
 
+    def test_warnings_only_still_valid(self):
+        """只有 warning（任务间隔不足）时 valid 仍为 True，供前端区分"通过但有提醒"。"""
+        payload = {
+            "week_start": "2026-11-02",
+            "tasks": [
+                {
+                    "task_id": "T1",
+                    "title": "A",
+                    "estimated_minutes": 60,
+                    "constraint_type": "hard",
+                    "dependencies": [],
+                    "deadline": "2026-11-06T18:00:00+08:00",
+                },
+                {
+                    "task_id": "T2",
+                    "title": "B",
+                    "estimated_minutes": 60,
+                    "constraint_type": "hard",
+                    "dependencies": [],
+                    "deadline": "2026-11-06T18:00:00+08:00",
+                },
+            ],
+            "schedule_draft": [
+                {"task_id": "T1", "date": "2026-11-02", "start_time": "09:00", "end_time": "10:00"},
+                {"task_id": "T2", "date": "2026-11-02", "start_time": "10:05", "end_time": "11:05"},
+            ],
+        }
+        result = validate_contract(payload)
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertTrue(any(w["code"] == "BUFFER_VIOLATION" for w in result["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

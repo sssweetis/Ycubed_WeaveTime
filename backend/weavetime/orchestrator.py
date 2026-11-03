@@ -75,21 +75,21 @@ def _proxy_plan(payload: dict) -> dict:
             raw = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
-        raise ContractError(f"上游返回 {exc.code}：{detail}", "$.upstream") from exc
+        raise ContractError(f"上游返回 {exc.code}：{detail}", "$.upstream.error") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ContractError(f"无法连接上游 {_host_of(url)}：{exc}", "$.upstream") from exc
+        raise ContractError(f"无法连接上游 {_host_of(url)}：{exc}", "$.upstream.unreachable") from exc
 
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise ContractError("上游返回的不是合法 JSON", "$.upstream") from exc
+        raise ContractError("上游返回的不是合法 JSON", "$.upstream.invalid") from exc
     if not isinstance(data, dict):
-        raise ContractError("上游返回的顶层必须是 JSON 对象", "$.upstream")
+        raise ContractError("上游返回的顶层必须是 JSON 对象", "$.upstream.invalid")
 
     missing = [key for key in REQUIRED_KEYS if key not in data]
     if missing:
         raise ContractError(
-            f"上游响应不符合契约 v1，缺少字段：{', '.join(missing)}", "$.upstream"
+            f"上游响应不符合契约 v1，缺少字段：{', '.join(missing)}", "$.upstream.invalid"
         )
     data["mode"] = "proxy"
     return data

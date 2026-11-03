@@ -1,0 +1,31 @@
+[Unit]
+Description=WeaveTime scheduler API (AgentArts tool backend)
+Documentation=https://github.com/sssweetis/Ycubed_WeaveTime
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=weavetime
+Group=weavetime
+WorkingDirectory=/opt/weavetime/backend
+EnvironmentFile=/etc/weavetime/weavetime.env
+ExecStart=/usr/bin/python3 -m weavetime.service
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+# 最小权限：服务只读代码，只写运行时数据目录
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/weavetime/backend/data/runtime
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=weavetime
+
+[Install]
+WantedBy=multi-user.target
