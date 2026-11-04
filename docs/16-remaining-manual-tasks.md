@@ -31,6 +31,9 @@
 - [x] 2026-11-04 验证报告 `docs/23`；
 - [x] 提交材料 v2 清单 `docs/24-submission-v2-checklist.md`；
 - [x] 演示脚本 v2 `docs/25-demo-script-v2.md`；
+- [x] AgentArts 系统提示词 v2 `docs/26-agent-system-prompt-v2.md`；
+- [x] PPT / 答辩大纲 `docs/27-ppt-outline.md`；
+- [x] 提交包安全审计脚本 `backend/tools/submission_audit.py`；
 - [ ] 在本机 Node 22+ 环境重新执行安装和构建，消除本机 Node 20.18 与实际依赖不一致；
 - [ ] 11/11 17:00 前第二次上传最新材料；
 - [ ] 真实桥接只在 ECS/公网地址就绪后执行。

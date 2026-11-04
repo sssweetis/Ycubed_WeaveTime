@@ -52,6 +52,8 @@ python -m unittest discover -s backend\tests -t backend
 python -m unittest discover -s bridge\tests -t bridge
 python backend\tools\local_e2e.py --token e2e-token
 python backend\tools\boundary_report.py
+$env:SUBMISSION_PATH="C:\Users\34683\Desktop\Ycubed\private\赛题2-陕西师范大学-Ycubed-方可圆-18392531255.zip"
+python backend\tools\submission_audit.py --path $env:SUBMISSION_PATH --strict
 ```
 
 - [ ] `git status` 干净；
@@ -62,6 +64,7 @@ python backend\tools\boundary_report.py
 - [ ] 打包目录不包含 `.env`、`private/`、账单、AK/SK、手机号；
 - [ ] ZIP 内没有临时文件、缓存和 `node_modules`；
 - [ ] 解压后 Word、图片和截图都能打开；
+- [ ] 运行 `submission_audit.py --strict` 并保存报告；
 - [ ] 生成 SHA256，保存到私有目录。
 
 ## 5. 上传后

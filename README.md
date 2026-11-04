@@ -147,6 +147,8 @@ npm run lint     # ESLint
 - [2026-11-04 验证报告](docs/23-verification-report-1104.md)
 - [11/11 第二次上传材料包 v2 清单](docs/24-submission-v2-checklist.md)
 - [WeaveTime 演示脚本 v2](docs/25-demo-script-v2.md)
+- [AgentArts 系统提示词 v2](docs/26-agent-system-prompt-v2.md)
+- [比赛 PPT / 答辩大纲](docs/27-ppt-outline.md)
 - [ECS 部署包](deploy/README.md)
 - [AgentArts 签名桥](bridge/README.md)
 - [AgentArts 控制台实测记录（10/29）](docs/evidence/agentarts/20261029-platform-notes.md)
