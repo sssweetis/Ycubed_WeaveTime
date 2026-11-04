@@ -8,10 +8,10 @@
     </filter>
   </defs>
   <rect width="1600" height="900" fill="#FFFFFF"/>
-  <text x="60" y="58" font-family="Microsoft YaHei, sans-serif" font-size="34" font-weight="700" fill="#21485A">织时 WeaveTime · 架构图 v1</text>
-  <text x="60" y="91" font-family="Microsoft YaHei, sans-serif" font-size="16" fill="#6B7F88">Ycubed · 大学生一周计划 Agent · 2026-10-31</text>
+  <text x="60" y="58" font-family="Microsoft YaHei, sans-serif" font-size="34" font-weight="700" fill="#21485A">织时 WeaveTime · 架构图 v1.1</text>
+  <text x="60" y="91" font-family="Microsoft YaHei, sans-serif" font-size="16" fill="#6B7F88">Ycubed · 大学生一周计划 Agent · 2026-11-04</text>
   <rect x="1310" y="44" width="230" height="46" rx="23" fill="#E8F4FA"/>
-  <text x="1425" y="73" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" fill="#326A80">MVP 目标架构</text>
+  <text x="1425" y="73" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" fill="#326A80">MVP 当前架构</text>
 
   <!-- connectors -->
   <path d="M 285 255 C 320 255, 325 255, 360 255" stroke="#7B9AAA" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
@@ -45,18 +45,18 @@
   <text x="457.5" y="303" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">解释与来源</text>
   <rect x="550" y="274" width="145" height="46" rx="12" fill="#FFFFFF" stroke="#CBE3EE"/>
   <text x="622.5" y="303" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">校验与变更对比</text>
-  <text x="540" y="350" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#587A88">当前：Mock 线框已完成</text>
+  <text x="540" y="350" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#587A88">当前：契约 Mock 已接 · Node 构建已验证</text>
 
   <!-- backend -->
   <g filter="url(#shadow)">
     <rect x="770" y="140" width="360" height="245" rx="22" fill="#FFF7D9" stroke="#E8D895" stroke-width="2"/>
   </g>
-  <text x="950" y="178" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="700" fill="#725B1D">FastAPI 后端适配层</text>
-  <text x="798" y="214" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 请求与会话管理</text>
-  <text x="798" y="245" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• IAM AK/SK 签名</text>
-  <text x="798" y="276" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 响应缓存与成本控制</text>
-  <text x="798" y="307" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 脱敏与错误兜底</text>
-  <text x="950" y="348" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#7B6C3E">开发中 · 密钥只留在后端</text>
+  <text x="950" y="178" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="700" fill="#725B1D">Python 标准库后端服务</text>
+  <text x="798" y="214" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 契约适配与 /api/plan</text>
+  <text x="798" y="245" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• /v1/* 工具令牌鉴权</text>
+  <text x="798" y="276" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• local / proxy 双模式</text>
+  <text x="798" y="307" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• JSON 存储与错误码</text>
+  <text x="950" y="348" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#7B6C3E">本地已验证 · 云端部署待积分</text>
 
   <!-- AgentArts -->
   <g filter="url(#shadow)">
@@ -64,12 +64,12 @@
   </g>
   <text x="1362.5" y="158" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="700" fill="#276258">AgentArts Managed Agents</text>
   <rect x="1210" y="181" width="305" height="42" rx="11" fill="#FFFFFF" stroke="#CFE9E3"/>
-  <text x="1362.5" y="208" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#386A61">智能体 weavetime-planner-v0 · v2</text>
+  <text x="1362.5" y="208" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#386A61">智能体 weavetime-planner-v0 · Runtime v3</text>
   <rect x="1210" y="234" width="305" height="43" rx="11" fill="#FFFFFF" stroke="#CFE9E3"/>
-  <text x="1362.5" y="261" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#386A61">主模型 openPangu-2.0-Pro</text>
+  <text x="1362.5" y="261" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#386A61">主模型 GLM-5.3</text>
   <rect x="1210" y="288" width="305" height="43" rx="11" fill="#FFFFFF" stroke="#CFE9E3"/>
-  <text x="1362.5" y="315" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#386A61">提示词 / 工具 / 知识库 / 运行轨迹</text>
-  <text x="1362.5" y="368" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#50746C">已真实调用 · IAM + WebSocket</text>
+  <text x="1362.5" y="315" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#386A61">提示词 / HTTP 工具 / 运行轨迹</text>
+  <text x="1362.5" y="368" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#50746C">GLM-5.3 已冒烟 · 公网工具待注册</text>
 
   <!-- tools -->
   <g filter="url(#shadow)">
@@ -77,34 +77,34 @@
   </g>
   <text x="1155" y="480" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="700" fill="#2E6077">确定性工具与知识层</text>
   <rect x="795" y="502" width="165" height="44" rx="11" fill="#FFFFFF" stroke="#CBE3EE"/>
-  <text x="877.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">validate_schedule</text>
+  <text x="877.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">schedule_week</text>
   <rect x="980" y="502" width="165" height="44" rx="11" fill="#FFFFFF" stroke="#CBE3EE"/>
-  <text x="1062.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">calendar adapter</text>
+  <text x="1062.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">calendar API</text>
   <rect x="1165" y="502" width="165" height="44" rx="11" fill="#FFFFFF" stroke="#CBE3EE"/>
-  <text x="1247.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">knowledge search</text>
+  <text x="1247.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">knowledge base</text>
   <rect x="1350" y="502" width="165" height="44" rx="11" fill="#FFFFFF" stroke="#CBE3EE"/>
-  <text x="1432.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">replan service</text>
-  <text x="795" y="586" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#587A88">当前仅定义接口；10/31 实现校验器，日历和知识库后续接入</text>
+  <text x="1432.5" y="530" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#3E6576">replan（后续）</text>
+  <text x="795" y="586" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#587A88">排程 / 校验 / 日历已实现；知识库与动态重规划后续接入</text>
 
   <!-- data -->
   <g filter="url(#shadow)">
     <rect x="360" y="455" width="360" height="165" rx="22" fill="#FFF7D9" stroke="#E8D895" stroke-width="2"/>
   </g>
   <text x="540" y="490" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="700" fill="#725B1D">MVP 数据与证据</text>
-  <text x="388" y="525" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• JSON / SQLite 演示数据</text>
-  <text x="388" y="553" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 30 条评测场景与 Mock 响应</text>
-  <text x="388" y="581" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• AgentArts 截图、日志和视频</text>
+  <text x="388" y="525" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• JSON 运行时存储与 golden</text>
+  <text x="388" y="553" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 20 条边界 + 134 个后端测试</text>
+  <text x="388" y="581" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• AgentArts 截图、Trace 与演示素材</text>
 
   <!-- status legend -->
   <g>
     <rect x="60" y="720" width="1475" height="115" rx="18" fill="#F8FBFC" stroke="#D9E7EC"/>
     <text x="85" y="754" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="700" fill="#355968">当前边界</text>
     <circle cx="105" cy="785" r="7" fill="#5AAE7B"/>
-    <text x="122" y="791" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#4E6570">已验证：AgentArts 单 Agent、openPangu、IAM 调用</text>
+    <text x="122" y="791" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#4E6570">已验证：AgentArts 单 Agent、GLM-5.3、IAM 冒烟</text>
     <circle cx="580" cy="785" r="7" fill="#E0B34C"/>
-    <text x="597" y="791" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#4E6570">开发中：后端适配、校验工具、前端接真实数据</text>
+    <text x="597" y="791" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#4E6570">已验收：契约、校验、工具令牌、本地 E2E</text>
     <circle cx="1085" cy="785" r="7" fill="#8AA6B2"/>
-    <text x="1102" y="791" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#4E6570">后续：知识库、日历、动态重规划</text>
-    <text x="85" y="820" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#70838B">红线：真实密钥只保存在后端，前端不接触 AK/SK；开发期默认 Mock，减少 MaaS token 费用。</text>
+    <text x="1102" y="791" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#4E6570">待云端：ECS、公网工具、真实主链路、知识库</text>
+    <text x="85" y="820" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#70838B">红线：AK/SK 只在可信桥/本机，前端与后端不接触；开发期默认 Mock/local，控制 MaaS 费用。</text>
   </g>
 </svg>
