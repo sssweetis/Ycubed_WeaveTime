@@ -16,10 +16,11 @@ interface AgentTraceProps {
 type TraceState = 'pending' | 'active' | 'done' | 'failed';
 
 const steps = [
-  { label: '理解', hint: '解析需求与约束' },
-  { label: '排程', hint: '生成一周计划' },
+  { label: '理解需求', hint: '解析需求与约束' },
+  { label: '抽取任务', hint: '抽取任务与估时' },
+  { label: '调用 schedule_week', hint: '调用排程工具' },
   { label: '校验', hint: '检查冲突与负荷' },
-  { label: '待确认', hint: '等待用户确认' },
+  { label: '等待确认', hint: '等待用户确认' },
 ];
 
 export default function AgentTrace({
@@ -30,7 +31,7 @@ export default function AgentTrace({
   hasError,
 }: AgentTraceProps) {
   const stepState = (index: number): TraceState => {
-    if (index === 2 && (hasError || validationStatus === 'fail')) {
+    if (index === 3 && (hasError || validationStatus === 'fail')) {
       return 'failed';
     }
     if (activeStep < 0) {
@@ -46,7 +47,7 @@ export default function AgentTrace({
   };
 
   const hintFor = (index: number): string => {
-    if (index === 2) {
+    if (index === 3) {
       if (hasError || validationStatus === 'fail') {
         return '校验失败';
       }
@@ -55,7 +56,7 @@ export default function AgentTrace({
       }
       return '校验通过';
     }
-    if (index === 3) {
+    if (index === 4) {
       return needConfirmation ? '需要用户确认' : '无需确认';
     }
     return steps[index].hint;

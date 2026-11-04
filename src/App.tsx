@@ -124,10 +124,10 @@ export default function App() {
     setTraceRunning(true);
     setTraceError(false);
 
-    [1, 2, 3].forEach((step) => {
+    [1, 2, 3, 4].forEach((step) => {
       const timer = window.setTimeout(() => {
         setTraceStep(step);
-        if (step === 3) {
+        if (step === 4) {
           setTraceRunning(false);
         }
       }, step * 1000);
@@ -192,7 +192,7 @@ export default function App() {
       traceTimers.current = [];
       setTraceRunning(false);
       setTraceError(true);
-      setTraceStep((previous) => Math.max(previous, 2));
+      setTraceStep((previous) => Math.max(previous, 3));
       const message =
         error instanceof MockApiError || error instanceof RealPlanApiError
           ? error.message
