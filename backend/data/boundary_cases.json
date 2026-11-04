@@ -1,0 +1,576 @@
+{
+  "meta": {
+    "name": "WeaveTime 边界场景集",
+    "version": "1.0.0",
+    "date": "2026-11-04",
+    "owner": "李丹阳",
+    "note": "20 条边界场景，覆盖时间重叠、时间不足、依赖、无空档、截止冲突、非法字段、提交保护。全部为脱敏演示数据。"
+  },
+  "cases": [
+    {
+      "id": "b01_event_conflict",
+      "category": "时间重叠",
+      "desc": "截止前唯一的空档被固定课程占住",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "汇报",
+            "deadline": "2026-11-02T09:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 120,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ],
+        "calendar_events": [
+          {
+            "event_id": "e1",
+            "title": "机器学习课",
+            "date": "2026-11-02",
+            "start_time": "08:00",
+            "end_time": "09:40"
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "need_confirmation": true,
+        "unscheduled_reason": {
+          "T1": "NO_SLOT_BEFORE_DEADLINE"
+        },
+        "no_overlap": true
+      }
+    },
+    {
+      "id": "b02_time_shortage",
+      "category": "时间不足",
+      "desc": "截止前只有 1 小时，任务需要 3 小时",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "写报告",
+            "deadline": "2026-11-02T09:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 180,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "unscheduled_reason": {
+          "T1": "NO_SLOT_BEFORE_DEADLINE"
+        },
+        "need_confirmation": true
+      }
+    },
+    {
+      "id": "b03_dependency_blocked",
+      "category": "依赖",
+      "desc": "前置任务排不下，后继任务不能硬排",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "前置",
+            "deadline": "2026-11-02T09:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 120,
+            "constraint_type": "hard",
+            "dependencies": []
+          },
+          {
+            "task_id": "T2",
+            "title": "后继",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "medium",
+            "estimated_minutes": 60,
+            "constraint_type": "hard",
+            "dependencies": [
+              "T1"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "unscheduled_reason": {
+          "T1": "NO_SLOT_BEFORE_DEADLINE",
+          "T2": "DEPENDENCY_BLOCKED"
+        }
+      }
+    },
+    {
+      "id": "b04_no_free_time",
+      "category": "无空档",
+      "desc": "整周 08:00–23:00 被固定安排占满",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "论文",
+            "deadline": "2026-11-06T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 120,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ],
+        "calendar_events": [
+          {
+            "event_id": "e1",
+            "title": "全天安排",
+            "date": "2026-11-02",
+            "start_time": "08:00",
+            "end_time": "23:00",
+            "recurrence": "daily"
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "unscheduled_reason": {
+          "T1": "NO_FREE_TIME"
+        }
+      }
+    },
+    {
+      "id": "b05_deadline_clash",
+      "category": "截止冲突",
+      "desc": "三个 4 小时任务撞同一截止，容量不足",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "daily_load_limit_minutes": 240,
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "A",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          },
+          {
+            "task_id": "T2",
+            "title": "B",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          },
+          {
+            "task_id": "T3",
+            "title": "C",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "unscheduled_min": 1,
+        "need_confirmation": true
+      }
+    },
+    {
+      "id": "b06_daily_limit",
+      "category": "每日上限",
+      "desc": "两个 4 小时任务不能压在同一天（上限 6 小时）",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "daily_load_limit_minutes": 360,
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "A",
+            "deadline": "2026-11-08T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          },
+          {
+            "task_id": "T2",
+            "title": "B",
+            "deadline": "2026-11-08T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "max_daily_minutes": 360,
+        "no_overlap": true
+      }
+    },
+    {
+      "id": "b07_unsplittable",
+      "category": "不可拆分",
+      "desc": "5 小时任务不可拆分，但每日上限只有 2 小时",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "daily_load_limit_minutes": 120,
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "整块任务",
+            "deadline": "2026-11-08T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 300,
+            "constraint_type": "hard",
+            "dependencies": [],
+            "splittable": false
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "unscheduled_min": 1
+      }
+    },
+    {
+      "id": "b08_locked_task",
+      "category": "锁定任务",
+      "desc": "锁定任务必须原样保留",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "固定会议",
+            "priority": "high",
+            "estimated_minutes": 60,
+            "constraint_type": "hard",
+            "dependencies": [],
+            "locked": true,
+            "start": "2026-11-05T10:00:00+08:00",
+            "end": "2026-11-05T11:00:00+08:00"
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "min_blocks": 1,
+        "max_blocks": 1
+      }
+    },
+    {
+      "id": "b09_soft_drop",
+      "category": "软约束",
+      "desc": "软任务排不下时允许放弃，但必须提示确认",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "可放弃任务",
+            "deadline": "2026-11-02T09:00:00+08:00",
+            "priority": "low",
+            "estimated_minutes": 120,
+            "constraint_type": "soft",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "need_confirmation": true,
+        "unscheduled_reason": {
+          "T1": "NO_SLOT_BEFORE_DEADLINE"
+        }
+      }
+    },
+    {
+      "id": "b10_sleep_protection",
+      "category": "睡眠保护",
+      "desc": "24 小时任务也不能排到 23:00–08:00",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "大任务",
+            "deadline": "2026-11-08T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 1440,
+            "constraint_type": "hard",
+            "dependencies": [],
+            "min_chunk_minutes": 60
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "blocks_within": {
+          "start": "08:00",
+          "end": "23:00"
+        },
+        "max_daily_minutes": 360,
+        "no_overlap": true
+      }
+    },
+    {
+      "id": "b11_min_chunk",
+      "category": "最小块",
+      "desc": "20 分钟任务按最小块 15 分钟整块放入",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "小任务",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "low",
+            "estimated_minutes": 20,
+            "constraint_type": "hard",
+            "dependencies": [],
+            "min_chunk_minutes": 15
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "single_block_minutes": 20
+      }
+    },
+    {
+      "id": "b12_empty_tasks",
+      "category": "空输入",
+      "desc": "没有任何任务时返回空计划且不报错",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": []
+      },
+      "expect": {
+        "status": "pass",
+        "max_blocks": 0,
+        "need_confirmation": false
+      }
+    },
+    {
+      "id": "b13_long_task_split",
+      "category": "任务拆分",
+      "desc": "24 小时任务必须拆成多段",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "超长任务",
+            "deadline": "2026-11-08T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 1440,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "min_blocks": 4,
+        "no_overlap": true
+      }
+    },
+    {
+      "id": "b14_unknown_field",
+      "category": "非法字段",
+      "desc": "字段名拼错（estimateMintes）必须报错并指出字段",
+      "kind": "schema",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "x",
+            "estimated_minutes": 60,
+            "estimateMintes": 60
+          }
+        ]
+      },
+      "expect": {
+        "error_code": "CONTRACT_ERROR",
+        "error_contains": "estimateMintes"
+      }
+    },
+    {
+      "id": "b15_missing_estimate",
+      "category": "非法字段",
+      "desc": "缺 estimated_minutes 必须返回契约错误路径",
+      "kind": "schema",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "x"
+          }
+        ]
+      },
+      "expect": {
+        "error_code": "CONTRACT_ERROR",
+        "error_contains": "estimated_minutes"
+      }
+    },
+    {
+      "id": "b16_bad_priority",
+      "category": "非法字段",
+      "desc": "priority 只允许四档",
+      "kind": "schema",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "x",
+            "estimated_minutes": 60,
+            "priority": "asap"
+          }
+        ]
+      },
+      "expect": {
+        "error_code": "CONTRACT_ERROR",
+        "error_contains": "priority"
+      }
+    },
+    {
+      "id": "b17_duplicate_id",
+      "category": "非法字段",
+      "desc": "task_id 重复必须拒绝",
+      "kind": "schema",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "a",
+            "estimated_minutes": 60
+          },
+          {
+            "task_id": "T1",
+            "title": "b",
+            "estimated_minutes": 60
+          }
+        ]
+      },
+      "expect": {
+        "error_code": "SCHEMA_ERROR",
+        "error_contains": "重复"
+      }
+    },
+    {
+      "id": "b18_unknown_dependency",
+      "category": "非法字段",
+      "desc": "依赖不存在的任务必须拒绝",
+      "kind": "schema",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "a",
+            "estimated_minutes": 60,
+            "dependencies": [
+              "T404"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "error_code": "SCHEMA_ERROR",
+        "error_contains": "不存在"
+      }
+    },
+    {
+      "id": "b19_validate_overlap",
+      "category": "校验器",
+      "desc": "手工修改后出现重叠，校验必须拦下",
+      "kind": "validate",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "A",
+            "estimated_minutes": 120,
+            "constraint_type": "hard",
+            "dependencies": [],
+            "deadline": "2026-11-03T18:00:00+08:00"
+          }
+        ],
+        "schedule_draft": [
+          {
+            "task_id": "T1",
+            "date": "2026-11-02",
+            "start_time": "09:00",
+            "end_time": "11:00"
+          },
+          {
+            "task_id": "T1",
+            "date": "2026-11-02",
+            "start_time": "10:30",
+            "end_time": "12:00"
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "issue_codes": [
+          "OVERLAP"
+        ]
+      }
+    },
+    {
+      "id": "b20_commit_guard",
+      "category": "计划提交",
+      "desc": "非法计划拒绝写入；重复提交同一计划幂等",
+      "kind": "commit",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "实验报告",
+            "estimated_minutes": 120,
+            "constraint_type": "hard",
+            "dependencies": [],
+            "deadline": "2026-11-06T18:00:00+08:00"
+          }
+        ]
+      },
+      "expect": {
+        "commit": {
+          "invalid_status": 422,
+          "idempotent": true
+        }
+      }
+    }
+  ]
+}

@@ -97,7 +97,7 @@ soft 任务放不下             → 进 unscheduled（不是 error），同样�
 ```bash
 cd backend
 python tools/local_e2e.py                                  # 13 项链路
-python -m unittest discover -s tests -t .                  # 132 个测试
+python -m unittest discover -s tests -t .                  # 134 个测试
 python tools/fingerprint_report.py --out ../docs/17-fingerprint-report.md
 ```
 

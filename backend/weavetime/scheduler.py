@@ -255,7 +255,7 @@ def schedule(request: ScheduleRequest) -> Plan:
                             daily_used[day_str(start)] = daily_used.get(day_str(start), 0) - chunk_len
                     chunks = []
                     rolled_back = True
-                if not free or not any(span[0] < (task.deadline or horizon_end) for span in free):
+                if not free:
                     reason_code = "NO_FREE_TIME"
                     reason = "规划周期内没有可用空档（固定安排、睡眠或非工作日占满）"
                 elif daily_limit_hit:

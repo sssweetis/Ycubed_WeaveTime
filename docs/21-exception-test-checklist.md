@@ -30,7 +30,7 @@
 | 18 | 模型回代码块 JSON | `FAKE_MODE=fenced` | 正常解析 | `test_parses_fenced_json` | ✅ |
 | 19 | 密钥泄露 | 客户端报错回显 AK/SK | 错误信息中替换为 `***` | `test_nonzero_exit_raises_and_redacts` | ✅ |
 
-合计：**19 项**，其中后端 132 个测试、桥 10 个测试覆盖。
+合计：**19 项**，其中后端 134 个测试、桥 10 个测试覆盖。
 
 ---
 

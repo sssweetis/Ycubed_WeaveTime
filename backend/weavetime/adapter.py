@@ -24,6 +24,17 @@ from .validator import validate
 PRIORITY_MAP = {"urgent": "high", "high": "high", "medium": "medium", "low": "low"}
 PRIORITY_BACK = {"high": "high", "medium": "medium", "low": "low"}
 
+ALLOWED_TASK_KEYS = {
+    "task_id", "id", "title", "deadline", "priority", "estimated_minutes", "estimateMinutes",
+    "constraint_type", "dependencies", "assumed", "source_text", "missing",
+    "splittable", "min_chunk_minutes", "max_chunk_minutes",
+    "status", "locked", "start_time", "end_time", "date", "start", "end",
+}
+ALLOWED_EVENT_KEYS = {
+    "event_id", "id", "title", "date", "start_time", "end_time", "start", "end",
+    "recurrence", "locked",
+}
+
 
 class ContractError(ValueError):
     """契约层输入不合法（与 SchemaError 区分，便于 API 返回 400 而不是 500）。"""
@@ -101,6 +112,11 @@ def _task_to_tool(item: dict, index: int) -> dict:
     path = f"$.tasks[{index}]"
     if not isinstance(item, dict):
         raise ContractError("任务必须是对象", path)
+    unknown = sorted(set(item) - ALLOWED_TASK_KEYS)
+    if unknown:
+        raise ContractError(
+            f"存在未定义字段：{', '.join(unknown)}（检查拼写）", f"{path}.{unknown[0]}"
+        )
     task_id = item.get("task_id") or item.get("id")
     if not task_id:
         raise ContractError("缺少 task_id", f"{path}.task_id")
@@ -129,10 +145,17 @@ def _task_to_tool(item: dict, index: int) -> dict:
         "dependsOn": [str(x) for x in (item.get("dependencies") or [])],
         "estimateSource": "model" if item.get("assumed") else "user",
         "minChunkMinutes": int(item.get("min_chunk_minutes", 30)),
+        "splittable": bool(item.get("splittable", True)),
     }
+    if item.get("max_chunk_minutes") is not None:
+        task["maxChunkMinutes"] = int(item["max_chunk_minutes"])
     if item.get("deadline"):
         task["deadline"] = iso(_as_iso(item["deadline"], f"{path}.deadline"))
-    if item.get("start_time") and item.get("date"):
+    if item.get("start") and item.get("end"):
+        task["start"] = iso(_as_iso(item["start"], f"{path}.start"))
+        task["end"] = iso(_as_iso(item["end"], f"{path}.end"))
+        task["locked"] = True
+    elif item.get("start_time") and item.get("date"):
         task["start"] = iso(_combine(item["date"], item["start_time"], f"{path}.start_time"))
         if not item.get("end_time"):
             raise ContractError("锁定任务需要 end_time", f"{path}.end_time")
@@ -149,6 +172,11 @@ def _event_to_tool(item: dict, index: int) -> dict:
     path = f"$.calendar_events[{index}]"
     if not isinstance(item, dict):
         raise ContractError("日历事件必须是对象", path)
+    unknown = sorted(set(item) - ALLOWED_EVENT_KEYS)
+    if unknown:
+        raise ContractError(
+            f"存在未定义字段：{', '.join(unknown)}（检查拼写）", f"{path}.{unknown[0]}"
+        )
     event_id = item.get("event_id") or item.get("id")
     if not event_id:
         raise ContractError("缺少 event_id", f"{path}.event_id")
@@ -196,6 +224,7 @@ def to_contract_response(plan: Plan, request: ScheduleRequest, *, echo_tasks: li
         "clarifying_questions": _questions_from(request),
         "tasks": echo_tasks if echo_tasks is not None else [_task_echo(task) for task in request.tasks],
         "schedule_draft": blocks,
+        "unscheduled": [_unscheduled_to_contract(item) for item in plan.unscheduled],
         "validation_result": {
             "status": status,
             "reason": reason,
@@ -237,6 +266,19 @@ def _issue_to_contract(issue) -> dict:
         "code": issue.code,
         "message": issue.message,
         "task_ids": list(issue.task_ids),
+    }
+
+
+def _unscheduled_to_contract(item) -> dict:
+    """未排任务：前端要能直接展示"为什么没排进去"和可选动作。"""
+    return {
+        "task_id": item.task_id,
+        "task_title": item.task_title,
+        "reason_code": item.reason_code,
+        "reason": item.reason,
+        "options": list(item.options),
+        "placed_minutes": item.placed_minutes,
+        "remaining_minutes": item.remaining_minutes,
     }
 
 
