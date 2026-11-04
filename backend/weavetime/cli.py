@@ -64,7 +64,7 @@ def check_stability(cases: list[dict], times: int) -> bool:
         print(f"  {case.get('id'):<12}{mark}  fingerprint={prints[0]}")
         if not stable:
             print(f"    出现多个结果：{sorted(set(prints))}")
-    print("结论：", "相同输入结果稳定 ✅" if ok else "存在不稳定输出 ❌")
+    print("结论：", "相同输入结果稳定 [OK]" if ok else "存在不稳定输出 [FAIL]")
     return ok
 
 
