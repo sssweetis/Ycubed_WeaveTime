@@ -263,6 +263,55 @@ function unchangedMessage(current: PlanResponse, text: string): PlanResponse {
   );
 }
 
+function addUnscheduledTask(current: PlanResponse, text: string): PlanResponse {
+  const title = /学习\s*20\s*小时/.test(text)
+    ? '学习20小时'
+    : parseTitle(text) || '学习20小时';
+  const taskId = nextTaskId(current.tasks);
+  const task: Task = {
+    task_id: taskId,
+    title,
+    deadline: `${addDays(DEMO_WEEK_START, 6)}T23:59:00+08:00`,
+    priority: 'high',
+    estimated_minutes: 240,
+    constraint_type: 'hard',
+    dependencies: [],
+    assumed: false,
+  };
+
+  return {
+    ...current,
+    assistant_message: `「${title}」预计耗时超出每日负荷上限，无法排入本周计划，已放入未排项。请确认继续，或调整计划。`,
+    clarifying_questions: [],
+    tasks: [...current.tasks, task],
+    unscheduled: [
+      ...current.unscheduled,
+      {
+        task_id: taskId,
+        task_title: title,
+        reason_code: 'DAILY_LIMIT',
+        reason: '预计 20 小时，超出每日负荷上限，无法在截止前排入本周计划。',
+        placed_minutes: 0,
+        remaining_minutes: 1200,
+        options: ['拆分为每天 1–2 小时', '降低其他任务负荷', '延长截止时间'],
+      },
+    ],
+    validation_result: {
+      status: 'fail',
+      reason: '存在未排任务，需要用户确认或调整计划。',
+      errors: [
+        {
+          code: 'DAILY_OVERLOAD',
+          message: `${title} 超出每日负荷上限`,
+          task_ids: [taskId],
+        },
+      ],
+      warnings: [],
+    },
+    need_confirmation: true,
+  };
+}
+
 function addTask(
   current: PlanResponse,
   text: string,
@@ -398,6 +447,10 @@ export async function generatePlan(request: PlanRequest): Promise<PlanResponse> 
 
   if (/每天|上限|最多|别.*排|太满/.test(text)) {
     return unchangedMessage(current, text);
+  }
+
+  if (/学习\s*20\s*小时|20\s*小时|排不开|超负荷|超出.*负荷/.test(text)) {
+    return addUnscheduledTask(current, text);
   }
 
   const date = resolveDate(text);

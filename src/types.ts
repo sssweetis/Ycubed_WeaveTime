@@ -65,7 +65,10 @@ export interface UnscheduledTask {
   task_id: string;
   task_title?: string;
   title?: string;
+  reason_code?: string;
   reason?: string;
+  placed_minutes?: number;
+  remaining_minutes?: number;
   options?: string[];
   [key: string]: unknown;
 }

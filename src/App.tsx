@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, DatePicker, Input, Modal, Segmented, Select } from 'antd';
+import { Button, DatePicker, Input, InputNumber, Modal, Segmented, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import {
@@ -30,6 +30,7 @@ import type {
   Priority,
   ScheduleBlock,
   Task,
+  UnscheduledTask,
   ValidationStatus,
   View,
 } from './types';
@@ -93,6 +94,8 @@ export default function App() {
   );
   const [taskPriority, setTaskPriority] = useState<Priority>('medium');
   const [deleteTarget, setDeleteTarget] = useState<PlanBlockView | null>(null);
+  const [adjustTarget, setAdjustTarget] = useState<UnscheduledTask | null>(null);
+  const [adjustHours, setAdjustHours] = useState(5);
   const [traceStep, setTraceStep] = useState(-1);
   const [traceRunning, setTraceRunning] = useState(false);
   const [traceError, setTraceError] = useState(false);
@@ -364,6 +367,79 @@ export default function App() {
     setNotice(`已删除任务「${taskTitle}」及其全部计划块。`);
   };
 
+  const handleOpenAdjust = (item?: UnscheduledTask) => {
+    const target = item ?? plan.unscheduledTasks[0];
+    if (!target) {
+      return;
+    }
+    setAdjustTarget(target);
+    const remainingHours = (target.remaining_minutes ?? 300) / 60;
+    setAdjustHours(Math.min(5, Math.max(1, Number(remainingHours.toFixed(1)))));
+  };
+
+  const handleApplyAdjust = () => {
+    if (!adjustTarget || adjustHours <= 0) {
+      return;
+    }
+
+    const task = response.tasks.find(
+      (item) => item.task_id === adjustTarget.task_id,
+    );
+    if (!task) {
+      return;
+    }
+
+    const minutes = Math.max(30, Math.round(adjustHours * 60));
+    const date = task.deadline.slice(0, 10) || plan.today;
+    const start = '09:00';
+    const end = toClock(Math.min(toMinutes(start) + minutes, 23 * 60 + 30));
+    const key = `${task.task_id}#${date}#${start}`;
+    const block: ScheduleBlock = {
+      task_id: task.task_id,
+      date,
+      start_time: start,
+      end_time: end,
+      reason: `用户将未排任务缩短为 ${adjustHours} 小时，并重新排入 ${date}。`,
+      evidence: ['用户调整', 'Mock 重排'],
+      confidence: 'high',
+    };
+
+    setResponse((previous) => ({
+      ...previous,
+      tasks: previous.tasks.map((item) =>
+        item.task_id === task.task_id
+          ? { ...item, estimated_minutes: minutes }
+          : item,
+      ),
+      schedule_draft: [
+        ...previous.schedule_draft.filter(
+          (item) => item.task_id !== task.task_id,
+        ),
+        block,
+      ],
+      unscheduled: previous.unscheduled.filter(
+        (item) => item.task_id !== task.task_id,
+      ),
+      validation_result: {
+        status: 'not_run',
+        reason: '调整任务后尚未重新校验。',
+        errors: [],
+        warnings: [],
+      },
+      need_confirmation: true,
+    }));
+    setBlockOverrides((previous) => ({
+      ...previous,
+      [key]: { status: 'todo' },
+    }));
+    setSelectedKey(key);
+    setAdjustTarget(null);
+    setConfirmed(false);
+    setNotice(
+      `已调整「${task.title}」为 ${adjustHours} 小时，并重新排入 ${date} ${start}–${end}。`,
+    );
+  };
+
   const statusText = validationLabel[plan.validationStatus];
   const unplacedCount = plan.unscheduledTasks.length;
   const unplacedTitles = plan.unscheduledTasks
@@ -509,14 +585,21 @@ export default function App() {
             </div>
           )}
 
-          {plan.needConfirmation && !confirmed && (
+          {unplacedCount > 0 && !confirmed && (
             <div className="confirm-bar" role="status">
               <WarningOutlined />
               <span>
-                {unplacedCount > 0
-                  ? `计划中有 ${unplacedCount} 个未排任务（${unplacedTitles}），需要确认处理方式。`
-                  : '计划已生成但尚未确认，请核对后点击“确认写入”。'}
+                计划中有 {unplacedCount} 个未排任务（{unplacedTitles}）。请调整计划解决未排项，
+                或在顶部点击“确认写入”保留未排任务后继续。
               </span>
+              <div className="confirm-actions">
+                <Button
+                  size="small"
+                  onClick={() => handleOpenAdjust(plan.unscheduledTasks[0])}
+                >
+                  调整计划
+                </Button>
+              </div>
             </div>
           )}
 
@@ -527,6 +610,47 @@ export default function App() {
             needConfirmation={plan.needConfirmation}
             hasError={traceError}
           />
+
+          {plan.unscheduledTasks.length > 0 && (
+            <section className="unscheduled-inline" aria-label="未排任务">
+              <div className="unscheduled-inline-head">
+                <span>未排任务（unscheduled）</span>
+                <div className="unscheduled-inline-head-right">
+                  <strong>{plan.unscheduledTasks.length}</strong>
+                  <Button
+                    size="small"
+                    onClick={() => handleOpenAdjust(plan.unscheduledTasks[0])}
+                  >
+                    调整计划
+                  </Button>
+                </div>
+              </div>
+              <ul>
+                {plan.unscheduledTasks.map((item) => {
+                  const itemTask = plan.tasks.find(
+                    (task) => task.task_id === item.task_id,
+                  );
+                  return (
+                    <li key={item.task_id}>
+                      <div className="unscheduled-inline-title">
+                        <strong>
+                          {itemTask?.title ??
+                            item.task_title ??
+                            item.title ??
+                            item.task_id}
+                        </strong>
+                        <span>{item.reason_code ?? 'UNSCHEDULED'}</span>
+                      </div>
+                      {item.reason && <p>{item.reason}</p>}
+                      {item.options && item.options.length > 0 && (
+                        <p>建议：{item.options.join(' / ')}</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <div className="workspace-grid">
             <ChatPanel
@@ -635,6 +759,43 @@ export default function App() {
         <p className="delete-confirm-text">
           确定删除任务「{deleteTarget?.taskTitle}」吗？该任务的全部计划块会一起移除。
         </p>
+      </Modal>
+
+      <Modal
+        title="调整计划"
+        open={Boolean(adjustTarget)}
+        onCancel={() => setAdjustTarget(null)}
+        onOk={handleApplyAdjust}
+        okText="应用并重新排入"
+        cancelText="取消"
+        okButtonProps={{ disabled: adjustHours <= 0 }}
+      >
+        <div className="task-form">
+          <p className="adjust-summary">
+            未排任务：
+            {plan.tasks.find((task) => task.task_id === adjustTarget?.task_id)
+              ?.title ??
+              adjustTarget?.task_title ??
+              adjustTarget?.task_id}
+          </p>
+          <p className="adjust-summary">
+            当前剩余：{adjustTarget?.remaining_minutes ?? 0} 分钟
+          </p>
+          <label>
+            <span>调整为（小时）</span>
+            <InputNumber
+              min={0.5}
+              max={20}
+              step={0.5}
+              value={adjustHours}
+              onChange={(value) => setAdjustHours(value ?? 0)}
+              style={{ width: '100%' }}
+            />
+          </label>
+          <p className="adjust-hint">
+            点击“应用并重新排入”后，该任务会按新时长生成一个计划块，并从 unscheduled 中移除。
+          </p>
+        </div>
       </Modal>
     </div>
   );

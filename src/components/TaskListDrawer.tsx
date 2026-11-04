@@ -26,6 +26,9 @@ export default function TaskListDrawer({
   unscheduledTasks,
 }: TaskListDrawerProps) {
   const unscheduledIds = new Set(unscheduledTasks.map((item) => item.task_id));
+  const unscheduledById = new Map(
+    unscheduledTasks.map((item) => [item.task_id, item]),
+  );
 
   return (
     <Drawer
@@ -62,7 +65,10 @@ export default function TaskListDrawer({
                   {task.task_id} · 截止 {formatDeadline(task.deadline)}
                 </p>
                 <p>
-                  预计 {task.estimated_minutes} 分钟 · 约束 {task.constraint_type}
+                  {unscheduledIds.has(task.task_id)
+                    ? `未排 ${unscheduledById.get(task.task_id)?.remaining_minutes ?? 0} 分钟`
+                    : `预计 ${task.estimated_minutes} 分钟`}{' '}
+                  · 约束 {task.constraint_type}
                   {task.assumed ? ' · 系统估计' : ''}
                 </p>
                 {task.dependencies.length > 0 && (
