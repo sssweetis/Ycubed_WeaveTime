@@ -11,6 +11,7 @@ interface AgentTraceProps {
   validationStatus: ValidationStatus;
   needConfirmation: boolean;
   hasError: boolean;
+  confirmed: boolean;
 }
 
 type TraceState = 'pending' | 'active' | 'done' | 'failed';
@@ -29,8 +30,12 @@ export default function AgentTrace({
   validationStatus,
   needConfirmation,
   hasError,
+  confirmed,
 }: AgentTraceProps) {
   const stepState = (index: number): TraceState => {
+    if (index === 4 && confirmed) {
+      return 'done';
+    }
     if (index === 3 && (hasError || validationStatus === 'fail')) {
       return 'failed';
     }

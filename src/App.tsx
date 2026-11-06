@@ -535,6 +535,12 @@ export default function App() {
                 disabled={confirmed}
                 onClick={() => {
                   setConfirmed(true);
+                  traceTimers.current.forEach((timer) =>
+                    window.clearTimeout(timer),
+                  );
+                  traceTimers.current = [];
+                  setTraceStep(4);
+                  setTraceRunning(false);
                   setNotice(
                     `已确认计划：${plan.stats.taskCount} 个任务 / ${plan.stats.blockCount} 个计划块${
                       unplacedCount > 0 ? `，仍有 ${unplacedCount} 个未排任务` : ''
@@ -609,6 +615,7 @@ export default function App() {
             validationStatus={plan.validationStatus}
             needConfirmation={plan.needConfirmation}
             hasError={traceError}
+            confirmed={confirmed}
           />
 
           {plan.unscheduledTasks.length > 0 && (
