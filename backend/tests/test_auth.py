@@ -7,6 +7,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from http import client as http_client
 from http.server import ThreadingHTTPServer
 
 from weavetime import service
@@ -126,6 +127,29 @@ class TestTokenAuth(unittest.TestCase):
         service.TOOL_TOKEN = ""
         status, _ = self._post("/v1/schedule", SAMPLE)
         self.assertEqual(status, 200)
+
+    def test_401_keeps_connection_usable(self):
+        """401 拒绝后同一条 keep-alive 连接必须还能继续用（请求体要被读掉）。"""
+        host, port = self.server.server_address
+        connection = http_client.HTTPConnection(host, port, timeout=5)
+        body = json.dumps(SAMPLE)
+        try:
+            connection.request("POST", "/v1/schedule", body=body, headers={"Content-Type": "application/json"})
+            first = connection.getresponse()
+            first.read()
+            self.assertEqual(first.status, 401)
+
+            connection.request(
+                "POST",
+                "/v1/schedule",
+                body=body,
+                headers={"Content-Type": "application/json", "X-WeaveTime-Token": "test-token-123"},
+            )
+            second = connection.getresponse()
+            second.read()
+            self.assertEqual(second.status, 200)
+        finally:
+            connection.close()
 
 
 if __name__ == "__main__":

@@ -442,6 +442,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         path, query = self._parse()
         if path in ("/v1/schedule", "/v1/validate", "/v1/knowledge/search") and not self._authorized():
+            # 必须把请求体读掉，否则 keep-alive 下残留数据会污染下一个请求
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length > 0:
+                self.rfile.read(length)
             self._send(401, {"error": {"code": "UNAUTHORIZED", "message": "缺少或错误的 X-WeaveTime-Token"}})
             return
         body = self._read_json(path)
