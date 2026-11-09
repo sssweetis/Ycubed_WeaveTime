@@ -4056,3 +4056,21 @@
     padding: 0;
   }
 }
+
+/* defensive wrapping: avoid long words / URLs breaking narrow layouts */
+.chat-bubble,
+.chat-plan-copy,
+.notice-bar,
+.api-error-bar,
+.confirm-bar,
+.unscheduled-inline,
+.explain-panel,
+.ant-drawer-body {
+  overflow-wrap: anywhere;
+}
+
+.notice-bar > .notice-text,
+.api-error-bar .api-error-text,
+.chat-plan-copy p {
+  min-width: 0;
+}
