@@ -23,3 +23,58 @@ export const samplePrompts = [
   '周六下午开会 1 小时',
   '帮我排一下',
 ];
+
+export interface MockConversation {
+  id: string;
+  title: string;
+  preview: string;
+  time: string;
+  messages: ChatMessage[];
+}
+
+export const mockConversations: MockConversation[] = [
+  {
+    id: 'c1',
+    title: '本周计划生成',
+    preview: '周五交报告，已生成计划',
+    time: '今天',
+    messages: initialMessages,
+  },
+  {
+    id: 'c2',
+    title: '比赛材料冲突检查',
+    preview: '发现 1 个计划块冲突',
+    time: '昨天',
+    messages: [
+      {
+        id: 'h2-1',
+        role: 'user',
+        text: '检查一下华为比赛材料有没有时间冲突。',
+      },
+      {
+        id: 'h2-2',
+        role: 'agent',
+        text: '已检查：华为比赛材料与已有安排在 11/05 19:00 附近存在冲突，请在周计划中查看红色提示。',
+      },
+    ],
+  },
+  {
+    id: 'c3',
+    title: '未排项调整',
+    preview: '学习20小时 → 5 小时',
+    time: '11/5',
+    messages: [
+      {
+        id: 'h3-1',
+        role: 'user',
+        text: '学习20小时排不下，帮我调整。',
+      },
+      {
+        id: 'h3-2',
+        role: 'agent',
+        text: '已把任务缩短为 5 小时并重新排入计划，未排项已清空。',
+      },
+    ],
+  },
+];
+

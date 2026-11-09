@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, DatePicker, Input, InputNumber, Modal, Segmented, Select } from 'antd';
+import { Button, DatePicker, Drawer, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import {
+  CalendarOutlined,
   CheckOutlined,
   CloseOutlined,
   ReloadOutlined,
   UnorderedListOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
-import AppHeader from './components/AppHeader';
-import LandingPage from './components/LandingPage';
+import ChatSidebar from './components/ChatSidebar';
+import WelcomeScreen from './components/WelcomeScreen';
 import ChatPanel from './components/ChatPanel';
 import WeekPlanBoard from './components/WeekPlanBoard';
 import ExplanationPanel from './components/ExplanationPanel';
@@ -19,7 +20,11 @@ import AgentTrace from './components/AgentTrace';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
 import { RealPlanApiError, requestRealPlan } from './api/realPlanApi';
 import { adaptPlanResponse } from './api/contractAdapter';
-import { demoPlanResponse, initialMessages } from './data/mockData';
+import {
+  demoPlanResponse,
+  mockConversations,
+} from './data/mockData';
+import type { MockConversation } from './data/mockData';
 import { mockBlockState } from './data/mockCardState';
 import type {
   BlockOverride,
@@ -73,7 +78,10 @@ export default function App() {
     window.location.hash === '#workspace' ? 'workspace' : 'home',
   );
   const [response, setResponse] = useState<PlanResponse>(demoPlanResponse);
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(
+    null,
+  );
   const [selectedKey, setSelectedKey] = useState<string | null>(
     () => adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey,
   );
@@ -84,6 +92,7 @@ export default function App() {
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
   const [mode, setMode] = useState<PlanMode>('mock');
   const [taskListOpen, setTaskListOpen] = useState(false);
+  const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
   const [blockOverrides, setBlockOverrides] = useState<Record<string, BlockOverride>>(
     () => ({ ...mockBlockState }),
   );
@@ -140,7 +149,11 @@ export default function App() {
 
   const send = async (
     text: string,
-    options?: { appendUser?: boolean; bypassError?: boolean },
+    options?: {
+      appendUser?: boolean;
+      bypassError?: boolean;
+      baseResponse?: PlanResponse;
+    },
   ) => {
     const trimmed = text.trim();
     if (!trimmed || pending) {
@@ -158,17 +171,22 @@ export default function App() {
     setPending(true);
     setApiError(null);
 
+    const currentResponse = options?.baseResponse ?? response;
+    const currentPlan = adaptPlanResponse(currentResponse, blockOverrides);
+
     try {
       const nextResponse =
         mode === 'real'
           ? await requestRealPlan(trimmed)
           : await generatePlan({
               text: trimmed,
-              current: response,
+              current: currentResponse,
               bypassError: options?.bypassError,
             });
 
-      const previousKeys = new Set(plan.blocks.map((block) => block.key));
+      const previousKeys = new Set(
+        currentPlan.blocks.map((block) => block.key),
+      );
       const nextPlan = adaptPlanResponse(nextResponse, blockOverrides);
       const newBlock = nextPlan.blocks.find(
         (block) => !previousKeys.has(block.key),
@@ -224,6 +242,49 @@ export default function App() {
 
   const handleSelect = (block: PlanBlockView) => {
     setSelectedKey(block.key);
+  };
+
+  const resetConversationState = () => {
+    traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+    traceTimers.current = [];
+    setResponse(demoPlanResponse);
+    setSelectedKey(adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey);
+    setBlockOverrides({ ...mockBlockState });
+    setConfirmed(false);
+    setTraceStep(-1);
+    setTraceRunning(false);
+    setTraceError(false);
+    setApiError(null);
+    setLastFailedText(null);
+    setNotice('');
+    setTaskListOpen(false);
+    setAddTaskOpen(false);
+    setDeleteTarget(null);
+    setAdjustTarget(null);
+    setPlanDrawerOpen(false);
+  };
+
+  const handleNewChat = () => {
+    resetConversationState();
+    setMessages([]);
+    setActiveConversationId(null);
+    navigate('home');
+  };
+
+  const handleSelectConversation = (conversation: MockConversation) => {
+    resetConversationState();
+    setMessages(conversation.messages);
+    setActiveConversationId(conversation.id);
+    navigate('workspace');
+    setNotice(`已载入 Mock 历史对话：${conversation.title}`);
+  };
+
+  const handleWelcomeSend = (text: string) => {
+    resetConversationState();
+    setMessages([]);
+    setActiveConversationId(null);
+    navigate('workspace');
+    void send(text, { baseResponse: demoPlanResponse });
   };
 
   const handleModeChange = (next: PlanMode) => {
@@ -453,172 +514,208 @@ export default function App() {
     .slice(0, 3)
     .join('、');
 
+  const chatStarted = view === 'workspace';
+  const activeConversation = mockConversations.find(
+    (item) => item.id === activeConversationId,
+  );
+
+  const confirmPlan = () => {
+    setConfirmed(true);
+    traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+    traceTimers.current = [];
+    setTraceStep(4);
+    setTraceRunning(false);
+    setNotice(
+      `已确认计划：${plan.stats.taskCount} 个任务 / ${plan.stats.blockCount} 个计划块${
+        unplacedCount > 0 ? `，仍有 ${unplacedCount} 个未排任务` : ''
+      }。前端未写入真实日历。`,
+    );
+  };
+
   return (
     <div className="app-shell">
-      <AppHeader view={view} mode={mode} onNavigate={navigate} />
+      <ChatSidebar
+        conversations={mockConversations}
+        activeId={activeConversationId}
+        mode={mode}
+        onModeChange={handleModeChange}
+        onNewChat={handleNewChat}
+        onSelect={handleSelectConversation}
+      />
 
-      {view === 'home' ? (
-        <LandingPage
-          onStart={() => navigate('workspace')}
-          onPickPrompt={(prompt) => {
-            navigate('workspace');
-            void send(prompt);
-          }}
-        />
-      ) : (
-        <main className="workspace">
-          <div className="workspace-top">
-            <div className="workspace-title">
-              <p className="eyebrow">WEEK · 2026</p>
-              <h1>
+      <div className="app-main">
+        <header className="chat-topbar">
+          <div className="chat-topbar-title">
+            <span className="chat-topbar-dot" />
+            <strong>
+              {chatStarted ? activeConversation?.title ?? '新的日程对话' : '新的日程对话'}
+            </strong>
+            <span className="chat-topbar-tag">Mock 演示</span>
+          </div>
+
+          {chatStarted && (
+            <div className="chat-topbar-actions">
+              <Button
+                icon={<CalendarOutlined />}
+                className="plan-toggle"
+                onClick={() => setPlanDrawerOpen(true)}
+              >
                 本周计划
-                <span className="week-range">{plan.rangeLabel}</span>
-              </h1>
-              <p className="workspace-sub">
-                {confirmed
-                  ? `计划已确认 · ${statusText} · 所有理由来自契约字段`
-                  : `待确认 · ${statusText} · 所有理由来自契约字段`}
-              </p>
-            </div>
-
-            <div className="workspace-stats" aria-label="本周概览">
-              <div className="stat">
-                <strong>{plan.stats.taskCount}</strong>
-                <span>任务</span>
-              </div>
-              <div className="stat">
-                <strong>{plan.stats.blockCount}</strong>
-                <span>计划块</span>
-              </div>
-              <div className="stat">
-                <strong>{plan.stats.scheduledHours}h</strong>
-                <span>已排时长</span>
-              </div>
-              <div className={`stat ${unplacedCount > 0 ? 'is-warn' : 'is-ok'}`}>
-                <strong>{unplacedCount}</strong>
-                <span>未排任务</span>
-              </div>
-            </div>
-
-            <div className="workspace-actions">
-              <Segmented
-                className="mode-switch"
-                size="small"
-                value={mode}
-                options={[
-                  { label: 'Mock', value: 'mock' },
-                  { label: '真实', value: 'real' },
-                ]}
-                onChange={(value) => handleModeChange(value as PlanMode)}
-              />
+                <span className="plan-toggle-badge">{plan.stats.blockCount}</span>
+              </Button>
               <Button
                 icon={<UnorderedListOutlined />}
                 onClick={() => setTaskListOpen(true)}
               >
-                任务列表 ({plan.tasks.length})
-              </Button>
-              <Button
-                icon={<ReloadOutlined />}
-                onClick={() =>
-                  setNotice(
-                    mode === 'mock'
-                      ? 'Mock 模式：重新生成应由后端适配层触发，前端不伪造新计划或校验结果。'
-                      : '真实模式：请重新发送需求，由后端适配层重新生成计划。',
-                  )
-                }
-              >
-                重新生成
-              </Button>
-              <Button
-                type="primary"
-                icon={<CheckOutlined />}
-                disabled={confirmed}
-                onClick={() => {
-                  setConfirmed(true);
-                  traceTimers.current.forEach((timer) =>
-                    window.clearTimeout(timer),
-                  );
-                  traceTimers.current = [];
-                  setTraceStep(4);
-                  setTraceRunning(false);
-                  setNotice(
-                    `已确认计划：${plan.stats.taskCount} 个任务 / ${plan.stats.blockCount} 个计划块${
-                      unplacedCount > 0 ? `，仍有 ${unplacedCount} 个未排任务` : ''
-                    }。前端未写入真实日历。`,
-                  );
-                }}
-              >
-                {confirmed ? '已确认' : '确认写入'}
+                任务 ({plan.tasks.length})
               </Button>
             </div>
+          )}
+        </header>
+
+        <div className={`chat-stage ${chatStarted ? 'is-chat' : 'is-welcome'}`}>
+          {!chatStarted ? (
+            <WelcomeScreen onSend={handleWelcomeSend} />
+          ) : (
+            <div className="chat-stage-inner">
+              <AgentTrace
+                activeStep={traceStep}
+                running={traceRunning}
+                validationStatus={plan.validationStatus}
+                needConfirmation={plan.needConfirmation}
+                hasError={traceError}
+                confirmed={confirmed}
+              />
+
+              {notice && (
+                <div className="notice-bar" role="status">
+                  <CheckOutlined />
+                  <span className="notice-text">{notice}</span>
+                  <button
+                    type="button"
+                    className="notice-close"
+                    onClick={() => setNotice('')}
+                    aria-label="关闭提示"
+                  >
+                    <CloseOutlined />
+                  </button>
+                </div>
+              )}
+
+              {apiError && (
+                <div className="api-error-bar" role="alert">
+                  <WarningOutlined />
+                  <span className="api-error-text">{apiError}</span>
+                  {lastFailedText && (
+                    <Button size="small" onClick={retryLastRequest}>
+                      重试
+                    </Button>
+                  )}
+                  <button
+                    type="button"
+                    className="notice-close"
+                    onClick={() => {
+                      setApiError(null);
+                      setLastFailedText(null);
+                    }}
+                    aria-label="关闭错误提示"
+                  >
+                    <CloseOutlined />
+                  </button>
+                </div>
+              )}
+
+              {unplacedCount > 0 && !confirmed && (
+                <div className="confirm-bar" role="status">
+                  <WarningOutlined />
+                  <span>
+                    计划中有 {unplacedCount} 个未排任务（{unplacedTitles}）。
+                    可以调整任务时长重新排入，或先保留未排项继续。
+                  </span>
+                  <div className="confirm-actions">
+                    <Button
+                      size="small"
+                      onClick={() => handleOpenAdjust(plan.unscheduledTasks[0])}
+                    >
+                      调整计划
+                    </Button>
+                    <Button size="small" onClick={() => setPlanDrawerOpen(true)}>
+                      查看计划
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <ChatPanel
+                messages={messages}
+                questions={response.clarifying_questions}
+                pending={pending}
+                onSend={(text) => void send(text)}
+                onRetry={lastFailedText ? retryLastRequest : undefined}
+              />
+
+              <p className="chat-stage-foot">
+                织时 WeaveTime · 契约 v1（snake_case）· 当前模式：
+                {mode === 'mock' ? 'Mock' : '真实（/api/plan）'} ·
+                前端不直接调用 /v1/schedule 或 /v1/validate。
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Drawer
+        placement="right"
+        size="min(1240px, 94vw)"
+        open={planDrawerOpen}
+        onClose={() => setPlanDrawerOpen(false)}
+        className="plan-drawer"
+        title={
+          <div className="plan-drawer-title">
+            <span>本周计划</span>
+            <em>{plan.rangeLabel}</em>
+            <span className={`plan-drawer-state${unplacedCount > 0 ? ' is-warn' : ''}`}>
+              {confirmed ? '已确认' : '待确认'} · {statusText}
+              {unplacedCount > 0 ? ` · 未排 ${unplacedCount}` : ''}
+            </span>
+          </div>
+        }
+        styles={{ body: { padding: '16px 20px 24px' } }}
+      >
+        <div className="plan-drawer-body">
+          <div className="workspace-actions plan-drawer-actions">
+            <Button
+              icon={<UnorderedListOutlined />}
+              onClick={() => setTaskListOpen(true)}
+            >
+              任务列表 ({plan.tasks.length})
+            </Button>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() =>
+                setNotice(
+                  mode === 'mock'
+                    ? 'Mock 模式：重新生成应由后端适配层触发，前端不伪造新计划或校验结果。'
+                    : '真实模式：请重新发送需求，由后端适配层重新生成计划。',
+                )
+              }
+            >
+              重新生成
+            </Button>
+            <Button
+              type="primary"
+              icon={<CheckOutlined />}
+              disabled={confirmed}
+              onClick={() => {
+                confirmPlan();
+                setPlanDrawerOpen(false);
+              }}
+            >
+              {confirmed ? '已确认' : '确认写入'}
+            </Button>
           </div>
 
-          {notice && (
-            <div className="notice-bar" role="status">
-              <CheckOutlined />
-              <span className="notice-text">{notice}</span>
-              <button
-                type="button"
-                className="notice-close"
-                onClick={() => setNotice('')}
-                aria-label="关闭提示"
-              >
-                <CloseOutlined />
-              </button>
-            </div>
-          )}
-
-          {apiError && (
-            <div className="api-error-bar" role="alert">
-              <WarningOutlined />
-              <span className="api-error-text">{apiError}</span>
-              {lastFailedText && (
-                <Button size="small" onClick={retryLastRequest}>
-                  重试
-                </Button>
-              )}
-              <button
-                type="button"
-                className="notice-close"
-                onClick={() => {
-                  setApiError(null);
-                  setLastFailedText(null);
-                }}
-                aria-label="关闭错误提示"
-              >
-                <CloseOutlined />
-              </button>
-            </div>
-          )}
-
-          {unplacedCount > 0 && !confirmed && (
-            <div className="confirm-bar" role="status">
-              <WarningOutlined />
-              <span>
-                计划中有 {unplacedCount} 个未排任务（{unplacedTitles}）。请调整计划解决未排项，
-                或在顶部点击“确认写入”保留未排任务后继续。
-              </span>
-              <div className="confirm-actions">
-                <Button
-                  size="small"
-                  onClick={() => handleOpenAdjust(plan.unscheduledTasks[0])}
-                >
-                  调整计划
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <AgentTrace
-            activeStep={traceStep}
-            running={traceRunning}
-            validationStatus={plan.validationStatus}
-            needConfirmation={plan.needConfirmation}
-            hasError={traceError}
-            confirmed={confirmed}
-          />
-
-          {plan.unscheduledTasks.length > 0 && (
+          {unplacedCount > 0 && (
             <section className="unscheduled-inline" aria-label="未排任务">
               <div className="unscheduled-inline-head">
                 <span>未排任务（unscheduled）</span>
@@ -659,14 +756,7 @@ export default function App() {
             </section>
           )}
 
-          <div className="workspace-grid">
-            <ChatPanel
-              messages={messages}
-              questions={response.clarifying_questions}
-              pending={pending}
-              onSend={(text) => void send(text)}
-              onRetry={lastFailedText ? retryLastRequest : undefined}
-            />
+          <div className="plan-drawer-grid">
             <WeekPlanBoard
               days={plan.days}
               today={plan.today}
@@ -685,20 +775,15 @@ export default function App() {
               needConfirmation={plan.needConfirmation}
             />
           </div>
+        </div>
+      </Drawer>
 
-          <TaskListDrawer
-            open={taskListOpen}
-            onClose={() => setTaskListOpen(false)}
-            tasks={plan.tasks}
-            unscheduledTasks={plan.unscheduledTasks}
-          />
-
-          <p className="workspace-foot">
-            织时 WeaveTime · 契约 v1（snake_case）· 当前模式：{mode === 'mock' ? 'Mock' : '真实（/api/plan）'} ·
-            前端不直接调用 /v1/schedule 或 /v1/validate。
-          </p>
-        </main>
-      )}
+      <TaskListDrawer
+        open={taskListOpen}
+        onClose={() => setTaskListOpen(false)}
+        tasks={plan.tasks}
+        unscheduledTasks={plan.unscheduledTasks}
+      />
 
       <Modal
         title="新增任务"
