@@ -2,6 +2,7 @@ import { Avatar, Button, Segmented } from 'antd';
 import {
   PlusOutlined,
   SettingOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 import type { MockConversation } from '../data/mockData';
 import type { PlanMode } from '../types';
@@ -105,12 +106,14 @@ export default function ChatSidebar({
           />
         </div>
         <div className="sidebar-user">
-          <Avatar size={30} className="sidebar-avatar">
-            任
-          </Avatar>
+          <Avatar
+            size={30}
+            className="sidebar-avatar"
+            icon={<UserOutlined />}
+            aria-label="用户"
+          />
           <div>
-            <strong>任俊瑶</strong>
-            <span>Y_Cubed · 前端</span>
+            <strong>用户</strong>
           </div>
           <button type="button" className="sidebar-settings" aria-label="设置">
             <SettingOutlined />
