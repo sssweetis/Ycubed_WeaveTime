@@ -44,3 +44,22 @@
 3. 确认写入截图要能看出计划卡片变为“已确认”，轨迹最后节点为绿色；
 4. 错误态截图只保留错误提示，不要出现“我还差一个时间锚点…”追问；
 5. 所有截图保留 `Mock 演示` 标识，不伪造 `pass` 或真实写入。
+
+## 5. 归档状态（2026-11-10）
+
+以下 12 张核心截图已归档到 `docs/evidence/demo/`：
+
+- [x] `20261110-01-home.png`
+- [x] `20261110-02-suggestion-filled.png`
+- [x] `20261110-03-chat-trace.png`
+- [x] `20261110-04-plan-card.png`
+- [x] `20261110-05-plan-drawer.png`
+- [x] `20261110-06-task-card-explain.png`
+- [x] `20261110-07-conflict.png`（冲突提示条特写）
+- [x] `20261110-08-unscheduled.png`
+- [x] `20261110-09-adjust-modal.png`
+- [x] `20261110-10-adjusted.png`
+- [x] `20261110-11-confirmed.png`
+- [x] `20261110-12-error.png`
+
+> 移动端 M1–M3 尚未归档，需要在 390×844 视口下补拍。
