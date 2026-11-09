@@ -134,14 +134,16 @@ export default function App() {
     window.history.replaceState(null, '', next === 'workspace' ? '#workspace' : '#');
   };
 
-  const startTrace = () => {
+  const startTrace = (requestDriven = false) => {
     traceTimers.current.forEach((timer) => window.clearTimeout(timer));
     traceTimers.current = [];
     setTraceStep(0);
     setTraceRunning(true);
     setTraceError(false);
 
-    [1, 2, 3, 4].forEach((step) => {
+    // 真实模式由请求生命周期驱动：等待期间最多停在“校验”，返回后再进入“等待确认”。
+    const steps = requestDriven ? [1, 2, 3] : [1, 2, 3, 4];
+    steps.forEach((step) => {
       const timer = window.setTimeout(() => {
         setTraceStep(step);
         if (step === 4) {
@@ -172,7 +174,7 @@ export default function App() {
       ]);
     }
 
-    startTrace();
+    startTrace(mode === 'real');
     setPending(true);
     setApiError(null);
 
@@ -220,6 +222,17 @@ export default function App() {
       setNotice('');
       setLastFailedText(null);
       setTraceError(false);
+      if (nextPlan.validationStatus === 'fail') {
+        traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+        traceTimers.current = [];
+        setTraceStep(3);
+        setTraceRunning(false);
+      } else if (mode === 'real') {
+        traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+        traceTimers.current = [];
+        setTraceStep(4);
+        setTraceRunning(false);
+      }
     } catch (error) {
       traceTimers.current.forEach((timer) => window.clearTimeout(timer));
       traceTimers.current = [];

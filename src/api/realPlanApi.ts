@@ -10,21 +10,87 @@ export class RealPlanApiError extends Error {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isTask(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.task_id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.deadline === 'string' &&
+    typeof value.estimated_minutes === 'number' &&
+    ['low', 'medium', 'high', 'urgent'].includes(String(value.priority)) &&
+    ['hard', 'soft'].includes(String(value.constraint_type)) &&
+    (value.dependencies === undefined || isStringArray(value.dependencies))
+  );
+}
+
+function isScheduleBlock(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.task_id === 'string' &&
+    typeof value.date === 'string' &&
+    typeof value.start_time === 'string' &&
+    typeof value.end_time === 'string' &&
+    typeof value.reason === 'string' &&
+    isStringArray(value.evidence) &&
+    ['high', 'medium', 'low'].includes(String(value.confidence))
+  );
+}
+
+function isQuestion(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.question === 'string' &&
+    Array.isArray(value.options) &&
+    typeof value.free_input === 'boolean'
+  );
+}
+
+function isIssue(value: unknown): boolean {
+  return isRecord(value);
+}
+
+function isValidationResult(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    ['not_run', 'pass', 'fail'].includes(String(value.status)) &&
+    typeof value.reason === 'string' &&
+    Array.isArray(value.errors) &&
+    value.errors.every(isIssue) &&
+    Array.isArray(value.warnings) &&
+    value.warnings.every(isIssue)
+  );
+}
+
 function isPlanResponse(value: unknown): value is PlanResponse {
-  if (!value || typeof value !== 'object') {
+  if (!isRecord(value)) {
     return false;
   }
 
-  const candidate = value as Partial<PlanResponse>;
   return (
-    typeof candidate.assistant_message === 'string' &&
-    Array.isArray(candidate.clarifying_questions) &&
-    Array.isArray(candidate.tasks) &&
-    Array.isArray(candidate.schedule_draft) &&
-    Array.isArray(candidate.unscheduled) &&
-    typeof candidate.validation_result === 'object' &&
-    candidate.validation_result !== null &&
-    typeof candidate.need_confirmation === 'boolean'
+    typeof value.assistant_message === 'string' &&
+    Array.isArray(value.clarifying_questions) &&
+    value.clarifying_questions.every(isQuestion) &&
+    Array.isArray(value.tasks) &&
+    value.tasks.every(isTask) &&
+    Array.isArray(value.schedule_draft) &&
+    value.schedule_draft.every(isScheduleBlock) &&
+    Array.isArray(value.unscheduled) &&
+    value.unscheduled.every(isRecord) &&
+    isValidationResult(value.validation_result) &&
+    typeof value.need_confirmation === 'boolean'
   );
 }
 
@@ -51,7 +117,20 @@ export async function requestRealPlan(message: string): Promise<PlanResponse> {
     if (!response.ok) {
       let detail = '';
       try {
-        detail = (await response.text()).slice(0, 200);
+        const raw = (await response.text()).slice(0, 500);
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (isRecord(parsed)) {
+            const error = parsed.error;
+            if (isRecord(error) && typeof error.message === 'string') {
+              detail = error.message;
+            } else if (typeof parsed.message === 'string') {
+              detail = parsed.message;
+            }
+          }
+        } catch {
+          detail = raw.slice(0, 200);
+        }
       } catch {
         detail = '';
       }

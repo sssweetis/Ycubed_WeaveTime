@@ -67,6 +67,8 @@ export default function AgentTrace({
     return steps[index].hint;
   };
 
+  const failed = hasError || validationStatus === 'fail';
+
   return (
     <section className="agent-trace" aria-labelledby="agent-trace-title">
       <div className="trace-head">
@@ -74,9 +76,21 @@ export default function AgentTrace({
           <p className="panel-kicker">AGENT TRACE</p>
           <h2 id="agent-trace-title">Agent 运行轨迹</h2>
         </div>
-        <span className={`trace-status${running ? ' is-running' : ''}`}>
+        <span
+          className={`trace-status${running ? ' is-running' : ''}${
+            failed && !running ? ' is-failed' : ''
+          }`}
+        >
           {running && <LoadingOutlined />}
-          {running ? '运行中' : activeStep < 0 ? '等待输入' : '已完成'}
+          {running
+            ? '运行中'
+            : hasError
+              ? '请求失败'
+              : validationStatus === 'fail'
+                ? '校验失败'
+                : activeStep < 0
+                  ? '等待输入'
+                  : '已完成'}
         </span>
       </div>
 

@@ -1483,6 +1483,12 @@
   color: var(--accent);
 }
 
+.trace-status.is-failed {
+  border-color: #e6c8c1;
+  background: #fbeeeb;
+  color: #a14a40;
+}
+
 .trace-steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
