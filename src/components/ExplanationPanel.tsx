@@ -1,9 +1,9 @@
 import {
+  BookOutlined,
   BulbOutlined,
   CheckCircleFilled,
   ClockCircleOutlined,
   ExclamationCircleFilled,
-  LinkOutlined,
   WarningFilled,
 } from '@ant-design/icons';
 import type {
@@ -112,20 +112,26 @@ export default function ExplanationPanel({
 
           <div className="explain-section">
             <h4>为什么排在这里</h4>
-            <p className="reason-text">{block.reason}</p>
+            <p className="reason-text">
+              {block.reason?.trim() ? block.reason : '未提供排程说明。'}
+            </p>
           </div>
 
           <div className="explain-section">
             <h4>依据来源</h4>
-            <ul className="evidence-list">
-              {block.evidence.map((item) => (
-                <li key={item}>
-                  <span className="evidence-source">
-                    <LinkOutlined /> {item}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {(block.evidence ?? []).length > 0 ? (
+              <ul className="evidence-list">
+                {(block.evidence ?? []).map((item, index) => (
+                  <li key={`${index}-${item}`}>
+                    <span className="evidence-source">
+                      <BookOutlined /> {item}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="evidence-empty">未提供依据来源。</p>
+            )}
           </div>
 
           {block.hasConflict && (

@@ -2882,6 +2882,13 @@
   color: var(--muted);
 }
 
+.evidence-empty {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
 .check-list {
   list-style: none;
   display: flex;
