@@ -44,7 +44,10 @@ CONTRACT = {
 }
 
 if mode == "fail":
-    print(f"error: ak={args.ak} sk={args.sk}", file=sys.stderr)
+    print(
+        f"error: ak={args.ak} sk={args.sk} token={os.environ.get('WEAVETIME_TOOL_TOKEN','')}",
+        file=sys.stderr,
+    )
     sys.exit(3)
 
 if mode == "text":

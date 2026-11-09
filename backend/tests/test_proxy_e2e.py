@@ -72,10 +72,11 @@ class StubUpstream(BaseHTTPRequestHandler):
             {"path": self.path, "body": body, "auth": self.headers.get("Authorization")}
         )
 
-        if StubUpstream.behaviour == "http_500":
-            self.send_response(500)
+        if StubUpstream.behaviour.startswith("http_"):
+            code = int(StubUpstream.behaviour.split("_", 1)[1])
+            self.send_response(code)
             self.end_headers()
-            self.wfile.write(b"upstream boom")
+            self.wfile.write(b"upstream error")
             return
 
         if StubUpstream.behaviour == "slow":
@@ -170,6 +171,32 @@ class TestProxyErrors(ProxyTestBase):
         status, payload = self._post(REQUEST)
         self.assertEqual(status, 502)
         self.assertEqual(payload["error"]["code"], "UPSTREAM_BAD_RESPONSE")
+
+    def test_upstream_auth_and_rate_limit_errors_are_not_passed_through(self):
+        """上游 401/403/429 不能原样透传给前端，否则会被误认为"我们的令牌错了"。"""
+        for code in (401, 403, 429):
+            with self.subTest(upstream=code):
+                StubUpstream.behaviour = f"http_{code}"
+                status, payload = self._post(REQUEST)
+                self.assertEqual(status, 502)
+                self.assertEqual(payload["error"]["code"], "UPSTREAM_BAD_RESPONSE")
+                self.assertIn(str(code), payload["error"]["message"])
+
+    def test_token_never_echoed_in_error_response(self):
+        secret = "should-not-appear-12345"
+        body = ""
+        with mock.patch.dict(os.environ, {"WEAVETIME_TOOL_TOKEN": secret}):
+            request = urllib.request.Request(
+                f"{self.base}/api/plan",
+                data=json.dumps({"week_start": "bad"}).encode(),
+                headers={"Content-Type": "application/json", "X-WeaveTime-Token": secret},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(request, timeout=5)
+            except urllib.error.HTTPError as exc:
+                body = exc.read().decode("utf-8", errors="replace")
+        self.assertNotIn(secret, body)
 
     def test_upstream_bad_json_maps_to_502(self):
         StubUpstream.behaviour = "bad_json"

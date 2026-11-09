@@ -2,14 +2,14 @@
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
-> 当前代码：后端 134 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
+> 当前代码：后端 147 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
 
 ## 1. 已完成的工程节点
 
 | 日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
 | 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate` | 完成 | `backend/weavetime/adapter.py`、`docs/18` |
-| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、134 个测试 |
+| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、147 个测试 |
 | 11/4 | fingerprint、部署环境变量和代理接口说明 | 完成 | `docs/17`、`docs/18`、`docs/logs/2026-11-04.md` |
 | 11/4 | 20 条边界场景和回归测试 | 完成 | `docs/22-boundary-scenarios.md`、`docs/23-verification-report-1104.md` |
 | 11/5 | 可部署后端、启动、健康检查和依赖说明 | 完成 | `deploy/`、`backend/requirements.txt` |
@@ -90,3 +90,25 @@
 - 2026-11-04 验证报告：`docs/23-verification-report-1104.md`
 - 提交清单：`docs/24-submission-v2-checklist.md`
 - 演示脚本：`docs/25-demo-script-v2.md`
+
+---
+
+## 8. 11/9 更新（李丹阳）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 代理错误映射修复（上游 401/403/429 → 502，不透传） | ✅ | `docs/18` 第 5 节；`test_upstream_auth_and_rate_limit_errors_are_not_passed_through` |
+| 日志脱敏（AK/SK、工具令牌、上游鉴权头不回显） | ✅ | `docs/18` 第 5.1 节；3 个脱敏测试 |
+| 最小知识库（校历/课程规则/比赛规则 3 份，可引用） | ✅ | `backend/knowledge/`、`knowledge.py`、`POST /v1/knowledge/search`、`docs/28` |
+| 最终回归脚本与报告（含备份包） | ✅ | `backend/tools/final_regression.py`、`docs/29-final-regression.md`、`dist/regression-*.tar.gz` |
+| 最后一次稳定性/边界/fingerprint 测试 | ✅ | 回归报告：147 + 10 + 13 + 20/20 + 三项一致 |
+| 代码冻结记录（候选） | ✅ 已生成，11/15 重跑覆盖 | `docs/29` 第 “冻结记录（候选）” 节 |
+| 上传服务、systemd、check_remote、注册 `schedule_week` | ⏳ 仍等 ECS | 见第 4、5 节 |
+
+**新增待办（李丹阳）**
+
+- [ ] 替换知识库语料为学校官方校历与课程大纲（当前为示例数据）；
+- [ ] 11/11 把 `source/snippet_id` 写入 `schedule_draft[].evidence`（引用进计划块）；
+- [ ] 11/12 知识库接入 AgentArts 工具链（`/v1/knowledge/search` 已在本地可用）；
+- [ ] 11/14 用 20 条问题测命中率与拒答率，写入评测表。
+

@@ -115,6 +115,23 @@ Content-Type: application/json
 | 503 | `UPSTREAM_UNAVAILABLE` | 未配 `PLAN_UPSTREAM_URL` 或连不上 | 检查变量、桥是否启动、端口/安全组 |
 | 500 | `INTERNAL_ERROR` | 兜底 | 看 `journalctl -u weavetime` |
 
+**映射原则**：上游返回 401/403/429 时**不原样透传**，统一映射为 502，避免前端误以为"本地工具令牌错了"；
+只有本服务自己的 `/v1/*` 令牌校验失败才是 401。
+
+---
+
+## 5.1 日志与脱敏（11/9 加固）
+
+| 项 | 行为 |
+|---|---|
+| 访问日志 | 默认关闭；`WEAVETIME_ACCESS_LOG=1` 时只记录请求行（方法 + 路径 + 状态），**不记录请求体与请求头** |
+| 错误响应 | 只返回结构化 `error.code/message/details`，不回显 `Authorization` / `X-WeaveTime-Token` |
+| 桥日志 | 默认关闭；开启后同样不打印请求体 |
+| 客户端错误 | `bridge/agentarts_client.py` 会把 AK/SK、工具令牌、上游鉴权头替换为 `***` 再抛错 |
+| 测试 | `test_token_never_echoed_in_error_response`、`test_nonzero_exit_raises_and_redacts`、`test_upstream_auth_and_rate_limit_errors_are_not_passed_through` |
+
+> 答辩口径：日志里永远不会出现密钥；出问题时看的是状态码与字段路径，不是明文凭据。
+
 ---
 
 ## 6. 部署与验证（摘要）

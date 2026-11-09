@@ -59,7 +59,15 @@ def _message(payload: dict) -> str:
 
 
 def _redact(text: str) -> str:
-    for name in ("AGENTARTS_AK", "AGENTARTS_SK", "HW_AK", "HW_SK"):
+    """错误信息里不能出现任何密钥；宁可多替换。"""
+    for name in (
+        "AGENTARTS_AK",
+        "AGENTARTS_SK",
+        "HW_AK",
+        "HW_SK",
+        "WEAVETIME_TOOL_TOKEN",
+        "PLAN_UPSTREAM_AUTH",
+    ):
         secret = _env(name)
         if secret:
             text = text.replace(secret, "***")

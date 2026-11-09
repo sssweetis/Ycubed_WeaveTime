@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from . import store
 from .models import SCHEMA_VERSION, TOOL_VERSION, ScheduleRequest, SchemaError
 from .adapter import ContractError, validate_contract
+from .knowledge import search as knowledge_search, stats as knowledge_stats
 from .orchestrator import current_mode, plan_from_contract
 from .scheduler import schedule
 from .store import StoreError
@@ -79,6 +80,18 @@ def handle_plan(body: dict) -> tuple[int, dict]:
 
 def handle_contract_validate(body: dict) -> tuple[int, dict]:
     return 200, validate_contract(body)
+
+
+def handle_knowledge_search(body: dict) -> tuple[int, dict]:
+    query = body.get("query")
+    if not isinstance(query, str) or not query.strip():
+        raise ContractError("query 必须是非空字符串", "$.query")
+    top_k = body.get("top_k", 3)
+    try:
+        top_k = int(top_k)
+    except (TypeError, ValueError) as exc:
+        raise ContractError("top_k 必须是整数", "$.top_k") from exc
+    return 200, knowledge_search(query, top_k=top_k)
 
 
 # ---------------------------------------------------------------- 日历 / 计划提交
@@ -253,6 +266,11 @@ SCHEMA_DOC = {
             },
         },
         "POST /api/validate": {"input": "tasks + calendar_events + schedule_draft", "output": "{valid, errors, warnings, metrics}"},
+        "POST /v1/knowledge/search": {
+            "input": "{query, top_k?}",
+            "output": "{found, query, results:[{source, snippet_id, heading, text, score}]}",
+            "rule": "低于阈值时 found=false，不编造依据；需要 X-WeaveTime-Token",
+        },
         "GET /api/calendar?week_start=YYYY-MM-DD": {"output": "{week_start, events, tasks, plan_committed}"},
         "POST /api/calendar/events": {"input": "{week_start, title, date, start_time, end_time}", "output": "{event}"},
         "DELETE /api/calendar/events/{event_id}?week_start=...": {"output": "{deleted}"},
@@ -423,7 +441,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         path, query = self._parse()
-        if path in ("/v1/schedule", "/v1/validate") and not self._authorized():
+        if path in ("/v1/schedule", "/v1/validate", "/v1/knowledge/search") and not self._authorized():
             self._send(401, {"error": {"code": "UNAUTHORIZED", "message": "缺少或错误的 X-WeaveTime-Token"}})
             return
         body = self._read_json(path)
@@ -439,6 +457,8 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_plan(body)
             elif path == "/api/validate":
                 status, payload = handle_contract_validate(body)
+            elif path == "/v1/knowledge/search":
+                status, payload = handle_knowledge_search(body)
             elif path == "/api/calendar/events":
                 status, payload = handle_event_create(body)
             elif path == "/api/calendar/tasks":

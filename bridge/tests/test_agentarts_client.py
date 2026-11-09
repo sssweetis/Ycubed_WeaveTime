@@ -60,11 +60,13 @@ class TestRealClientAdapter(Base):
 
     def test_nonzero_exit_raises_and_redacts(self):
         os.environ["FAKE_MODE"] = "fail"
+        os.environ["WEAVETIME_TOOL_TOKEN"] = "test-tool-token-789"
         with self.assertRaises(RuntimeError) as ctx:
             agentarts_client.call(PAYLOAD)
         message = str(ctx.exception)
         self.assertNotIn("test-sk-456", message)
         self.assertNotIn("test-ak-123", message)
+        self.assertNotIn("test-tool-token-789", message)
         self.assertIn("***", message)
 
     def test_missing_client_path_fails_fast(self):

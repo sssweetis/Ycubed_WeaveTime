@@ -188,7 +188,7 @@ $env:PLAN_UPSTREAM_URL="https://<agentarts-gateway>/..."
 | 代理模式 | ✅ 代码 + 本地假上游端到端测试通过（转发、401、502、503 全覆盖）；**缺真实上游地址** |
 | 部署包 | ✅ `deploy/`（systemd + 环境变量模板 + 运维说明） |
 | **公网地址** | ❌ **暂无**，等 11/7 积分到账后部署 ECS |
-| 单元测试 | 134 个，全部通过 |
+| 单元测试 | 147 个，全部通过 |
 
 **proxy 的一个前提**：`PLAN_UPSTREAM_URL` 必须是返回契约 v1 的 HTTP 服务。AgentArts 运行时是 WebSocket + AK/SK + V11 签名，不能由本服务直接调用——需要先有一个负责签名的 HTTP 桥（可复用队长本地的 `managed_agents_client.py` 逻辑）。这一点在 `deploy/README.md` 第 5 节也写了。
 
