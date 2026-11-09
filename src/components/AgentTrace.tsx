@@ -17,11 +17,11 @@ interface AgentTraceProps {
 type TraceState = 'pending' | 'active' | 'done' | 'failed';
 
 const steps = [
-  { label: '理解需求', hint: '解析需求与约束' },
-  { label: '抽取任务', hint: '抽取任务与估时' },
-  { label: '调用 schedule_week', hint: '调用排程工具' },
-  { label: '校验', hint: '检查冲突与负荷' },
-  { label: '等待确认', hint: '等待用户确认' },
+  { label: '理解需求', short: '理解', hint: '解析需求与约束' },
+  { label: '抽取任务', short: '抽取', hint: '抽取任务与估时' },
+  { label: '调用 schedule_week', short: '排程', hint: '调用排程工具' },
+  { label: '校验', short: '校验', hint: '检查冲突与负荷' },
+  { label: '等待确认', short: '确认', hint: '等待用户确认' },
 ];
 
 export default function AgentTrace({
@@ -91,7 +91,10 @@ export default function AgentTrace({
                 {state === 'active' && <span className="trace-dot" />}
                 {state === 'pending' && index + 1}
               </span>
-              <strong>{step.label}</strong>
+              <strong>
+                <span className="trace-label-full">{step.label}</span>
+                <span className="trace-label-short">{step.short}</span>
+              </strong>
               <span className="trace-hint">{hintFor(index)}</span>
             </li>
           );

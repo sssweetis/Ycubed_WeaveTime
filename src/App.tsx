@@ -6,6 +6,7 @@ import {
   CalendarOutlined,
   CheckOutlined,
   CloseOutlined,
+  MenuOutlined,
   ReloadOutlined,
   UnorderedListOutlined,
   WarningOutlined,
@@ -96,6 +97,7 @@ export default function App() {
   const [mode, setMode] = useState<PlanMode>('mock');
   const [taskListOpen, setTaskListOpen] = useState(false);
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [blockOverrides, setBlockOverrides] = useState<Record<string, BlockOverride>>(
     () => ({ ...mockBlockState }),
   );
@@ -305,6 +307,7 @@ export default function App() {
     setDeleteTarget(null);
     setAdjustTarget(null);
     setPlanDrawerOpen(false);
+    setMobileNavOpen(false);
   };
 
   const handleNewChat = () => {
@@ -587,19 +590,30 @@ export default function App() {
       />
 
       <div className="app-main">
-        {chatStarted && (
-          <header className="chat-topbar">
-            <div className="chat-topbar-title">
-              <span className="chat-topbar-dot" />
-              <strong>{activeConversation?.title ?? '新的日程对话'}</strong>
-              <span className="chat-topbar-tag">Mock 演示</span>
-            </div>
+        <header className={`chat-topbar${chatStarted ? '' : ' is-welcome'}`}>
+          <div className="chat-topbar-title">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="打开导航"
+            >
+              <MenuOutlined />
+            </button>
+            {chatStarted && <span className="chat-topbar-dot" />}
+            <strong>
+              {chatStarted ? activeConversation?.title ?? '新的日程对话' : '织时 WeaveTime'}
+            </strong>
+            {chatStarted && <span className="chat-topbar-tag">Mock 演示</span>}
+          </div>
 
+          {chatStarted && (
             <div className="chat-topbar-actions">
               <Button
                 icon={<CalendarOutlined />}
                 className="plan-toggle"
                 onClick={() => setPlanDrawerOpen(true)}
+                aria-label="查看本周计划"
               >
                 本周计划
                 <span className="plan-toggle-badge">{plan.stats.blockCount}</span>
@@ -607,12 +621,13 @@ export default function App() {
               <Button
                 icon={<UnorderedListOutlined />}
                 onClick={() => setTaskListOpen(true)}
+                aria-label="查看任务列表"
               >
                 任务 ({plan.tasks.length})
               </Button>
             </div>
-          </header>
-        )}
+          )}
+        </header>
 
         <div className={`chat-stage ${chatStarted ? 'is-chat' : 'is-welcome'}`}>
           {!chatStarted ? (
@@ -720,6 +735,7 @@ export default function App() {
         open={planDrawerOpen}
         onClose={() => setPlanDrawerOpen(false)}
         className="plan-drawer"
+        rootClassName="plan-drawer-root"
         title={
           <div className="plan-drawer-title">
             <span>本周计划</span>
@@ -826,6 +842,29 @@ export default function App() {
             />
           </div>
         </div>
+      </Drawer>
+
+      <Drawer
+        placement="left"
+        size="min(300px, 86vw)"
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        className="mobile-nav-drawer"
+        closable={false}
+        styles={{ body: { padding: 0 } }}
+      >
+        <ChatSidebar
+          variant="mobile"
+          conversations={mockConversations}
+          activeId={activeConversationId}
+          mode={mode}
+          onModeChange={handleModeChange}
+          onNewChat={handleNewChat}
+          onSelect={(conversation) => {
+            handleSelectConversation(conversation);
+            setMobileNavOpen(false);
+          }}
+        />
       </Drawer>
 
       <TaskListDrawer

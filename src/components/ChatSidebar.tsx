@@ -11,6 +11,7 @@ interface ChatSidebarProps {
   conversations: MockConversation[];
   activeId: string | null;
   mode: PlanMode;
+  variant?: 'desktop' | 'mobile';
   onModeChange: (mode: PlanMode) => void;
   onNewChat: () => void;
   onSelect: (conversation: MockConversation) => void;
@@ -20,12 +21,16 @@ export default function ChatSidebar({
   conversations,
   activeId,
   mode,
+  variant = 'desktop',
   onModeChange,
   onNewChat,
   onSelect,
 }: ChatSidebarProps) {
   return (
-    <aside className="chat-sidebar" aria-label="对话导航">
+    <aside
+      className={`chat-sidebar${variant === 'mobile' ? ' is-mobile' : ''}`}
+      aria-label="对话导航"
+    >
       <div className="sidebar-brand">
         <span className="sidebar-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" role="presentation">

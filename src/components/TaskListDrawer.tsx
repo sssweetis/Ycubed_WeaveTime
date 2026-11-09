@@ -34,7 +34,7 @@ export default function TaskListDrawer({
     <Drawer
       title={`任务列表 · ${tasks.length}`}
       placement="right"
-      size={420}
+      size="min(420px, 92vw)"
       open={open}
       onClose={onClose}
       className="task-drawer"
