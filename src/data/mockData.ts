@@ -19,9 +19,10 @@ export const initialMessages: ChatMessage[] = [
 ];
 
 export const samplePrompts = [
-  '周五交报告',
+  '安排周五的实验报告',
+  '排一下本周的复习计划',
   '周六下午开会 1 小时',
-  '帮我排一下',
+  '学习 20 小时怎么排',
 ];
 
 export interface MockConversation {

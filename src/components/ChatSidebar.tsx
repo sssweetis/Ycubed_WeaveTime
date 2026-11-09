@@ -1,6 +1,5 @@
 import { Avatar, Button, Segmented } from 'antd';
 import {
-  MessageOutlined,
   PlusOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
@@ -61,10 +60,8 @@ export default function ChatSidebar({
                 onClick={() => onSelect(conversation)}
                 aria-current={activeId === conversation.id ? 'true' : undefined}
               >
-                <MessageOutlined />
                 <span>
                   <strong>{conversation.title}</strong>
-                  <em>{conversation.preview}</em>
                 </span>
               </button>
             </li>
@@ -85,10 +82,8 @@ export default function ChatSidebar({
                 onClick={() => onSelect(conversation)}
                 aria-current={activeId === conversation.id ? 'true' : undefined}
               >
-                <MessageOutlined />
                 <span>
                   <strong>{conversation.title}</strong>
-                  <em>{conversation.preview}</em>
                 </span>
               </button>
             </li>

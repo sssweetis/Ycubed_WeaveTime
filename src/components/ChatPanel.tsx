@@ -2,16 +2,28 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Input, Spin, Tooltip } from 'antd';
 import {
   BugOutlined,
+  CalendarOutlined,
   PaperClipOutlined,
   SendOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import type { ChatMessage, ClarifyingQuestion } from '../types';
 
+export interface ChatPlanSummary {
+  rangeLabel: string;
+  taskCount: number;
+  blockCount: number;
+  unscheduledCount: number;
+  validationText: string;
+  confirmed: boolean;
+}
+
 interface ChatPanelProps {
   messages: ChatMessage[];
   questions: ClarifyingQuestion[];
   pending: boolean;
+  planSummary?: ChatPlanSummary;
+  onOpenPlan?: () => void;
   onSend: (text: string) => void;
   onRetry?: () => void;
 }
@@ -20,6 +32,8 @@ export default function ChatPanel({
   messages,
   questions,
   pending,
+  planSummary,
+  onOpenPlan,
   onSend,
   onRetry,
 }: ChatPanelProps) {
@@ -84,6 +98,36 @@ export default function ChatPanel({
             </div>
           );
         })}
+
+        {planSummary && !pending && (
+          <div className="chat-plan-card">
+            <span className="chat-plan-icon" aria-hidden="true">
+              <CalendarOutlined />
+            </span>
+            <div className="chat-plan-copy">
+              <div className="chat-plan-head">
+                <strong>本周计划</strong>
+                <span>{planSummary.rangeLabel}</span>
+                {planSummary.confirmed && <em>已确认</em>}
+              </div>
+              <p>
+                {planSummary.taskCount} 个任务 · {planSummary.blockCount} 个计划块 ·{' '}
+                {planSummary.validationText}
+                {planSummary.unscheduledCount > 0 && (
+                  <b> · {planSummary.unscheduledCount} 个未排</b>
+                )}
+              </p>
+            </div>
+            <Button
+              size="small"
+              type="primary"
+              onClick={onOpenPlan}
+              className="chat-plan-button"
+            >
+              查看本周计划
+            </Button>
+          </div>
+        )}
 
         {!pending && questions.length > 0 && (
           <div className="clarify-card" role="group" aria-label="需要确认的问题">

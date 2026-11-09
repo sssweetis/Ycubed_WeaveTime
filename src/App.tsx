@@ -544,16 +544,14 @@ export default function App() {
       />
 
       <div className="app-main">
-        <header className="chat-topbar">
-          <div className="chat-topbar-title">
-            <span className="chat-topbar-dot" />
-            <strong>
-              {chatStarted ? activeConversation?.title ?? '新的日程对话' : '新的日程对话'}
-            </strong>
-            <span className="chat-topbar-tag">Mock 演示</span>
-          </div>
+        {chatStarted && (
+          <header className="chat-topbar">
+            <div className="chat-topbar-title">
+              <span className="chat-topbar-dot" />
+              <strong>{activeConversation?.title ?? '新的日程对话'}</strong>
+              <span className="chat-topbar-tag">Mock 演示</span>
+            </div>
 
-          {chatStarted && (
             <div className="chat-topbar-actions">
               <Button
                 icon={<CalendarOutlined />}
@@ -570,8 +568,8 @@ export default function App() {
                 任务 ({plan.tasks.length})
               </Button>
             </div>
-          )}
-        </header>
+          </header>
+        )}
 
         <div className={`chat-stage ${chatStarted ? 'is-chat' : 'is-welcome'}`}>
           {!chatStarted ? (
@@ -650,6 +648,15 @@ export default function App() {
                 messages={messages}
                 questions={response.clarifying_questions}
                 pending={pending}
+                planSummary={{
+                  rangeLabel: plan.rangeLabel,
+                  taskCount: plan.stats.taskCount,
+                  blockCount: plan.stats.blockCount,
+                  unscheduledCount: unplacedCount,
+                  validationText: statusText,
+                  confirmed,
+                }}
+                onOpenPlan={() => setPlanDrawerOpen(true)}
                 onSend={(text) => void send(text)}
                 onRetry={lastFailedText ? retryLastRequest : undefined}
               />
