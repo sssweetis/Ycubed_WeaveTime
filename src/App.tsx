@@ -47,6 +47,9 @@ const validationLabel: Record<ValidationStatus, string> = {
   fail: '校验未通过',
 };
 
+/** 与 Mock API 的模拟错误触发词保持一致，用于区分“真实请求”和“模拟报错”。 */
+const simulatedErrorPattern = /模拟报错|网络错误|断网|error|fail|超时|timeout/i;
+
 function nextTaskId(tasks: Task[]): string {
   const numbers = tasks
     .map((task) => Number(task.task_id.replace(/^T/i, '')))
@@ -171,6 +174,13 @@ export default function App() {
     setPending(true);
     setApiError(null);
 
+    // 新一轮请求开始后，上一轮的追问立即失效，避免错误态下旧问题再次弹出。
+    setResponse((previous) =>
+      previous.clarifying_questions.length > 0
+        ? { ...previous, clarifying_questions: [] }
+        : previous,
+    );
+
     const currentResponse = options?.baseResponse ?? response;
     const currentPlan = adaptPlanResponse(currentResponse, blockOverrides);
 
@@ -220,6 +230,11 @@ export default function App() {
           : '网络开小差了：请求没有成功，请稍后重试。';
       setApiError(message);
       setLastFailedText(trimmed);
+      // 错误态只展示错误本身，不保留上一轮追问。
+      setResponse((previous) => ({
+        ...previous,
+        clarifying_questions: [],
+      }));
       setMessages((previous) => [
         ...previous,
         {
@@ -235,9 +250,37 @@ export default function App() {
   };
 
   const retryLastRequest = () => {
-    if (lastFailedText) {
-      void send(lastFailedText, { appendUser: false, bypassError: true });
+    if (!lastFailedText) {
+      return;
     }
+
+    // 模拟错误不是真实需求：重试时只恢复页面，不拿“模拟报错”去生成计划或追问。
+    if (simulatedErrorPattern.test(lastFailedText)) {
+      setApiError(null);
+      setLastFailedText(null);
+      setTraceError(false);
+      setTraceStep(-1);
+      setTraceRunning(false);
+      setResponse((previous) => ({
+        ...previous,
+        clarifying_questions: [],
+      }));
+      setMessages((previous) => {
+        const next = [...previous];
+        if (next[next.length - 1]?.isError) {
+          next.pop();
+          const lastUser = next[next.length - 1];
+          if (lastUser?.role === 'user' && lastUser.text === lastFailedText) {
+            next.pop();
+          }
+        }
+        return next;
+      });
+      setNotice('已清除模拟错误，请继续输入真实需求。');
+      return;
+    }
+
+    void send(lastFailedText, { appendUser: false, bypassError: true });
   };
 
   const handleSelect = (block: PlanBlockView) => {

@@ -56,6 +56,10 @@ export default function ChatPanel({
     setDraft('');
   };
 
+  const lastMessage = messages[messages.length - 1];
+  const showQuestions =
+    !pending && !lastMessage?.isError && questions.length > 0;
+
   return (
     <section className="panel chat-panel" aria-labelledby="chat-title">
       <div className="panel-head">
@@ -129,7 +133,7 @@ export default function ChatPanel({
           </div>
         )}
 
-        {!pending && questions.length > 0 && (
+        {showQuestions && (
           <div className="clarify-card" role="group" aria-label="需要确认的问题">
             {questions.map((question) => (
               <div className="clarify-item" key={question.id}>
