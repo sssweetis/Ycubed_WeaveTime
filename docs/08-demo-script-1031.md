@@ -29,7 +29,7 @@
 在脚本目录：
 
 ```powershell
-cd "C:\Users\34683\Desktop\Ycubed\private\tools"
+cd "<repo-root>\private\tools"
 ```
 
 设置 UTF-8 输出：
@@ -49,7 +49,7 @@ $env:HW_SK = Read-Host "请输入 Secret Access Key"
 读取完整演示输入：
 
 ```powershell
-$message = Get-Content "C:\Users\34683\Desktop\Ycubed\examples\demo-request-1031.txt" -Raw
+$message = Get-Content "<repo-root>\examples\demo-request-1031.txt" -Raw
 ```
 
 执行一次真实调用：

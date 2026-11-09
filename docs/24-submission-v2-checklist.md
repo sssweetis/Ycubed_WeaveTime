@@ -16,7 +16,7 @@
 
 ## 2. 必须放入的材料
 
-- [ ] `赛题2-陕西师范大学-Ycubed-方可圆-18392531255.zip`，文件名按官方要求；
+- [ ] `赛题2-陕西师范大学-Ycubed-<队长姓名>-<手机号>.zip`，文件名按官方要求（真实信息只在本地填写，不提交仓库）；
 - [ ] 作品信息收集表 Word，学校、队伍、指导教师、队长电话和邮箱正确；
 - [ ] 团队合照已嵌入 Word，清晰且约 2 MB；
 - [ ] 作品名称和 500 字以内介绍；
@@ -44,15 +44,17 @@
 
 ## 4. 打包前检查
 
+> 以下 `<repo-root>`、`<队长姓名>`、`<手机号>` 为占位符；实际执行时替换为本地值，不要把真实路径和个人信息提交到仓库。
+
 ```powershell
-cd C:\Users\34683\Desktop\Ycubed
+cd <repo-root>
 git pull --ff-only
 git status
 python -m unittest discover -s backend\tests -t backend
 python -m unittest discover -s bridge\tests -t bridge
 python backend\tools\local_e2e.py --token e2e-token
 python backend\tools\boundary_report.py
-$env:SUBMISSION_PATH="C:\Users\34683\Desktop\Ycubed\private\赛题2-陕西师范大学-Ycubed-方可圆-18392531255.zip"
+$env:SUBMISSION_PATH="<repo-root>\private\赛题2-陕西师范大学-Ycubed-<队长姓名>-<手机号>.zip"
 python backend\tools\submission_audit.py --path $env:SUBMISSION_PATH --strict
 ```
 
