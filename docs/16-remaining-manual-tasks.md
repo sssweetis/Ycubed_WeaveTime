@@ -2,14 +2,14 @@
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
-> 当前代码：后端 148 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
+> 当前代码：后端 156 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
 
 ## 1. 已完成的工程节点
 
 | 日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
 | 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate` | 完成 | `backend/weavetime/adapter.py`、`docs/18` |
-| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、148 个测试 |
+| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、156 个测试 |
 | 11/4 | fingerprint、部署环境变量和代理接口说明 | 完成 | `docs/17`、`docs/18`、`docs/logs/2026-11-04.md` |
 | 11/4 | 20 条边界场景和回归测试 | 完成 | `docs/22-boundary-scenarios.md`、`docs/23-verification-report-1104.md` |
 | 11/5 | 可部署后端、启动、健康检查和依赖说明 | 完成 | `deploy/`、`backend/requirements.txt` |
@@ -111,4 +111,24 @@
 - [ ] 11/11 把 `source/snippet_id` 写入 `schedule_draft[].evidence`（引用进计划块）；
 - [ ] 11/12 知识库接入 AgentArts 工具链（`/v1/knowledge/search` 已在本地可用）；
 - [ ] 11/14 用 20 条问题测命中率与拒答率，写入评测表。
+
+---
+
+## 9. 11/11 更新（李丹阳）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 30 条场景评测集（5 基线 + 20 边界 + 5 用户） | ✅ | `backend/data/user_cases.json`、`backend/tools/eval_report.py`、`docs/30-eval-report.md` |
+| 评测统计（断言/可行/不可行/截止/过载/耗时） | ✅ | 30/30、12/12、11/11、17/17、0/22、1.2ms |
+| 重验流程后端与测试 | ✅ | `POST /api/validate`、`tests/test_revalidate_flow.py`、`docs/31` |
+| 知识库工具注册包 | ✅ | `docs/32-knowledge-tool-registration.md` |
+| 语料替换模板 | ✅ | `docs/33-knowledge-corpus-template.md`、`backend/knowledge/README.md` |
+| 后端测试 | ✅ 156 个 | 全过 |
+
+**仍然等外部条件**
+
+- ECS 公网地址与 SSH → 上传、systemd、`check_remote`、注册 `schedule_week` / `knowledge_search`；
+- 官方语料 → 替换示例校历与课程规则；
+- 前端联动 → 手改后调 `/api/validate`、引用面板展示 `source/snippet_id`。
+
 

@@ -1,0 +1,183 @@
+{
+  "meta": {
+    "name": "WeaveTime 用户场景集（评测用）",
+    "version": "1.0.0",
+    "date": "2026-11-11",
+    "owner": "李丹阳",
+    "note": "5 条贴近真实使用的场景，与 5 条 golden、20 条边界场景共同组成 30 条评测集。"
+  },
+  "cases": [
+    {
+      "id": "u01_soft_drop_keep_hard",
+      "category": "软硬混合",
+      "desc": "容量不足时保硬任务、放弃软任务",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "daily_load_limit_minutes": 180,
+        "tasks": [
+          {
+            "task_id": "H1",
+            "title": "必交实验报告",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          },
+          {
+            "task_id": "S1",
+            "title": "可选听力练习",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "low",
+            "estimated_minutes": 240,
+            "constraint_type": "soft",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "scheduled_task_ids": [
+          "H1"
+        ],
+        "unscheduled_task_ids": [
+          "S1"
+        ],
+        "need_confirmation": true
+      }
+    },
+    {
+      "id": "u02_priority_preempt",
+      "category": "优先级",
+      "desc": "同截止时间容量只够一个任务时，优先保高优先级",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "daily_load_limit_minutes": 240,
+        "tasks": [
+          {
+            "task_id": "LOW",
+            "title": "低优先级任务",
+            "deadline": "2026-11-02T18:00:00+08:00",
+            "priority": "low",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          },
+          {
+            "task_id": "HIGH",
+            "title": "高优先级任务",
+            "deadline": "2026-11-02T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "fail",
+        "scheduled_task_ids": [
+          "HIGH"
+        ],
+        "unscheduled_task_ids": [
+          "LOW"
+        ]
+      }
+    },
+    {
+      "id": "u03_deadline_beyond_horizon",
+      "category": "跨周截止",
+      "desc": "截止时间在规划周期之后，仍应正常排入本周",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "下周才交的论文",
+            "deadline": "2026-11-20T18:00:00+08:00",
+            "priority": "medium",
+            "estimated_minutes": 120,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "min_blocks": 1,
+        "scheduled_task_ids": [
+          "T1"
+        ]
+      }
+    },
+    {
+      "id": "u04_event_squeeze",
+      "category": "临时占用",
+      "desc": "上午被会议占掉，任务顺延到下午并拆段",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "写实验报告",
+            "deadline": "2026-11-03T18:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 240,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ],
+        "calendar_events": [
+          {
+            "event_id": "e1",
+            "title": "临时会议",
+            "date": "2026-11-02",
+            "start_time": "08:00",
+            "end_time": "14:00"
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "min_blocks": 2,
+        "no_overlap": true,
+        "scheduled_task_ids": [
+          "T1"
+        ]
+      }
+    },
+    {
+      "id": "u05_daily_limit_exact",
+      "category": "上限边界",
+      "desc": "任务总量刚好等于每日上限，应排满当天且不超限",
+      "kind": "plan",
+      "input": {
+        "week_start": "2026-11-02",
+        "daily_load_limit_minutes": 360,
+        "tasks": [
+          {
+            "task_id": "T1",
+            "title": "六小时冲刺",
+            "deadline": "2026-11-02T23:00:00+08:00",
+            "priority": "high",
+            "estimated_minutes": 360,
+            "constraint_type": "hard",
+            "dependencies": []
+          }
+        ]
+      },
+      "expect": {
+        "status": "pass",
+        "max_daily_minutes": 360,
+        "min_blocks": 4,
+        "scheduled_task_ids": [
+          "T1"
+        ]
+      }
+    }
+  ]
+}

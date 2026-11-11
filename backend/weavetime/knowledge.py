@@ -47,6 +47,8 @@ def _chunks() -> list[dict]:
     """把 knowledge/*.md 切成带编号的片段（懒加载 + 缓存）。"""
     result: list[dict] = []
     for path in sorted(KNOWLEDGE_DIR.glob("*.md")):
+        if path.name.lower() == "readme.md":
+            continue  # 目录说明不是语料
         text = path.read_text(encoding="utf-8")
         title = path.stem
         sections = re.split(r"\n(?=##\s)", text)

@@ -24,10 +24,15 @@ from .timeutil import fingerprint
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES_PATH = ROOT / "data" / "boundary_cases.json"
+USER_CASES_PATH = ROOT / "data" / "user_cases.json"
 
 
 def load_cases() -> list[dict]:
     return json.loads(CASES_PATH.read_text(encoding="utf-8"))["cases"]
+
+
+def load_user_cases() -> list[dict]:
+    return json.loads(USER_CASES_PATH.read_text(encoding="utf-8"))["cases"]
 
 
 # ---------------------------------------------------------------- 执行
@@ -128,6 +133,16 @@ def evaluate(case: dict, result: dict) -> list[str]:
             failures.append(f"未排任务数期望 ≥{expect['unscheduled_min']}，实际 {actual}")
 
     blocks = result.get("schedule_draft", [])
+    if "scheduled_task_ids" in expect:
+        actual_ids = {block["task_id"] for block in blocks}
+        for task_id in expect["scheduled_task_ids"]:
+            if task_id not in actual_ids:
+                failures.append(f"任务 {task_id} 期望被排入，实际没有")
+    if "unscheduled_task_ids" in expect:
+        actual_ids = {item["task_id"] for item in result.get("unscheduled", [])}
+        for task_id in expect["unscheduled_task_ids"]:
+            if task_id not in actual_ids:
+                failures.append(f"任务 {task_id} 期望进未排列表，实际没有")
     if "min_blocks" in expect and len(blocks) < expect["min_blocks"]:
         failures.append(f"块数期望 ≥{expect['min_blocks']}，实际 {len(blocks)}")
     if "max_blocks" in expect and len(blocks) > expect["max_blocks"]:
