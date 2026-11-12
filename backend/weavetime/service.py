@@ -357,6 +357,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": {"code": "SCHEMA_ERROR", "message": exc.message, "details": exc.details}})
         elif isinstance(exc, StoreError):
             self._send(exc.status, {"error": {"code": exc.code, "message": exc.message}})
+        elif isinstance(exc, ValueError) and not isinstance(exc, ContractError):
+            self._send(400, {"error": {"code": "BAD_INPUT", "message": str(exc)}})
         elif isinstance(exc, ContractError):
             if exc.path.startswith("$.env") or exc.path.endswith("unreachable"):
                 code = 503

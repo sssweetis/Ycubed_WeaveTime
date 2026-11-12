@@ -51,6 +51,80 @@ const validationLabel: Record<ValidationStatus, string> = {
 /** 与 Mock API 的模拟错误触发词保持一致，用于区分“真实请求”和“模拟报错”。 */
 const simulatedErrorPattern = /模拟报错|网络错误|断网|error|fail|超时|timeout/i;
 
+const STORAGE_KEYS = {
+  plan: 'weavetime.plan.v1',
+  conversations: 'weavetime.conversations.v1',
+  mode: 'weavetime.mode.v1',
+};
+
+const emptyPlanResponse: PlanResponse = {
+  ...demoPlanResponse,
+  assistant_message: '',
+  clarifying_questions: [],
+  tasks: [],
+  schedule_draft: [],
+  unscheduled: [],
+  validation_result: {
+    status: 'not_run',
+    reason: '尚未生成计划',
+    errors: [],
+    warnings: [],
+  },
+  need_confirmation: false,
+};
+
+function readStoredPlan(): PlanResponse | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.plan);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as PlanResponse;
+    if (!Array.isArray(value.tasks) || !Array.isArray(value.schedule_draft)) return null;
+    return {
+      ...value,
+      tasks: value.tasks.map((task) =>
+        typeof task.title === 'string' && (task.title.length > 16 || /\*/.test(task.title))
+          ? { ...task, title: conversationTitle(task.title) }
+          : task,
+      ),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readStoredConversations(): MockConversation[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.conversations);
+    if (!raw) return mockConversations;
+    const value = JSON.parse(raw) as MockConversation[];
+    if (!Array.isArray(value) || value.length === 0) return mockConversations;
+    return value.map((conversation) =>
+      conversation.title.length > 16
+        ? { ...conversation, title: conversationTitle(conversation.title) }
+        : conversation,
+    );
+  } catch {
+    return mockConversations;
+  }
+}
+
+function conversationTitle(text: string): string {
+  let value = text.replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+  value = value.replace(/^(?:可以|好的|行|嗯|下面|以下|再给|给我|请|帮我|一份|一个|[。，,：:\s])+/, '').trim();
+  value = value.replace(/20\d{2}\s*[年./-]\s*\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?/g, '');
+  value = value.replace(/\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?/g, '');
+  value = value.replace(/(?:下)?(?:周|星期)[一二三四五六日天]/g, '');
+  value = value.replace(/\d{1,2}\s*[:：]\s*\d{2}|\d{1,2}\s*[点時时](?:\d{1,2}分?)?/g, '');
+  value = value.replace(/\d+(?:\.\d+)?\s*个?\s*小时|\d+\s*分钟|半小时|预计|大概/g, '');
+  if (/虚构示例/.test(value)) return '虚构示例';
+  value = value.replace(/^(以下信息均为|信息均为)/, '').trim();
+  const first = value.split(/[。！？!?；;，,\n]/)[0].trim().replace(/^去/, '');
+  const keywords = ['西安交通大学观光', '比赛材料', '竞赛申报', '正式公文', '公文', '模板', '会议', '开会', '报告', '作业', '复习', '观光', '旅行', '项目', '计划', '活动'];
+  const keyword = keywords.find((item) => value.includes(item));
+  const result = keyword ?? first;
+  return result.length > 12 ? `${result.slice(0, 12)}…` : result || '新的日程对话';
+}
+
 function nextTaskId(tasks: Task[]): string {
   const numbers = tasks
     .map((task) => Number(task.task_id.replace(/^T/i, '')))
@@ -78,10 +152,10 @@ function makeTimeRange(start: string): { start: string; end: string } {
 }
 
 export default function App() {
-  const [view, setView] = useState<View>(() =>
-    window.location.hash === '#workspace' ? 'workspace' : 'home',
-  );
-  const [response, setResponse] = useState<PlanResponse>(demoPlanResponse);
+  const [view, setView] = useState<View>('home');
+  const [response, setResponse] = useState<PlanResponse>(() => readStoredPlan() ?? demoPlanResponse);
+  const [hasUserPlan, setHasUserPlan] = useState<boolean>(() => readStoredPlan() !== null);
+  const [conversations, setConversations] = useState<MockConversation[]>(() => readStoredConversations());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
@@ -94,7 +168,9 @@ export default function App() {
   const [confirmed, setConfirmed] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
-  const [mode, setMode] = useState<PlanMode>('mock');
+  const [mode, setMode] = useState<PlanMode>(() =>
+    window.localStorage.getItem(STORAGE_KEYS.mode) === 'real' ? 'real' : 'mock',
+  );
   const [taskListOpen, setTaskListOpen] = useState(false);
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -121,6 +197,48 @@ export default function App() {
       timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
+  }, [conversations]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.mode, mode);
+  }, [mode]);
+
+  useEffect(() => {
+    if (!hasUserPlan) return;
+    window.localStorage.setItem(STORAGE_KEYS.plan, JSON.stringify(response));
+  }, [response, hasUserPlan]);
+
+  useEffect(() => {
+    if (!activeConversationId) return;
+    setConversations((previous) =>
+      previous.map((conversation) =>
+        conversation.id === activeConversationId
+          ? {
+              ...conversation,
+              messages,
+              preview: messages[messages.length - 1]?.text.slice(0, 42) ?? conversation.preview,
+            }
+          : conversation,
+      ),
+    );
+  }, [messages, activeConversationId]);
+
+  const createConversation = (seed: string): string => {
+    const id = `c-${Date.now()}`;
+    const conversation: MockConversation = {
+      id,
+      title: conversationTitle(seed),
+      preview: '',
+      time: '今天',
+      messages: [],
+    };
+    setConversations((previous) => [conversation, ...previous]);
+    setActiveConversationId(id);
+    return id;
+  };
 
   const plan = useMemo(
     () => adaptPlanResponse(response, blockOverrides),
@@ -167,6 +285,10 @@ export default function App() {
       return;
     }
 
+    if (!activeConversationId) {
+      createConversation(trimmed);
+    }
+
     if (options?.appendUser !== false) {
       setMessages((previous) => [
         ...previous,
@@ -191,7 +313,7 @@ export default function App() {
     try {
       const nextResponse =
         mode === 'real'
-          ? await requestRealPlan(trimmed)
+          ? await requestRealPlan(trimmed, currentResponse.tasks ?? [])
           : await generatePlan({
               text: trimmed,
               current: currentResponse,
@@ -207,6 +329,7 @@ export default function App() {
       );
 
       setResponse(nextResponse);
+      setHasUserPlan(true);
       setMessages((previous) => [
         ...previous,
         {
@@ -305,9 +428,7 @@ export default function App() {
   const resetConversationState = () => {
     traceTimers.current.forEach((timer) => window.clearTimeout(timer));
     traceTimers.current = [];
-    setResponse(demoPlanResponse);
-    setSelectedKey(adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey);
-    setBlockOverrides({ ...mockBlockState });
+    setSelectedKey(plan.blocks[0]?.key ?? null);
     setConfirmed(false);
     setTraceStep(-1);
     setTraceRunning(false);
@@ -343,7 +464,7 @@ export default function App() {
     setMessages([]);
     setActiveConversationId(null);
     navigate('workspace');
-    void send(text, { baseResponse: demoPlanResponse });
+    void send(text, { baseResponse: hasUserPlan ? response : emptyPlanResponse });
   };
 
   const handleModeChange = (next: PlanMode) => {
@@ -574,7 +695,7 @@ export default function App() {
     .join('、');
 
   const chatStarted = view === 'workspace';
-  const activeConversation = mockConversations.find(
+  const activeConversation = conversations.find(
     (item) => item.id === activeConversationId,
   );
 
@@ -594,7 +715,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <ChatSidebar
-        conversations={mockConversations}
+        conversations={conversations}
         activeId={activeConversationId}
         mode={mode}
         onModeChange={handleModeChange}
@@ -617,7 +738,11 @@ export default function App() {
             <strong>
               {chatStarted ? activeConversation?.title ?? '新的日程对话' : '织时 WeaveTime'}
             </strong>
-            {chatStarted && <span className="chat-topbar-tag">Mock 演示</span>}
+            {chatStarted && (
+              <span className="chat-topbar-tag">
+                {mode === 'mock' ? 'Mock 演示' : '真实后端 /api/plan'}
+              </span>
+            )}
           </div>
 
           {chatStarted && (
@@ -868,7 +993,7 @@ export default function App() {
       >
         <ChatSidebar
           variant="mobile"
-          conversations={mockConversations}
+          conversations={conversations}
           activeId={activeConversationId}
           mode={mode}
           onModeChange={handleModeChange}

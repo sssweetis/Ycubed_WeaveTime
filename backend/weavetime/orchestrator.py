@@ -53,7 +53,7 @@ def local_plan(payload: dict) -> dict:
     已经符合契约 v1 的结构化请求保持不变。
     """
     if isinstance(payload.get("message"), str) and payload["message"].strip():
-        payload = natural_language_to_contract(payload["message"])
+        payload = natural_language_to_contract(payload["message"], existing_tasks=payload.get("existing_tasks"))
     request_dict = to_schedule_request(payload)
     request = ScheduleRequest.parse(request_dict)
     plan = schedule(request)

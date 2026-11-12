@@ -16,13 +16,20 @@ from .timeutil import TZ, monday_of
 _WEEKDAY = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
 
 
+def _safe_date(year: int, month: int, day: int, fallback: datetime) -> datetime:
+    try:
+        return datetime(year, month, day, tzinfo=TZ)
+    except ValueError:
+        return fallback
+
+
 def _parse_date(text: str, now: datetime) -> datetime:
     match = re.search(r"(?P<year>20\d{2})\s*[年./-]\s*(?P<month>\d{1,2})\s*[月./-]\s*(?P<day>\d{1,2})", text)
     if match:
-        return datetime(int(match.group("year")), int(match.group("month")), int(match.group("day")), tzinfo=TZ)
+        return _safe_date(int(match.group("year")), int(match.group("month")), int(match.group("day")), now)
     match = re.search(r"(?P<month>\d{1,2})\s*[月./-]\s*(?P<day>\d{1,2})\s*日?", text)
     if match:
-        return datetime(now.year, int(match.group("month")), int(match.group("day")), tzinfo=TZ)
+        return _safe_date(now.year, int(match.group("month")), int(match.group("day")), now)
     match = re.search(r"(下)?(?:周|星期)([一二三四五六日天])", text)
     if match:
         monday = monday_of(now)
@@ -75,11 +82,17 @@ def _parse_title(text: str) -> str:
     cleaned = re.sub(r"^(请帮我安排|请帮我|帮我安排|我要|我想|请|帮我|安排|去|在|于)[：:\s]*", "", cleaned.strip())
     cleaned = re.sub(r"^(交|完成|写|做)\s*", "", cleaned)
     cleaned = re.sub(r"(之前|以前|前)$", "", cleaned)
-    cleaned = cleaned.strip(" ：:，。")
-    return cleaned[:40] or "安排任务"
+    cleaned = cleaned.replace("*", "").replace("`", "").replace("**", "")
+    cleaned = re.sub(r"^(以下信息均为|信息均为)", "", cleaned).strip(" ：:，。")
+    if "虚构示例" in cleaned:
+        return "虚构示例"
+    keyword_match = re.search(r"西安交通大学观光|比赛材料|竞赛申报|会议|开会|报告|作业|复习|观光|旅行|项目|计划|活动", cleaned)
+    if keyword_match:
+        return keyword_match.group(0)[:18]
+    return cleaned[:18] or "安排任务"
 
 
-def natural_language_to_contract(message: str, now: datetime | None = None) -> dict[str, Any]:
+def natural_language_to_contract(message: str, now: datetime | None = None, existing_tasks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Convert one user sentence into the existing contract-v1 request shape."""
     now = (now or datetime.now(TZ)).astimezone(TZ)
     text = str(message or "").strip()
@@ -95,7 +108,7 @@ def natural_language_to_contract(message: str, now: datetime | None = None) -> d
         end = start + timedelta(minutes=duration)
     hard = bool(re.search(r"截止|交(?:报告|作业|材料)|必须|考试|报告|ddl", text, re.I))
     task: dict[str, Any] = {
-        "task_id": "T1",
+        "task_id": _next_task_id(existing_tasks),
         "title": title,
         "deadline": end.isoformat(),
         "priority": "high" if hard else "medium",
@@ -107,12 +120,43 @@ def natural_language_to_contract(message: str, now: datetime | None = None) -> d
     }
     if start_clock:
         task.update({"date": target.date().isoformat(), "start_time": start.strftime("%H:%M"), "end_time": end.strftime("%H:%M")})
-    week_start = monday_of(target)
+    existing = [dict(item) for item in (existing_tasks or []) if isinstance(item, dict)]
+    existing_dates = [_task_date(item) for item in existing]
+    first_day = min([target] + [item for item in existing_dates if item is not None])
+    week_start = monday_of(first_day)
     horizon_days = max(7, (target.date() - week_start.date()).days + 1)
+    for item in existing:
+        item_date = _task_date(item)
+        if item_date is not None:
+            horizon_days = max(horizon_days, (item_date.date() - week_start.date()).days + 1)
     return {
         "week_start": week_start.date().isoformat(),
         "horizon_days": horizon_days,
-        "tasks": [task],
+        "tasks": existing + [task],
         "calendar_events": [],
         "constraints": {"horizonStart": week_start.date().isoformat()},
     }
+
+
+def _task_date(task: dict[str, Any]) -> datetime | None:
+    raw = task.get("date")
+    if isinstance(raw, str) and len(raw) >= 10:
+        try:
+            return datetime.fromisoformat(raw[:10]).replace(tzinfo=TZ)
+        except ValueError:
+            pass
+    raw = task.get("deadline")
+    if isinstance(raw, str) and len(raw) >= 10:
+        try:
+            return datetime.fromisoformat(raw[:10]).replace(tzinfo=TZ)
+        except ValueError:
+            pass
+    return None
+
+
+def _next_task_id(existing_tasks: list[dict[str, Any]] | None) -> str:
+    used = {str(item.get("task_id")) for item in (existing_tasks or []) if isinstance(item, dict)}
+    index = 1
+    while f"T{index}" in used:
+        index += 1
+    return f"T{index}"

@@ -1,4 +1,4 @@
-import type { PlanResponse } from '../types';
+import type { PlanResponse, Task } from '../types';
 
 export class RealPlanApiError extends Error {
   status?: number;
@@ -100,7 +100,7 @@ function isPlanResponse(value: unknown): value is PlanResponse {
  * 前端只请求后端适配层 /api/plan，不直接调用 AgentArts 工具接口。
  * 请求体目前约定为 { message }，后端确定字段后只需修改这里。
  */
-export async function requestRealPlan(message: string): Promise<PlanResponse> {
+export async function requestRealPlan(message: string, existingTasks: Task[] = []): Promise<PlanResponse> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
 
@@ -110,7 +110,7 @@ export async function requestRealPlan(message: string): Promise<PlanResponse> {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, existing_tasks: existingTasks }),
       signal: controller.signal,
     });
 

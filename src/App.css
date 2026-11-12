@@ -415,7 +415,14 @@
   border-top: 1px solid var(--line);
 }
 
+.sidebar-mode {
+  width: 100%;
+  padding: 0 4px;
+  box-sizing: border-box;
+}
+
 .sidebar-mode .ant-segmented {
+  width: 100%;
   padding: 2px;
   background: rgba(224, 218, 204, 0.7);
 }
@@ -428,9 +435,13 @@
 
 .sidebar-user {
   display: flex;
+  width: 100%;
+  min-height: 30px;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  padding: 0 4px;
+  box-sizing: border-box;
 }
 
 .sidebar-avatar {
