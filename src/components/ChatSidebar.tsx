@@ -1,4 +1,4 @@
-import { Avatar, Button, Segmented } from 'antd';
+import { Avatar, Button, Dropdown, Segmented } from 'antd';
 import {
   PlusOutlined,
   SettingOutlined,
@@ -15,6 +15,8 @@ interface ChatSidebarProps {
   onModeChange: (mode: PlanMode) => void;
   onNewChat: () => void;
   onSelect: (conversation: MockConversation) => void;
+  onClearConversation?: () => void;
+  emptyText?: string;
 }
 
 export default function ChatSidebar({
@@ -25,6 +27,8 @@ export default function ChatSidebar({
   onModeChange,
   onNewChat,
   onSelect,
+  onClearConversation,
+  emptyText,
 }: ChatSidebarProps) {
   return (
     <aside
@@ -53,6 +57,13 @@ export default function ChatSidebar({
         新建对话
       </Button>
 
+      {conversations.length === 0 ? (
+        <div className="sidebar-empty" role="status">
+          <strong>{emptyText ?? '暂无记录'}</strong>
+          <span>新对话会自动保存在本地</span>
+        </div>
+      ) : (
+        <>
       <div className="sidebar-section">
         <p className="sidebar-section-title">今天</p>
         <ul className="conversation-list">
@@ -96,6 +107,8 @@ export default function ChatSidebar({
           ))}
         </ul>
       </div>
+        </>
+      )}
 
       <div className="sidebar-footer">
         <div className="sidebar-mode">
@@ -120,9 +133,33 @@ export default function ChatSidebar({
           <div>
             <strong>用户</strong>
           </div>
-          <button type="button" className="sidebar-settings" aria-label="设置">
-            <SettingOutlined />
-          </button>
+          <Dropdown
+            trigger={['click']}
+            placement="topRight"
+            menu={{
+              items: [
+                {
+                  key: 'clear',
+                  label: '清空当前对话',
+                  danger: true,
+                },
+              ],
+              onClick: ({ key }) => {
+                if (key === 'clear') {
+                  onClearConversation?.();
+                }
+              },
+            }}
+          >
+            <button
+              type="button"
+              className="sidebar-settings"
+              aria-label="设置"
+              title="设置"
+            >
+              <SettingOutlined />
+            </button>
+          </Dropdown>
         </div>
       </div>
     </aside>

@@ -26,6 +26,10 @@ import {
   mockConversations,
 } from './data/mockData';
 import type { MockConversation } from './data/mockData';
+import {
+  loadConversations,
+  saveConversations,
+} from './data/conversationStore';
 import { mockBlockState } from './data/mockCardState';
 import type {
   BlockOverride,
@@ -86,6 +90,9 @@ export default function App() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
   );
+  const [storedConversations, setStoredConversations] = useState<MockConversation[]>(
+    () => loadConversations(),
+  );
   const [selectedKey, setSelectedKey] = useState<string | null>(
     () => adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey,
   );
@@ -129,6 +136,20 @@ export default function App() {
   const selected =
     plan.blocks.find((block) => block.key === selectedKey) ?? null;
 
+  const visibleConversations = useMemo(() => {
+    const stored = storedConversations.filter(
+      (conversation) => (conversation.mode ?? 'mock') === mode,
+    );
+    if (mode === 'real') {
+      return stored;
+    }
+    const storedIds = new Set(stored.map((conversation) => conversation.id));
+    return [
+      ...stored,
+      ...mockConversations.filter((conversation) => !storedIds.has(conversation.id)),
+    ];
+  }, [storedConversations, mode]);
+
   const navigate = (next: View) => {
     setView(next);
     window.history.replaceState(null, '', next === 'workspace' ? '#workspace' : '#');
@@ -154,6 +175,48 @@ export default function App() {
     });
   };
 
+  const persistConversation = (
+    id: string,
+    nextMessages: ChatMessage[],
+    nextResponse?: PlanResponse,
+  ) => {
+    if (nextMessages.length === 0) {
+      return;
+    }
+    const firstUser = nextMessages.find(
+      (message) => message.role === 'user' && !message.isError,
+    );
+    const lastAgent = [...nextMessages]
+      .reverse()
+      .find((message) => message.role === 'agent' && !message.isError);
+
+    setStoredConversations((previous) => {
+      const existing = previous.find((conversation) => conversation.id === id);
+      const item: MockConversation = {
+        id,
+        title:
+          existing?.title ??
+          (firstUser?.text.trim().slice(0, 18) || '新对话'),
+        preview:
+          lastAgent?.text.trim().slice(0, 36) ||
+          existing?.preview ||
+          '等待回复',
+        time: '今天',
+        messages: nextMessages,
+        mode,
+        updatedAt: Date.now(),
+        response: nextResponse ?? existing?.response,
+        confirmed: existing?.confirmed ?? false,
+      };
+      const next = [
+        item,
+        ...previous.filter((conversation) => conversation.id !== id),
+      ].sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0));
+      saveConversations(next);
+      return next;
+    });
+  };
+
   const send = async (
     text: string,
     options?: {
@@ -167,11 +230,22 @@ export default function App() {
       return;
     }
 
+    const conversationId = activeConversationId ?? `conv-${Date.now()}`;
+    if (!activeConversationId) {
+      setActiveConversationId(conversationId);
+    }
+
+    const userMessage: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: trimmed,
+    };
+    const baseMessages =
+      options?.appendUser !== false ? [...messages, userMessage] : messages;
+
     if (options?.appendUser !== false) {
-      setMessages((previous) => [
-        ...previous,
-        { id: `u-${Date.now()}`, role: 'user', text: trimmed },
-      ]);
+      setMessages(baseMessages);
+      persistConversation(conversationId, baseMessages);
     }
 
     startTrace(mode === 'real');
@@ -207,14 +281,14 @@ export default function App() {
       );
 
       setResponse(nextResponse);
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: `a-${Date.now()}`,
-          role: 'agent',
-          text: nextResponse.assistant_message,
-        },
-      ]);
+      const agentMessage: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: 'agent',
+        text: nextResponse.assistant_message,
+      };
+      const nextMessages = [...baseMessages, agentMessage];
+      setMessages(nextMessages);
+      persistConversation(conversationId, nextMessages, nextResponse);
       if (newBlock) {
         setSelectedKey(newBlock.key);
       }
@@ -250,15 +324,15 @@ export default function App() {
         ...previous,
         clarifying_questions: [],
       }));
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: `a-${Date.now()}`,
-          role: 'agent',
-          text: message,
-          isError: true,
-        },
-      ]);
+      const errorMessage: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: 'agent',
+        text: message,
+        isError: true,
+      };
+      const nextMessages = [...baseMessages, errorMessage];
+      setMessages(nextMessages);
+      persistConversation(conversationId, nextMessages);
     } finally {
       setPending(false);
     }
@@ -334,8 +408,32 @@ export default function App() {
     resetConversationState();
     setMessages(conversation.messages);
     setActiveConversationId(conversation.id);
+    if (conversation.response) {
+      const restoredPlan = adaptPlanResponse(conversation.response, {});
+      setResponse(conversation.response);
+      setBlockOverrides({});
+      setSelectedKey(restoredPlan.selectedDefaultKey);
+      setConfirmed(conversation.confirmed ?? false);
+    }
     navigate('workspace');
-    setNotice(`已载入 Mock 历史对话：${conversation.title}`);
+    setNotice(
+      conversation.response
+        ? `已载入历史记录：${conversation.title}`
+        : `已载入 Mock 历史对话：${conversation.title}`,
+    );
+  };
+
+  const handleClearConversation = () => {
+    if (activeConversationId) {
+      setStoredConversations((previous) => {
+        const next = previous.filter(
+          (conversation) => conversation.id !== activeConversationId,
+        );
+        saveConversations(next);
+        return next;
+      });
+    }
+    handleNewChat();
   };
 
   const handleWelcomeSend = (text: string) => {
@@ -574,9 +672,9 @@ export default function App() {
     .join('、');
 
   const chatStarted = view === 'workspace';
-  const activeConversation = mockConversations.find(
-    (item) => item.id === activeConversationId,
-  );
+  const activeConversation =
+    visibleConversations.find((item) => item.id === activeConversationId) ??
+    storedConversations.find((item) => item.id === activeConversationId);
 
   const confirmPlan = () => {
     setConfirmed(true);
@@ -594,12 +692,14 @@ export default function App() {
   return (
     <div className="app-shell">
       <ChatSidebar
-        conversations={mockConversations}
+        conversations={visibleConversations}
         activeId={activeConversationId}
         mode={mode}
         onModeChange={handleModeChange}
         onNewChat={handleNewChat}
         onSelect={handleSelectConversation}
+        onClearConversation={handleClearConversation}
+        emptyText={mode === 'real' ? '暂无记录' : undefined}
       />
 
       <div className="app-main">
@@ -609,7 +709,8 @@ export default function App() {
               type="button"
               className="mobile-menu-btn"
               onClick={() => setMobileNavOpen(true)}
-              aria-label="打开导航"
+              aria-label="展开历史会话"
+              title="展开历史会话"
             >
               <MenuOutlined />
             </button>
@@ -752,7 +853,7 @@ export default function App() {
         title={
           <div className="plan-drawer-title">
             <span>本周计划</span>
-            <em>{plan.rangeLabel}</em>
+            <em>计划范围 {plan.rangeLabel}</em>
             <span className={`plan-drawer-state${unplacedCount > 0 ? ' is-warn' : ''}`}>
               {confirmed ? '已确认' : '待确认'} · {statusText}
               {unplacedCount > 0 ? ` · 未排 ${unplacedCount}` : ''}
@@ -837,6 +938,7 @@ export default function App() {
 
           <div className="plan-drawer-grid">
             <WeekPlanBoard
+              key={selectedKey ?? 'empty-week'}
               days={plan.days}
               today={plan.today}
               selectedKey={selectedKey}
@@ -868,7 +970,7 @@ export default function App() {
       >
         <ChatSidebar
           variant="mobile"
-          conversations={mockConversations}
+          conversations={visibleConversations}
           activeId={activeConversationId}
           mode={mode}
           onModeChange={handleModeChange}
@@ -877,6 +979,8 @@ export default function App() {
             handleSelectConversation(conversation);
             setMobileNavOpen(false);
           }}
+          onClearConversation={handleClearConversation}
+          emptyText={mode === 'real' ? '暂无记录' : undefined}
         />
       </Drawer>
 

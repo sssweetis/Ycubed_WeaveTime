@@ -117,6 +117,13 @@ export default function ExplanationPanel({
             </p>
           </div>
 
+          {task?.deadline && block.date !== task.deadline.slice(0, 10) && (
+            <p className="explain-note">
+              任务截止 {formatDate(task.deadline.slice(0, 10))}，计划块安排在{' '}
+              {formatDate(block.date)}。
+            </p>
+          )}
+
           <div className="explain-section">
             <h4>依据来源</h4>
             {(block.evidence ?? []).length > 0 ? (

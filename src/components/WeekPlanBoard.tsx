@@ -1,5 +1,7 @@
-import { PlusOutlined, WarningFilled } from '@ant-design/icons';
-import { Button } from 'antd';
+import { useState } from 'react';
+import { CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined, WarningFilled } from '@ant-design/icons';
+import { Button, DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import DeadlineCountdown from './DeadlineCountdown';
 import type { PlanBlockView, PlanDayView, Priority, TaskStatus } from '../types';
 
@@ -46,6 +48,33 @@ function dayLoad(day: PlanDayView): string {
   return minutes === 0 ? '无安排' : `${(minutes / 60).toFixed(1)}h`;
 }
 
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00`);
+  value.setDate(value.getDate() + days);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(
+    value.getDate(),
+  ).padStart(2, '0')}`;
+}
+
+/** 把任意日期归一到所在周的周一。 */
+function mondayOf(date: string): string {
+  const value = new Date(`${date}T00:00:00`);
+  const weekday = value.getDay();
+  const offset = weekday === 0 ? -6 : 1 - weekday;
+  return addDays(date, offset);
+}
+
+function shortDate(date: string): string {
+  const [, month, day] = date.split('-');
+  return `${month}/${day}`;
+}
+
+function weekdayLabel(date: string): string {
+  return WEEKDAY_LABELS[new Date(`${date}T00:00:00`).getDay()];
+}
+
 export default function WeekPlanBoard({
   days,
   today,
@@ -55,7 +84,32 @@ export default function WeekPlanBoard({
   onToggleComplete,
   onDelete,
 }: WeekPlanBoardProps) {
-  const conflictBlocks = days
+  const allBlocks = days.flatMap((day) => day.blocks);
+  const deadlineByDate = new Map(
+    days
+      .filter((day) => day.deadline)
+      .map((day) => [day.date, day.deadline] as const),
+  );
+
+  const [weekStart, setWeekStart] = useState(() => {
+    const selected = days
+      .flatMap((day) => day.blocks)
+      .find((block) => block.key === selectedKey);
+    return mondayOf(selected?.date ?? today);
+  });
+
+  const weekDays: PlanDayView[] = Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(weekStart, index);
+    return {
+      date,
+      label: weekdayLabel(date),
+      shortDate: shortDate(date),
+      blocks: allBlocks.filter((block) => block.date === date),
+      deadline: deadlineByDate.get(date),
+    };
+  });
+
+  const conflictBlocks = weekDays
     .flatMap((day) => day.blocks)
     .filter((block) => block.hasConflict);
 
@@ -86,6 +140,40 @@ export default function WeekPlanBoard({
         </div>
       </div>
 
+      <div className="week-toolbar">
+        <div className="week-nav">
+          <Button
+            size="small"
+            icon={<LeftOutlined />}
+            onClick={() => setWeekStart((previous) => addDays(previous, -7))}
+            aria-label="上一周"
+          />
+          <span className="week-range-label">
+            <CalendarOutlined />
+            {shortDate(weekDays[0].date)} – {shortDate(weekDays[6].date)}
+          </span>
+          <Button
+            size="small"
+            icon={<RightOutlined />}
+            onClick={() => setWeekStart((previous) => addDays(previous, 7))}
+            aria-label="下一周"
+          />
+        </div>
+        <DatePicker
+          size="small"
+          value={dayjs(weekStart)}
+          onChange={(value) => {
+            if (value) {
+              setWeekStart(mondayOf(value.format('YYYY-MM-DD')));
+            }
+          }}
+          allowClear={false}
+          format="YYYY-MM-DD"
+          className="week-picker"
+          aria-label="选择日期并跳转到所在周"
+        />
+      </div>
+
       {conflictBlocks.length > 0 && (
         <div className="plan-conflict-banner" role="alert">
           <WarningFilled />
@@ -101,7 +189,7 @@ export default function WeekPlanBoard({
 
       <div className="week-scroll">
         <div className="week-grid">
-          {days.map((day) => (
+          {weekDays.map((day) => (
             <div
               className={`week-day${day.date === today ? ' is-today' : ''}`}
               key={day.date}
@@ -160,6 +248,8 @@ export default function WeekPlanBoard({
                       {item.constraintType === 'hard' ? '硬约束' : '软约束'} ·{' '}
                       {confidenceLabel[item.confidence]}
                       {item.assumed && ' · 系统估计'}
+                      {item.deadline &&
+                        ` · 截止 ${shortDate(item.deadline.slice(0, 10))}`}
                     </span>
 
                     {item.status !== 'done' && (
