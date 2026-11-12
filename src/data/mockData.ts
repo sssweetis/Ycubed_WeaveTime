@@ -35,6 +35,7 @@ export interface MockConversation {
   updatedAt?: number;
   response?: PlanResponse;
   confirmed?: boolean;
+  confirmedKeys?: string[];
 }
 
 export const mockConversations: MockConversation[] = [

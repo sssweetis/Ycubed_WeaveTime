@@ -156,7 +156,7 @@ export default function App() {
   );
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmedKeys, setConfirmedKeys] = useState<string[]>([]);
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
   const [mode, setMode] = useState<PlanMode>('mock');
@@ -193,6 +193,9 @@ export default function App() {
   );
   const selected =
     plan.blocks.find((block) => block.key === selectedKey) ?? null;
+  const allConfirmed =
+    plan.blocks.length > 0 &&
+    plan.blocks.every((block) => confirmedKeys.includes(block.key));
 
   const visibleConversations = useMemo(() => {
     const hidden = new Set(hiddenConversationIds);
@@ -242,8 +245,7 @@ export default function App() {
     id: string,
     nextMessages: ChatMessage[],
     nextResponse?: PlanResponse,
-  ) => {
-    if (nextMessages.length === 0) {
+  ) => {    if (nextMessages.length === 0) {
       return;
     }
     const firstUser = nextMessages.find(
@@ -269,12 +271,33 @@ export default function App() {
         mode,
         updatedAt: Date.now(),
         response: nextResponse ?? existing?.response,
-        confirmed: existing?.confirmed ?? false,
+        confirmed: nextResponse ? false : existing?.confirmed ?? false,
+        confirmedKeys: nextResponse ? [] : existing?.confirmedKeys,
       };
       const next = [
         item,
         ...previous.filter((conversation) => conversation.id !== id),
       ].sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0));
+      saveConversations(next);
+      return next;
+    });
+  };
+
+  const persistConfirmation = (keys: string[]) => {
+    if (!activeConversationId) {
+      return;
+    }
+    setStoredConversations((previous) => {
+      const next = previous.map((conversation) =>
+        conversation.id === activeConversationId
+          ? {
+              ...conversation,
+              confirmed: keys.length > 0,
+              confirmedKeys: keys,
+              updatedAt: Date.now(),
+            }
+          : conversation,
+      );
       saveConversations(next);
       return next;
     });
@@ -408,7 +431,7 @@ export default function App() {
       if (newBlock) {
         setSelectedKey(newBlock.key);
       }
-      setConfirmed(false);
+      setConfirmedKeys([]);
       setNotice('');
       setLastFailedText(null);
       setTraceError(false);
@@ -500,7 +523,7 @@ export default function App() {
     setResponse(baseResponse);
     setSelectedKey(adaptPlanResponse(baseResponse, overrides).selectedDefaultKey);
     setBlockOverrides(overrides);
-    setConfirmed(false);
+    setConfirmedKeys([]);
     setTraceStep(-1);
     setTraceRunning(false);
     setTraceError(false);
@@ -532,7 +555,17 @@ export default function App() {
       setResponse(conversation.response);
       setBlockOverrides({});
       setSelectedKey(restoredPlan.selectedDefaultKey);
-      setConfirmed(conversation.confirmed ?? false);
+      setConfirmedKeys(
+        conversation.confirmedKeys ??
+          (conversation.confirmed
+            ? restoredPlan.blocks.map((block) => block.key)
+            : []),
+      );
+      setTraceStep(
+        conversation.response.clarifying_questions.length > 0 ? -1 : 4,
+      );
+      setTraceRunning(false);
+      setTraceError(false);
       const timeQuestion = conversation.response.clarifying_questions.find(
         (question) => question.id.startsWith('q-time-'),
       );
@@ -690,7 +723,8 @@ export default function App() {
     }));
     setSelectedKey(key);
     setAddTaskOpen(false);
-    setConfirmed(false);
+    setConfirmedKeys([]);
+    persistConfirmation([]);
     setNotice(`已新增任务「${title}」：${date} ${timeRange.start}–${timeRange.end}`);
     resetTaskForm();
   };
@@ -714,7 +748,8 @@ export default function App() {
       },
       need_confirmation: true,
     }));
-    setConfirmed(false);
+    setConfirmedKeys([]);
+    persistConfirmation([]);
     setNotice(
       `已${nextStatus === 'done' ? '完成' : '恢复'}任务「${block.taskTitle}」`,
     );
@@ -761,7 +796,8 @@ export default function App() {
       setSelectedKey(remainingBlocks[0]?.key ?? null);
     }
     setDeleteTarget(null);
-    setConfirmed(false);
+    setConfirmedKeys([]);
+    persistConfirmation([]);
     setNotice(`已删除任务「${taskTitle}」及其全部计划块。`);
   };
 
@@ -832,7 +868,8 @@ export default function App() {
     }));
     setSelectedKey(key);
     setAdjustTarget(null);
-    setConfirmed(false);
+    setConfirmedKeys([]);
+    persistConfirmation([]);
     setNotice(
       `已调整「${task.title}」为 ${adjustHours} 小时，并重新排入 ${date} ${start}–${end}。`,
     );
@@ -857,7 +894,9 @@ export default function App() {
     storedConversations.find((item) => item.id === activeConversationId);
 
   const confirmPlan = () => {
-    setConfirmed(true);
+    const keys = plan.blocks.map((block) => block.key);
+    setConfirmedKeys(keys);
+    persistConfirmation(keys);
     traceTimers.current.forEach((timer) => window.clearTimeout(timer));
     traceTimers.current = [];
     setTraceStep(4);
@@ -941,7 +980,7 @@ export default function App() {
                 validationStatus={plan.validationStatus}
                 needConfirmation={plan.needConfirmation}
                 hasError={traceError}
-                confirmed={confirmed}
+                confirmed={allConfirmed}
               />
 
               {notice && (
@@ -982,7 +1021,7 @@ export default function App() {
                 </div>
               )}
 
-              {unplacedCount > 0 && !confirmed && (
+              {unplacedCount > 0 && !allConfirmed && (
                 <div className="confirm-bar" role="status">
                   <WarningOutlined />
                   <span>
@@ -1014,7 +1053,7 @@ export default function App() {
                   blockCount: plan.stats.blockCount,
                   unscheduledCount: unplacedCount,
                   validationText: statusText,
-                  confirmed,
+                  confirmed: allConfirmed,
                 }}
                 onOpenPlan={() => setPlanDrawerOpen(true)}
                 onSend={(text) => void send(text)}
@@ -1038,7 +1077,7 @@ export default function App() {
             <span>本周计划</span>
             <em>计划范围 {plan.rangeLabel}</em>
             <span className={`plan-drawer-state${unplacedCount > 0 ? ' is-warn' : ''}`}>
-              {confirmed ? '已确认' : '待确认'} · {statusText}
+              {allConfirmed ? '已确认' : '待确认'} · {statusText}
               {unplacedCount > 0 ? ` · 未排 ${unplacedCount}` : ''}
             </span>
           </div>
@@ -1068,13 +1107,13 @@ export default function App() {
             <Button
               type="primary"
               icon={<CheckOutlined />}
-              disabled={confirmed}
+              disabled={allConfirmed}
               onClick={() => {
                 confirmPlan();
                 setPlanDrawerOpen(false);
               }}
             >
-              {confirmed ? '已确认' : '确认写入'}
+              {allConfirmed ? '已确认' : '确认写入'}
             </Button>
           </div>
 
@@ -1126,6 +1165,7 @@ export default function App() {
               today={plan.today}
               isReal={mode === 'real'}
               selectedKey={selectedKey}
+              confirmedKeys={confirmedKeys}
               onSelect={handleSelect}
               onAddTask={() => setAddTaskOpen(true)}
               onToggleComplete={handleToggleComplete}

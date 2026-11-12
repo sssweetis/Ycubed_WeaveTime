@@ -9,6 +9,7 @@ interface WeekPlanBoardProps {
   days: PlanDayView[];
   today: string;
   selectedKey: string | null;
+  confirmedKeys: string[];
   isReal?: boolean;
   onSelect: (block: PlanBlockView) => void;
   onAddTask: () => void;
@@ -80,12 +81,14 @@ export default function WeekPlanBoard({
   days,
   today,
   selectedKey,
+  confirmedKeys,
   isReal = false,
   onSelect,
   onAddTask,
   onToggleComplete,
   onDelete,
 }: WeekPlanBoardProps) {
+  const confirmedSet = new Set(confirmedKeys);
   const allBlocks = days.flatMap((day) => day.blocks);
   const deadlineByDate = new Map(
     days
@@ -217,7 +220,9 @@ export default function WeekPlanBoard({
                     key={item.key}
                     className={`plan-block kind-${item.kind} status-${item.status}${
                       item.hasConflict ? ' has-conflict' : ''
-                    }${selectedKey === item.key ? ' is-selected' : ''}`}
+                    }${selectedKey === item.key ? ' is-selected' : ''}${
+                      confirmedSet.has(item.key) ? ' is-confirmed' : ''
+                    }`}
                     data-block-key={item.key}
                     onClick={() => onSelect(item)}
                     onKeyDown={(event) => {
@@ -244,6 +249,9 @@ export default function WeekPlanBoard({
                       <span className={`priority-badge priority-${item.priority}`}>
                         {priorityLabel[item.priority]}
                       </span>
+                      {confirmedSet.has(item.key) && (
+                        <span className="block-confirmed">已确认</span>
+                      )}
                     </span>
 
                     <span className="block-meta">
