@@ -22,7 +22,9 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_KEYS = ("assistant_message", "tasks", "schedule_draft", "validation_result", "need_confirmation")
@@ -55,6 +57,15 @@ def _session_id(payload: dict) -> str:
 
 
 def _message(payload: dict) -> str:
+    """Prefer direct natural language and include the real current date."""
+    direct = payload.get("message")
+    if isinstance(direct, str) and direct.strip():
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
+        return (
+            f"当前日期是 {today}（Asia/Shanghai）。请直接处理用户的自然语言请求，"
+            "需要时调用已部署的排程工具，并严格按系统提示词返回契约 JSON。\n"
+            f"用户请求：{direct.strip()}"
+        )
     return DEFAULT_PROMPT_PREFIX + json.dumps(payload, ensure_ascii=False, sort_keys=True)
 
 

@@ -20,6 +20,7 @@ import urllib.request
 
 from .adapter import ContractError, to_contract_response, to_schedule_request
 from .models import ScheduleRequest
+from .nlp import natural_language_to_contract
 from .scheduler import schedule
 
 DEFAULT_TIMEOUT = 30
@@ -46,7 +47,13 @@ def plan_from_contract(payload: dict) -> dict:
 
 
 def local_plan(payload: dict) -> dict:
-    """本地模式：完全确定性，可离线运行。"""
+    """本地模式：完全确定性，可离线运行。
+
+    浏览器发送 ``{"message": "..."}`` 时，先做一次确定性自然语言解析；
+    已经符合契约 v1 的结构化请求保持不变。
+    """
+    if isinstance(payload.get("message"), str) and payload["message"].strip():
+        payload = natural_language_to_contract(payload["message"])
     request_dict = to_schedule_request(payload)
     request = ScheduleRequest.parse(request_dict)
     plan = schedule(request)
