@@ -6,12 +6,14 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import type { MockConversation } from '../data/mockData';
+import type { UserProfile } from '../data/profileStore';
 import type { PlanMode } from '../types';
 
 interface ChatSidebarProps {
   conversations: MockConversation[];
   activeId: string | null;
   mode: PlanMode;
+  profile: UserProfile;
   variant?: 'desktop' | 'mobile';
   onModeChange: (mode: PlanMode) => void;
   onNewChat: () => void;
@@ -20,6 +22,7 @@ interface ChatSidebarProps {
   onClearConversation?: () => void;
   onClearAllConversations?: () => void;
   onOpenSettings?: () => void;
+  onEditProfile: () => void;
   emptyText?: string;
 }
 
@@ -27,6 +30,7 @@ export default function ChatSidebar({
   conversations,
   activeId,
   mode,
+  profile,
   variant = 'desktop',
   onModeChange,
   onNewChat,
@@ -35,6 +39,7 @@ export default function ChatSidebar({
   onClearConversation,
   onClearAllConversations,
   onOpenSettings,
+  onEditProfile,
   emptyText,
 }: ChatSidebarProps) {
   const renderConversation = (conversation: MockConversation) => (
@@ -134,15 +139,24 @@ export default function ChatSidebar({
           />
         </div>
         <div className="sidebar-user">
-          <Avatar
-            size={30}
-            className="sidebar-avatar"
-            icon={<UserOutlined />}
-            aria-label="用户"
-          />
-          <div>
-            <strong>用户</strong>
-          </div>
+          <button
+            type="button"
+            className="sidebar-profile"
+            onClick={onEditProfile}
+            aria-label="修改个人信息"
+            title="修改个人信息"
+          >
+            <Avatar
+              size={32}
+              className="sidebar-avatar"
+              src={profile.avatar ?? undefined}
+              icon={profile.avatar ? undefined : <UserOutlined />}
+              aria-label="用户"
+            />
+            <div>
+              <strong>{profile.nickname}</strong>
+            </div>
+          </button>
           <Dropdown
             trigger={['click']}
             placement="topRight"
@@ -183,6 +197,7 @@ export default function ChatSidebar({
               className="sidebar-settings"
               aria-label="设置"
               title="设置"
+              onClick={(event) => event.stopPropagation()}
             >
               <SettingOutlined />
             </button>

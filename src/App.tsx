@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, DatePicker, Drawer, Input, InputNumber, Modal, Select } from 'antd';
+import { Button, DatePicker, Drawer, Input, InputNumber, Modal, Select, message as antdMessage } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import {
@@ -18,6 +18,7 @@ import WeekPlanBoard from './components/WeekPlanBoard';
 import ExplanationPanel from './components/ExplanationPanel';
 import TaskListDrawer from './components/TaskListDrawer';
 import AgentTrace from './components/AgentTrace';
+import ProfileModal from './components/ProfileModal';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
 import { RealPlanApiError, requestRealPlan } from './api/realPlanApi';
 import { adaptPlanResponse } from './api/contractAdapter';
@@ -26,6 +27,8 @@ import {
   mockConversations,
 } from './data/mockData';
 import type { MockConversation } from './data/mockData';
+import { loadProfile, saveProfile } from './data/profileStore';
+import type { UserProfile } from './data/profileStore';
 import {
   loadConversations,
   loadHiddenConversationIds,
@@ -140,6 +143,12 @@ export default function App() {
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pendingTimeIntent, setPendingTimeIntent] = useState<{ text: string } | null>(
+    null,
+  );
+  const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileDraftNickname, setProfileDraftNickname] = useState('');
+  const [profileDraftAvatar, setProfileDraftAvatar] = useState<string | null>(
     null,
   );
   const [selectedKey, setSelectedKey] = useState<string | null>(
@@ -585,6 +594,25 @@ export default function App() {
     handleNewChat();
   };
 
+  const openProfileEditor = () => {
+    setProfileDraftNickname(profile.nickname);
+    setProfileDraftAvatar(profile.avatar);
+    setProfileOpen(true);
+    setMobileNavOpen(false);
+  };
+
+  const handleSaveProfile = () => {
+    const nickname = profileDraftNickname.trim() || '用户';
+    const next: UserProfile = {
+      nickname: nickname.slice(0, 20),
+      avatar: profileDraftAvatar,
+    };
+    setProfile(next);
+    saveProfile(next);
+    setProfileOpen(false);
+    antdMessage.success('个人信息已保存');
+  };
+
   const handleWelcomeSend = (text: string) => {
     resetConversationState();
     setMessages([]);
@@ -847,6 +875,7 @@ export default function App() {
         conversations={visibleConversations}
         activeId={activeConversationId}
         mode={mode}
+        profile={profile}
         onModeChange={handleModeChange}
         onNewChat={handleNewChat}
         onSelect={handleSelectConversation}
@@ -854,6 +883,7 @@ export default function App() {
         onClearConversation={handleClearConversation}
         onClearAllConversations={handleClearAllConversations}
         onOpenSettings={() => setSettingsOpen(true)}
+        onEditProfile={openProfileEditor}
         emptyText={mode === 'real' ? '暂无记录' : undefined}
       />
 
@@ -1127,6 +1157,7 @@ export default function App() {
           conversations={visibleConversations}
           activeId={activeConversationId}
           mode={mode}
+          profile={profile}
           onModeChange={handleModeChange}
           onNewChat={handleNewChat}
           onSelect={(conversation) => {
@@ -1140,6 +1171,7 @@ export default function App() {
             setSettingsOpen(true);
             setMobileNavOpen(false);
           }}
+          onEditProfile={openProfileEditor}
           emptyText={mode === 'real' ? '暂无记录' : undefined}
         />
       </Drawer>
@@ -1149,6 +1181,16 @@ export default function App() {
         onClose={() => setTaskListOpen(false)}
         tasks={plan.tasks}
         unscheduledTasks={plan.unscheduledTasks}
+      />
+
+      <ProfileModal
+        open={profileOpen}
+        nickname={profileDraftNickname}
+        avatar={profileDraftAvatar}
+        onNicknameChange={setProfileDraftNickname}
+        onAvatarChange={setProfileDraftAvatar}
+        onCancel={() => setProfileOpen(false)}
+        onSave={handleSaveProfile}
       />
 
       <Modal
