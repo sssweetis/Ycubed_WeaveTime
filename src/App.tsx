@@ -52,6 +52,21 @@ const validationLabel: Record<ValidationStatus, string> = {
   fail: '校验未通过',
 };
 
+const emptyPlanResponse: PlanResponse = {
+  assistant_message: '',
+  clarifying_questions: [],
+  tasks: [],
+  schedule_draft: [],
+  unscheduled: [],
+  validation_result: {
+    status: 'not_run',
+    reason: '尚未请求真实计划。',
+    errors: [],
+    warnings: [],
+  },
+  need_confirmation: false,
+};
+
 /** 与 Mock API 的模拟错误触发词保持一致，用于区分“真实请求”和“模拟报错”。 */
 const simulatedErrorPattern = /模拟报错|网络错误|断网|error|fail|超时|timeout/i;
 
@@ -376,12 +391,14 @@ export default function App() {
     setSelectedKey(block.key);
   };
 
-  const resetConversationState = () => {
+  const resetConversationState = (targetMode: PlanMode = mode) => {
     traceTimers.current.forEach((timer) => window.clearTimeout(timer));
     traceTimers.current = [];
-    setResponse(demoPlanResponse);
-    setSelectedKey(adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey);
-    setBlockOverrides({ ...mockBlockState });
+    const baseResponse = targetMode === 'real' ? emptyPlanResponse : demoPlanResponse;
+    const overrides = targetMode === 'real' ? {} : { ...mockBlockState };
+    setResponse(baseResponse);
+    setSelectedKey(adaptPlanResponse(baseResponse, overrides).selectedDefaultKey);
+    setBlockOverrides(overrides);
     setConfirmed(false);
     setTraceStep(-1);
     setTraceRunning(false);
@@ -441,18 +458,21 @@ export default function App() {
     setMessages([]);
     setActiveConversationId(null);
     navigate('workspace');
-    void send(text, { baseResponse: demoPlanResponse });
+    void send(text, {
+      baseResponse: mode === 'real' ? emptyPlanResponse : demoPlanResponse,
+    });
   };
 
   const handleModeChange = (next: PlanMode) => {
+    if (next === mode) {
+      return;
+    }
     setMode(next);
-    setApiError(null);
-    setLastFailedText(null);
-    setNotice(
-      next === 'real'
-        ? '已切换到真实模式：下次发送会请求后端适配层 /api/plan。'
-        : '已切换到 Mock 模式：使用本地模拟响应。',
-    );
+    resetConversationState(next);
+    setMessages([]);
+    setActiveConversationId(null);
+    navigate('home');
+    setNotice('');
   };
 
   const resetTaskForm = () => {
@@ -718,7 +738,9 @@ export default function App() {
             <strong>
               {chatStarted ? activeConversation?.title ?? '新的日程对话' : '织时 WeaveTime'}
             </strong>
-            {chatStarted && <span className="chat-topbar-tag">Mock 演示</span>}
+            {chatStarted && mode === 'mock' && (
+              <span className="chat-topbar-tag">Mock 演示</span>
+            )}
           </div>
 
           {chatStarted && (
@@ -745,7 +767,7 @@ export default function App() {
 
         <div className={`chat-stage ${chatStarted ? 'is-chat' : 'is-welcome'}`}>
           {!chatStarted ? (
-            <WelcomeScreen onSend={handleWelcomeSend} />
+            <WelcomeScreen onSend={handleWelcomeSend} isReal={mode === 'real'} />
           ) : (
             <div className="chat-stage-inner">
               <AgentTrace
@@ -820,6 +842,7 @@ export default function App() {
                 messages={messages}
                 questions={response.clarifying_questions}
                 pending={pending}
+                isReal={mode === 'real'}
                 planSummary={{
                   rangeLabel: plan.rangeLabel,
                   taskCount: plan.stats.taskCount,
@@ -941,6 +964,7 @@ export default function App() {
               key={selectedKey ?? 'empty-week'}
               days={plan.days}
               today={plan.today}
+              isReal={mode === 'real'}
               selectedKey={selectedKey}
               onSelect={handleSelect}
               onAddTask={() => setAddTaskOpen(true)}

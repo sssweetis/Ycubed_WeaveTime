@@ -9,6 +9,7 @@ interface WeekPlanBoardProps {
   days: PlanDayView[];
   today: string;
   selectedKey: string | null;
+  isReal?: boolean;
   onSelect: (block: PlanBlockView) => void;
   onAddTask: () => void;
   onToggleComplete: (block: PlanBlockView) => void;
@@ -79,6 +80,7 @@ export default function WeekPlanBoard({
   days,
   today,
   selectedKey,
+  isReal = false,
   onSelect,
   onAddTask,
   onToggleComplete,
@@ -312,9 +314,10 @@ export default function WeekPlanBoard({
       </div>
 
       <p className="plan-footnote">
-        状态、依赖和冲突均直接读取 Mock 数据；前端不做重叠检测或依赖计算。块 key 为
-        {' '}
-        <code>{'${task_id}#${date}#${start_time}'}</code>。
+        {isReal
+          ? '状态、依赖和冲突均直接读取后端返回字段；前端不做重叠检测或依赖计算。'
+          : '状态、依赖和冲突均直接读取 Mock 数据；前端不做重叠检测或依赖计算。'}
+        {' '}块 key 为 <code>{'${task_id}#${date}#${start_time}'}</code>。
       </p>
     </section>
   );

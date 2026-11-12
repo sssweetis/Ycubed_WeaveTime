@@ -23,6 +23,7 @@ interface ChatPanelProps {
   questions: ClarifyingQuestion[];
   pending: boolean;
   planSummary?: ChatPlanSummary;
+  isReal?: boolean;
   onOpenPlan?: () => void;
   onSend: (text: string) => void;
   onRetry?: () => void;
@@ -33,6 +34,7 @@ export default function ChatPanel({
   questions,
   pending,
   planSummary,
+  isReal = false,
   onOpenPlan,
   onSend,
   onRetry,
@@ -191,15 +193,17 @@ export default function ChatPanel({
             aria-label="输入你的日程需求"
           />
           <div className="compose-actions">
-            <Tooltip title="模拟一次网络错误">
-              <Button
-                type="text"
-                icon={<BugOutlined />}
-                aria-label="模拟网络错误"
-                onClick={() => onSend('模拟报错')}
-                disabled={pending}
-              />
-            </Tooltip>
+            {!isReal && (
+              <Tooltip title="模拟一次网络错误">
+                <Button
+                  type="text"
+                  icon={<BugOutlined />}
+                  aria-label="模拟网络错误"
+                  onClick={() => onSend('模拟报错')}
+                  disabled={pending}
+                />
+              </Tooltip>
+            )}
             <Tooltip title="线框阶段：附件解析待接入">
               <Button type="text" icon={<PaperClipOutlined />} aria-label="添加附件" />
             </Tooltip>
@@ -214,7 +218,9 @@ export default function ChatPanel({
           </div>
         </div>
         <p className="compose-hint">
-          Enter 发送 · Shift + Enter 换行 · Mock API 至少加载 1 秒
+          {isReal
+            ? 'Enter 发送 · Shift + Enter 换行'
+            : 'Enter 发送 · Shift + Enter 换行 · Mock API 至少加载 1 秒'}
         </p>
       </div>
     </section>

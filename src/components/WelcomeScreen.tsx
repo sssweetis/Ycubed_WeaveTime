@@ -5,9 +5,10 @@ import { samplePrompts } from '../data/mockData';
 
 interface WelcomeScreenProps {
   onSend: (text: string) => void;
+  isReal?: boolean;
 }
 
-export default function WelcomeScreen({ onSend }: WelcomeScreenProps) {
+export default function WelcomeScreen({ onSend, isReal = false }: WelcomeScreenProps) {
   const [draft, setDraft] = useState('');
   const composerRef = useRef<HTMLDivElement>(null);
 
@@ -85,9 +86,11 @@ export default function WelcomeScreen({ onSend }: WelcomeScreenProps) {
           ))}
         </div>
 
-        <p className="welcome-note">
-          Mock 演示：不会调用真实模型，也不会写入真实日历。
-        </p>
+        {!isReal && (
+          <p className="welcome-note">
+            Mock 演示：不会调用真实模型，也不会写入真实日历。
+          </p>
+        )}
       </div>
     </main>
   );
