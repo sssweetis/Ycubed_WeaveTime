@@ -28,7 +28,7 @@
 |---|---|---|---|
 | 用户层 | 大学生 / 项目小组 | 场景已定义 | 输入任务、课程、DDL 和偏好，确认计划 |
 | 前端 | React + TypeScript + Ant Design | Agent Trace 和契约适配已提交；任俊瑶已在 Node 22+ 环境完成构建验证 | 对话、任务列表、周计划、未排项、校验和确认写入 |
-| 后端 | Python 3.10+ 标准库 HTTP 服务 | 已实现，134 个测试通过 | `/api/plan`、`/api/validate`、`/v1/schedule`、`/v1/validate`、日历和提交接口 |
+| 后端 | Python 3.10+ 标准库 HTTP 服务 | 已实现，148 个测试通过 | `/api/plan`、`/api/validate`、`/v1/schedule`、`/v1/validate`、日历和提交接口 |
 | 契约层 | snake_case 对外契约 + camelCase 内部模型 | 已冻结并有 Schema 同步测试 | 统一前端、后端、AgentArts 工具字段 |
 | 编排层 | `local` / `proxy` 双模式 | 本地模式已验收；proxy 已用 mock 上游验收；真实上游待 ECS | 本地排程或转发 AgentArts 上游 |
 | 排程与校验 | `scheduler.py` / `validator.py` | 已实现 | 任务拆分、截止、依赖、睡眠、工作窗口、每日负荷和冲突校验 |
@@ -65,7 +65,7 @@ AgentArts Agent
 
 ## 5. 当前已验证
 
-- 后端：134 个单元测试通过；
+- 后端：148 个单元测试通过；
 - 签名桥：10 个单元测试通过；
 - 本地全链路：13/13 通过；
 - 20 条边界场景：20/20 通过，见 `docs/22-boundary-scenarios.md`；

@@ -12,7 +12,7 @@
 |---|---|
 | 工具服务（本地） | ✅ `POST /v1/schedule`、`/api/plan`、`/api/validate` 全部可用 |
 | 参数结构 | ✅ `backend/schemas/request.schema.json` |
-| 结果稳定性 | ✅ 同请求两次 `plan_fingerprint` 相同，134 个后端测试 + 10 个桥测试守着 |
+| 结果稳定性 | ✅ 同请求两次 `plan_fingerprint` 相同，148 个后端测试 + 10 个桥测试守着 |
 | OpenAPI 描述 | ✅ `backend/openapi.yaml` |
 | 本地代理链路 | ✅ `proxy + mock bridge` 已通过，真实 AgentArts 上游待 ECS |
 | 公网地址 | ❌ 无（本地 `127.0.0.1` 平台访问不到） |

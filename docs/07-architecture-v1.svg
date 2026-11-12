@@ -1,4 +1,4 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
   <defs>
     <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
       <path d="M 0 0 L 12 6 L 0 12 z" fill="#7B9AAA"/>
@@ -92,7 +92,7 @@
   </g>
   <text x="540" y="490" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="700" fill="#725B1D">MVP 数据与证据</text>
   <text x="388" y="525" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• JSON 运行时存储与 golden</text>
-  <text x="388" y="553" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 20 条边界 + 134 个后端测试</text>
+  <text x="388" y="553" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• 20 条边界 + 148 个后端测试</text>
   <text x="388" y="581" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#695C32">• AgentArts 截图、Trace 与演示素材</text>
 
   <!-- status legend -->
