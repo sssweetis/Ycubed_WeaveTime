@@ -315,9 +315,8 @@ export default function WeekPlanBoard({
 
       <p className="plan-footnote">
         {isReal
-          ? '状态、依赖和冲突均直接读取后端返回字段；前端不做重叠检测或依赖计算。'
-          : '状态、依赖和冲突均直接读取 Mock 数据；前端不做重叠检测或依赖计算。'}
-        {' '}块 key 为 <code>{'${task_id}#${date}#${start_time}'}</code>。
+          ? '状态、依赖和冲突均来自后端返回字段，前端不重复计算。'
+          : '状态、依赖和冲突均来自 Mock 数据，前端不重复计算。'}
       </p>
     </section>
   );

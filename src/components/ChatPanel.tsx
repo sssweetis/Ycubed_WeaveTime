@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Input, Spin, Tooltip } from 'antd';
+import { Button, Input, Spin, Tooltip, message as antdMessage } from 'antd';
 import {
   BugOutlined,
   CalendarOutlined,
+  CopyOutlined,
   PaperClipOutlined,
   SendOutlined,
   WarningOutlined,
@@ -58,6 +59,37 @@ export default function ChatPanel({
     setDraft('');
   };
 
+  const copyMessage = async (text: string) => {
+    const copyWithFallback = () => {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      if (!ok) {
+        throw new Error('copy failed');
+      }
+    };
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          copyWithFallback();
+        }
+      } else {
+        copyWithFallback();
+      }
+      antdMessage.success('已复制');
+    } catch {
+      antdMessage.error('复制失败，请手动选择文本');
+    }
+  };
+
   const lastMessage = messages[messages.length - 1];
   const showQuestions =
     !pending && !lastMessage?.isError && questions.length > 0;
@@ -99,6 +131,17 @@ export default function ChatPanel({
                       重试
                     </button>
                   )}
+                </div>
+                <div className="chat-tools">
+                  <button
+                    type="button"
+                    className="chat-copy"
+                    onClick={() => void copyMessage(message.text)}
+                    aria-label="复制消息"
+                    title="复制"
+                  >
+                    <CopyOutlined />
+                  </button>
                 </div>
               </div>
             </div>

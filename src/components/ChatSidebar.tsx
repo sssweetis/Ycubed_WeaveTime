@@ -1,5 +1,6 @@
 import { Avatar, Button, Dropdown, Segmented } from 'antd';
 import {
+  DeleteOutlined,
   PlusOutlined,
   SettingOutlined,
   UserOutlined,
@@ -15,7 +16,10 @@ interface ChatSidebarProps {
   onModeChange: (mode: PlanMode) => void;
   onNewChat: () => void;
   onSelect: (conversation: MockConversation) => void;
+  onDeleteConversation?: (conversation: MockConversation) => void;
   onClearConversation?: () => void;
+  onClearAllConversations?: () => void;
+  onOpenSettings?: () => void;
   emptyText?: string;
 }
 
@@ -27,9 +31,45 @@ export default function ChatSidebar({
   onModeChange,
   onNewChat,
   onSelect,
+  onDeleteConversation,
   onClearConversation,
+  onClearAllConversations,
+  onOpenSettings,
   emptyText,
 }: ChatSidebarProps) {
+  const renderConversation = (conversation: MockConversation) => (
+    <li key={conversation.id}>
+      <div
+        className={`conversation-item${
+          activeId === conversation.id ? ' is-active' : ''
+        }`}
+      >
+        <button
+          type="button"
+          className="conversation-main"
+          onClick={() => onSelect(conversation)}
+          aria-current={activeId === conversation.id ? 'true' : undefined}
+        >
+          <span>
+            <strong>{conversation.title}</strong>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="conversation-delete"
+          onClick={(event) => {
+            event.stopPropagation();
+            onDeleteConversation?.(conversation);
+          }}
+          aria-label="删除历史记录"
+          title="删除历史记录"
+        >
+          <DeleteOutlined />
+        </button>
+      </div>
+    </li>
+  );
+
   return (
     <aside
       className={`chat-sidebar${variant === 'mobile' ? ' is-mobile' : ''}`}
@@ -67,44 +107,14 @@ export default function ChatSidebar({
       <div className="sidebar-section">
         <p className="sidebar-section-title">今天</p>
         <ul className="conversation-list">
-          {conversations.slice(0, 1).map((conversation) => (
-            <li key={conversation.id}>
-              <button
-                type="button"
-                className={`conversation-item${
-                  activeId === conversation.id ? ' is-active' : ''
-                }`}
-                onClick={() => onSelect(conversation)}
-                aria-current={activeId === conversation.id ? 'true' : undefined}
-              >
-                <span>
-                  <strong>{conversation.title}</strong>
-                </span>
-              </button>
-            </li>
-          ))}
+          {conversations.slice(0, 1).map(renderConversation)}
         </ul>
       </div>
 
       <div className="sidebar-section sidebar-history">
         <p className="sidebar-section-title">最近</p>
         <ul className="conversation-list">
-          {conversations.slice(1).map((conversation) => (
-            <li key={conversation.id}>
-              <button
-                type="button"
-                className={`conversation-item${
-                  activeId === conversation.id ? ' is-active' : ''
-                }`}
-                onClick={() => onSelect(conversation)}
-                aria-current={activeId === conversation.id ? 'true' : undefined}
-              >
-                <span>
-                  <strong>{conversation.title}</strong>
-                </span>
-              </button>
-            </li>
-          ))}
+          {conversations.slice(1).map(renderConversation)}
         </ul>
       </div>
         </>
@@ -139,14 +149,31 @@ export default function ChatSidebar({
             menu={{
               items: [
                 {
+                  key: 'settings',
+                  label: '设置',
+                  icon: <SettingOutlined />,
+                },
+                {
                   key: 'clear',
                   label: '清空当前对话',
+                  icon: <DeleteOutlined />,
+                },
+                {
+                  key: 'clear-all',
+                  label: '清空所有对话',
+                  icon: <DeleteOutlined />,
                   danger: true,
                 },
               ],
               onClick: ({ key }) => {
+                if (key === 'settings') {
+                  onOpenSettings?.();
+                }
                 if (key === 'clear') {
                   onClearConversation?.();
+                }
+                if (key === 'clear-all') {
+                  onClearAllConversations?.();
                 }
               },
             }}

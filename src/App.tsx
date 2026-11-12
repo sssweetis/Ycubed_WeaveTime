@@ -28,7 +28,9 @@ import {
 import type { MockConversation } from './data/mockData';
 import {
   loadConversations,
+  loadHiddenConversationIds,
   saveConversations,
+  saveHiddenConversationIds,
 } from './data/conversationStore';
 import { mockBlockState } from './data/mockCardState';
 import type {
@@ -108,6 +110,10 @@ export default function App() {
   const [storedConversations, setStoredConversations] = useState<MockConversation[]>(
     () => loadConversations(),
   );
+  const [hiddenConversationIds, setHiddenConversationIds] = useState<string[]>(
+    () => loadHiddenConversationIds(),
+  );
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(
     () => adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey,
   );
@@ -152,8 +158,10 @@ export default function App() {
     plan.blocks.find((block) => block.key === selectedKey) ?? null;
 
   const visibleConversations = useMemo(() => {
+    const hidden = new Set(hiddenConversationIds);
     const stored = storedConversations.filter(
-      (conversation) => (conversation.mode ?? 'mock') === mode,
+      (conversation) =>
+        (conversation.mode ?? 'mock') === mode && !hidden.has(conversation.id),
     );
     if (mode === 'real') {
       return stored;
@@ -161,9 +169,12 @@ export default function App() {
     const storedIds = new Set(stored.map((conversation) => conversation.id));
     return [
       ...stored,
-      ...mockConversations.filter((conversation) => !storedIds.has(conversation.id)),
+      ...mockConversations.filter(
+        (conversation) =>
+          !storedIds.has(conversation.id) && !hidden.has(conversation.id),
+      ),
     ];
-  }, [storedConversations, mode]);
+  }, [storedConversations, hiddenConversationIds, mode]);
 
   const navigate = (next: View) => {
     setView(next);
@@ -440,16 +451,46 @@ export default function App() {
     );
   };
 
+  const removeConversation = (id: string) => {
+    setStoredConversations((previous) => {
+      const next = previous.filter((conversation) => conversation.id !== id);
+      saveConversations(next);
+      return next;
+    });
+    setHiddenConversationIds((previous) => {
+      if (previous.includes(id)) {
+        return previous;
+      }
+      const next = [...previous, id];
+      saveHiddenConversationIds(next);
+      return next;
+    });
+  };
+
+  const handleDeleteConversation = (conversation: MockConversation) => {
+    removeConversation(conversation.id);
+    if (activeConversationId === conversation.id) {
+      handleNewChat();
+    }
+  };
+
   const handleClearConversation = () => {
     if (activeConversationId) {
-      setStoredConversations((previous) => {
-        const next = previous.filter(
-          (conversation) => conversation.id !== activeConversationId,
-        );
-        saveConversations(next);
-        return next;
-      });
+      removeConversation(activeConversationId);
     }
+    handleNewChat();
+  };
+
+  const handleClearAllConversations = () => {
+    const hidden = new Set(hiddenConversationIds);
+    storedConversations.forEach((conversation) => hidden.add(conversation.id));
+    mockConversations.forEach((conversation) => hidden.add(conversation.id));
+    setStoredConversations([]);
+    saveConversations([]);
+    const next = [...hidden];
+    setHiddenConversationIds(next);
+    saveHiddenConversationIds(next);
+    setSettingsOpen(false);
     handleNewChat();
   };
 
@@ -718,7 +759,10 @@ export default function App() {
         onModeChange={handleModeChange}
         onNewChat={handleNewChat}
         onSelect={handleSelectConversation}
+        onDeleteConversation={handleDeleteConversation}
         onClearConversation={handleClearConversation}
+        onClearAllConversations={handleClearAllConversations}
+        onOpenSettings={() => setSettingsOpen(true)}
         emptyText={mode === 'real' ? '暂无记录' : undefined}
       />
 
@@ -856,11 +900,6 @@ export default function App() {
                 onRetry={lastFailedText ? retryLastRequest : undefined}
               />
 
-              <p className="chat-stage-foot">
-                织时 WeaveTime · 契约 v1（snake_case）· 当前模式：
-                {mode === 'mock' ? 'Mock' : '真实（/api/plan）'} ·
-                前端不直接调用 /v1/schedule 或 /v1/validate。
-              </p>
             </div>
           )}
         </div>
@@ -1003,7 +1042,13 @@ export default function App() {
             handleSelectConversation(conversation);
             setMobileNavOpen(false);
           }}
+          onDeleteConversation={handleDeleteConversation}
           onClearConversation={handleClearConversation}
+          onClearAllConversations={handleClearAllConversations}
+          onOpenSettings={() => {
+            setSettingsOpen(true);
+            setMobileNavOpen(false);
+          }}
           emptyText={mode === 'real' ? '暂无记录' : undefined}
         />
       </Drawer>
@@ -1014,6 +1059,31 @@ export default function App() {
         tasks={plan.tasks}
         unscheduledTasks={plan.unscheduledTasks}
       />
+
+      <Modal
+        title="设置"
+        open={settingsOpen}
+        onCancel={() => setSettingsOpen(false)}
+        footer={null}
+      >
+        <div className="settings-panel">
+          <div className="settings-row">
+            <span>当前模式</span>
+            <strong>{mode === 'mock' ? 'Mock' : '真实（/api/plan）'}</strong>
+          </div>
+          <div className="settings-row">
+            <span>本地历史记录</span>
+            <strong>{storedConversations.length} 条</strong>
+          </div>
+          <div className="settings-row">
+            <span>数据存储</span>
+            <strong>浏览器本地</strong>
+          </div>
+          <Button danger block onClick={handleClearAllConversations}>
+            清空所有对话
+          </Button>
+        </div>
+      </Modal>
 
       <Modal
         title="新增任务"
