@@ -148,7 +148,10 @@ export default function ChatPanel({
           );
         })}
 
-        {planSummary && !pending && (
+        {planSummary &&
+          !pending &&
+          questions.length === 0 &&
+          (planSummary.taskCount > 0 || planSummary.blockCount > 0) && (
           <div className="chat-plan-card">
             <span className="chat-plan-icon" aria-hidden="true">
               <CalendarOutlined />

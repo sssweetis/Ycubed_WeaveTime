@@ -36,6 +36,7 @@ import { mockBlockState } from './data/mockCardState';
 import type {
   BlockOverride,
   ChatMessage,
+  ClarifyingQuestion,
   PlanBlockView,
   PlanMode,
   PlanResponse,
@@ -68,6 +69,30 @@ const emptyPlanResponse: PlanResponse = {
   },
   need_confirmation: false,
 };
+
+/** 真实模式的前端防呆：没有时间锚点时先追问，不把半截任务发给后端。 */
+const timeAnchorPattern =
+  /(?:(?:周|星期)[一二三四五六日天]|今天|明天|后天|今晚|明晚|本周|这周|下周|周末|月底|月初|\d{1,2}\s*月\s*\d{1,2}\s*[日号]|\d{4}[-/年]\d{1,2}[-/月]\d{1,2}|\d{1,2}[/-]\d{1,2}|\d{1,2}\s*[日号])/;
+
+const greetingPattern =
+  /^(你好|您好|hi|hello|谢谢|在吗|你是谁|你会做什么)[！!。.？?\s]*$/i;
+
+function hasTimeAnchor(text: string): boolean {
+  return timeAnchorPattern.test(text);
+}
+
+/** 去掉时间锚点后还剩多少“任务内容”，用于判断用户是不是只回答了时间。 */
+function taskContentAfterTime(text: string): string {
+  return text
+    .replace(new RegExp(timeAnchorPattern.source, 'g'), '')
+    .replace(/上午|下午|晚上|中午|早上|傍晚|今晚|明晚/g, '')
+    .replace(/[就吧啊呢的，。！？、,.!?\s]/g, '')
+    .trim();
+}
+
+function isTimeOnlyAnswer(text: string): boolean {
+  return hasTimeAnchor(text) && taskContentAfterTime(text).length === 0;
+}
 
 /** 与 Mock API 的模拟错误触发词保持一致，用于区分“真实请求”和“模拟报错”。 */
 const simulatedErrorPattern = /模拟报错|网络错误|断网|error|fail|超时|timeout/i;
@@ -114,6 +139,9 @@ export default function App() {
     () => loadHiddenConversationIds(),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pendingTimeIntent, setPendingTimeIntent] = useState<{ text: string } | null>(
+    null,
+  );
   const [selectedKey, setSelectedKey] = useState<string | null>(
     () => adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey,
   );
@@ -256,6 +284,16 @@ export default function App() {
       return;
     }
 
+    let requestText = trimmed;
+    let displayText = trimmed;
+    if (mode === 'real' && pendingTimeIntent && options?.appendUser !== false) {
+      if (isTimeOnlyAnswer(trimmed)) {
+        requestText = `${pendingTimeIntent.text} ${trimmed}`;
+        displayText = trimmed;
+      }
+      setPendingTimeIntent(null);
+    }
+
     const conversationId = activeConversationId ?? `conv-${Date.now()}`;
     if (!activeConversationId) {
       setActiveConversationId(conversationId);
@@ -264,7 +302,7 @@ export default function App() {
     const userMessage: ChatMessage = {
       id: `u-${Date.now()}`,
       role: 'user',
-      text: trimmed,
+      text: displayText,
     };
     const baseMessages =
       options?.appendUser !== false ? [...messages, userMessage] : messages;
@@ -272,6 +310,49 @@ export default function App() {
     if (options?.appendUser !== false) {
       setMessages(baseMessages);
       persistConversation(conversationId, baseMessages);
+    }
+
+    if (
+      mode === 'real' &&
+      options?.appendUser !== false &&
+      !hasTimeAnchor(requestText) &&
+      !greetingPattern.test(requestText)
+    ) {
+      const questionText = '我还差一个时间锚点：这件事放在周几？';
+      const question: ClarifyingQuestion = {
+        id: `q-time-${Date.now()}`,
+        question: '这件事放在周几？',
+        options: [
+          { id: 'q-time-fri', label: '周五' },
+          { id: 'q-time-sat', label: '周六' },
+          { id: 'q-time-sun', label: '周日' },
+        ],
+        free_input: true,
+      };
+      const agentMessage: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: 'agent',
+        text: questionText,
+      };
+      const nextMessages = [...baseMessages, agentMessage];
+      const nextResponse: PlanResponse = {
+        ...response,
+        assistant_message: questionText,
+        clarifying_questions: [question],
+      };
+
+      setMessages(nextMessages);
+      setResponse(nextResponse);
+      setPendingTimeIntent({ text: requestText });
+      traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+      traceTimers.current = [];
+      setTraceStep(-1);
+      setTraceRunning(false);
+      setTraceError(false);
+      setApiError(null);
+      setLastFailedText(null);
+      persistConversation(conversationId, nextMessages, nextResponse);
+      return;
     }
 
     startTrace(mode === 'real');
@@ -291,9 +372,9 @@ export default function App() {
     try {
       const nextResponse =
         mode === 'real'
-          ? await requestRealPlan(trimmed)
+          ? await requestRealPlan(requestText)
           : await generatePlan({
-              text: trimmed,
+              text: requestText,
               current: currentResponse,
               bypassError: options?.bypassError,
             });
@@ -423,6 +504,7 @@ export default function App() {
     setAdjustTarget(null);
     setPlanDrawerOpen(false);
     setMobileNavOpen(false);
+    setPendingTimeIntent(null);
   };
 
   const handleNewChat = () => {
@@ -442,6 +524,15 @@ export default function App() {
       setBlockOverrides({});
       setSelectedKey(restoredPlan.selectedDefaultKey);
       setConfirmed(conversation.confirmed ?? false);
+      const timeQuestion = conversation.response.clarifying_questions.find(
+        (question) => question.id.startsWith('q-time-'),
+      );
+      if (timeQuestion) {
+        const lastUser = [...conversation.messages]
+          .reverse()
+          .find((message) => message.role === 'user' && !message.isError);
+        setPendingTimeIntent(lastUser ? { text: lastUser.text } : null);
+      }
     }
     navigate('workspace');
     setNotice(
