@@ -1,4 +1,4 @@
-﻿import demoResponse from '../../examples/demo-response-1031.json';
+import demoResponse from '../../examples/demo-response-1031.json';
 import type { ChatMessage, PlanMode, PlanResponse } from '../types';
 
 /** 对外 Mock 的唯一来源：examples/demo-response-1031.json */

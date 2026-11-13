@@ -1,4 +1,4 @@
-﻿import type { MockConversation } from './mockData';
+import type { MockConversation } from './mockData';
 
 const STORAGE_KEY = 'weavetime.conversations.v1';
 const HIDDEN_KEY = 'weavetime.conversations.hidden.v1';

@@ -1,4 +1,4 @@
-﻿import { useRef } from 'react';
+import { useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import { Avatar, Button, Input, Modal, message as antdMessage } from 'antd';
 import { UploadOutlined, UserOutlined } from '@ant-design/icons';

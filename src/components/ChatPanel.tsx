@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Input, Spin, Tooltip, message as antdMessage } from 'antd';
 import {
   BugOutlined,

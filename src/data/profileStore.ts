@@ -1,4 +1,4 @@
-﻿export interface UserProfile {
+export interface UserProfile {
   nickname: string;
   avatar: string | null;
 }

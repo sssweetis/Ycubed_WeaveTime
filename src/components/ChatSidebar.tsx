@@ -1,4 +1,4 @@
-﻿import { Avatar, Button, Dropdown, Segmented } from 'antd';
+import { Avatar, Button, Dropdown, Segmented } from 'antd';
 import {
   DeleteOutlined,
   PlusOutlined,
