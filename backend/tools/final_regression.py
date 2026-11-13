@@ -88,6 +88,11 @@ def main() -> int:
     detail = f"{match.group(1)}/{match.group(2)} 通过" if match else "解析失败"
     record("边界场景", code, code == 0, detail, "boundary.log", out)
 
+    code, out = run([sys.executable, "tools/eval_report.py"], BACKEND)
+    match = re.search(r"断言通过率 \| (\d+)/(\d+)", out)
+    detail = f"断言 {match.group(1)}/{match.group(2)} 通过" if match else "解析失败"
+    record("30 条场景评测", code, code == 0, detail, "eval.log", out)
+
     fp_path = backup / "fingerprint-report.md"
     code, out = run([sys.executable, "tools/fingerprint_report.py", "--out", str(fp_path)], BACKEND)
     record("Fingerprint 一致性", code, code == 0, "三项一致" if code == 0 else "存在不一致", "fingerprint.log", out)
