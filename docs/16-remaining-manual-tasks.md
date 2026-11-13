@@ -2,14 +2,14 @@
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
-> 当前代码：后端 194 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
+> 当前代码：后端 201 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
 
 ## 1. 已完成的工程节点
 
 | 日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
 | 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate` | 完成 | `backend/weavetime/adapter.py`、`docs/18` |
-| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、194 个测试 |
+| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、201 个测试 |
 | 11/4 | fingerprint、部署环境变量和代理接口说明 | 完成 | `docs/17`、`docs/18`、`docs/logs/2026-11-04.md` |
 | 11/4 | 20 条边界场景和回归测试 | 完成 | `docs/22-boundary-scenarios.md`、`docs/23-verification-report-1104.md` |
 | 11/5 | 可部署后端、启动、健康检查和依赖说明 | 完成 | `deploy/`、`backend/requirements.txt` |
