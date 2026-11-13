@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Input, Spin, Tooltip, message as antdMessage } from 'antd';
+import type { TextAreaRef } from 'antd/es/input/TextArea';
 import {
   BugOutlined,
   CalendarOutlined,
@@ -46,13 +47,30 @@ export default function ChatPanel({
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<TextAreaRef>(null);
 
   useEffect(() => {
     const node = listRef.current;
-    if (node) {
-      node.scrollTop = node.scrollHeight;
+    if (!node) {
+      return;
     }
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    const frame = window.requestAnimationFrame(() => {
+      node.scrollTo({
+        top: node.scrollHeight,
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [messages, pending, questions]);
+
+  const focusComposer = () => {
+    window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+  };
 
   const submit = () => {
     const text = draft.trim();
@@ -61,6 +79,7 @@ export default function ChatPanel({
     }
     onSend(text);
     setDraft('');
+    focusComposer();
   };
 
   const copyMessage = async (text: string) => {
@@ -206,7 +225,10 @@ export default function ChatPanel({
                         type="button"
                         className="quick-reply"
                         key={option.id}
-                        onClick={() => onSend(option.label)}
+                        onClick={() => {
+                          onSend(option.label);
+                          focusComposer();
+                        }}
                       >
                         {option.label}
                       </button>
@@ -242,6 +264,7 @@ export default function ChatPanel({
       <div className="chat-compose">
         <div className="compose-box">
           <Input.TextArea
+            ref={inputRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="例：周五交报告，大概 2 小时…"

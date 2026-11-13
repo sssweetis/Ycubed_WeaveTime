@@ -4919,3 +4919,39 @@ body {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+
+/* ---------------- fixed composer + scrollable message list ---------------- */
+.app-main {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.chat-stage-inner .chat-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-stage-inner .chat-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+.chat-stage-inner .chat-compose {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  flex: 0 0 auto;
+}
+
+/* flex item in a column shell must be allowed to shrink below content height */
+.app-main {
+  min-height: 0;
+  max-height: 100dvh;
+}
