@@ -56,10 +56,14 @@ def local_plan(payload: dict) -> dict:
         validate_natural_language(payload["message"])
         payload = natural_language_to_contract(payload["message"], existing_tasks=payload.get("existing_tasks"))
     request_dict = to_schedule_request(payload)
+    meta = request_dict.get("meta", {})
     request = ScheduleRequest.parse(request_dict)
     plan = schedule(request)
     response = to_contract_response(plan, request, echo_tasks=payload.get("tasks"))
     response["mode"] = "local"
+    response["week_start"] = meta.get("week_start")
+    response["week_start_source"] = meta.get("week_start_source")
+    response["today"] = meta.get("today")
     return response
 
 

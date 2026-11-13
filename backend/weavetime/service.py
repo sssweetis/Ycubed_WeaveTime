@@ -24,12 +24,14 @@ from urllib.parse import parse_qs, urlparse
 from . import store
 from .models import SCHEMA_VERSION, TOOL_VERSION, ScheduleRequest, SchemaError
 from .adapter import ContractError, validate_contract
+from .chat import chat as chat_reply
 from .knowledge import search as knowledge_search, stats as knowledge_stats
-from .orchestrator import current_mode, plan_from_contract
+from .orchestrator import current_mode, local_plan, plan_from_contract
 from .scheduler import schedule
 from .store import StoreError
 from .timeutil import canonical_json, dumps_pretty, fingerprint
 from .validator import validate
+from .week import WeekRuleError, week_context
 
 MAX_BODY_BYTES = 512 * 1024  # 512KB，足够 20 个任务的请求
 TOOL_TOKEN = (os.environ.get("WEAVETIME_TOOL_TOKEN") or "").strip()
@@ -94,14 +96,176 @@ def handle_knowledge_search(body: dict) -> tuple[int, dict]:
     return 200, knowledge_search(query, top_k=top_k)
 
 
+# ---------------------------------------------------------------- 对话 / 附件
+
+
+def handle_chat(body: dict) -> tuple[int, dict]:
+    text = body.get("text")
+    if not isinstance(text, str):
+        raise ContractError("text 必须是字符串", "$.text")
+    week = body.get("week_start")
+    if week is not None and not isinstance(week, str):
+        raise ContractError("week_start 必须是字符串或省略", "$.week_start")
+    return 200, chat_reply(text, week)
+
+
+ATTACHMENT_TYPES = ("txt", "md", "markdown", "csv")
+ATTACHMENT_MAX_BYTES = 64 * 1024
+
+
+def attachment_capability() -> dict:
+    return {"enabled": True, "types": list(ATTACHMENT_TYPES), "maxBytes": ATTACHMENT_MAX_BYTES}
+
+
+def handle_attachment_parse(body: dict) -> tuple[int, dict]:
+    filename = str(body.get("filename") or "").strip()
+    if not filename:
+        raise ContractError("缺少 filename", "$.filename")
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in ATTACHMENT_TYPES:
+        return 415, {
+            "error": {
+                "code": "ATTACHMENT_UNSUPPORTED",
+                "message": f"暂不支持 .{ext or '未知'} 文件；当前仅支持 {', '.join(ATTACHMENT_TYPES)}",
+                "supported": list(ATTACHMENT_TYPES),
+            }
+        }
+    content = body.get("content")
+    if content is None and body.get("content_base64"):
+        import base64
+
+        try:
+            content = base64.b64decode(body["content_base64"]).decode("utf-8")
+        except Exception as exc:  # noqa: BLE001
+            raise ContractError("content_base64 不是合法的 UTF-8 文本", "$.content_base64") from exc
+    if not isinstance(content, str) or not content.strip():
+        raise ContractError("缺少 content（文本内容）", "$.content")
+    if len(content.encode("utf-8")) > ATTACHMENT_MAX_BYTES:
+        return 413, {
+            "error": {
+                "code": "ATTACHMENT_TOO_LARGE",
+                "message": f"文件超过 {ATTACHMENT_MAX_BYTES // 1024} KB",
+            }
+        }
+    return 200, {
+        "supported": True,
+        "filename": filename,
+        "chars": len(content),
+        "text": content,
+        "preview": content[:200],
+        "note": "仅解析文本内容，不会自动创建任务；请走 /api/chat 澄清后确认",
+    }
+
+
+# ---------------------------------------------------------------- 重新排程 / 合并
+
+
+def _week_payload(week: str | None) -> dict:
+    calendar = store.get_calendar(week)
+    tasks = [
+        {
+            "task_id": task["task_id"],
+            "title": task["title"],
+            "deadline": task.get("deadline"),
+            "priority": task.get("priority", "medium"),
+            "estimated_minutes": task["estimated_minutes"],
+            "constraint_type": task.get("constraint_type", "hard"),
+            "dependencies": task.get("dependencies", []),
+            "assumed": task.get("assumed", False),
+        }
+        for task in calendar["tasks"]
+    ]
+    events = [
+        {
+            "event_id": event["event_id"],
+            "title": event["title"],
+            "date": event["date"],
+            "start_time": event["start_time"],
+            "end_time": event["end_time"],
+            "recurrence": event.get("recurrence", "none"),
+        }
+        for event in calendar["events"]
+    ]
+    return {
+        "week_start": calendar["week_start"],
+        "tasks": tasks,
+        "calendar_events": events,
+    }
+
+
+def handle_plan_regenerate(body: dict) -> tuple[int, dict]:
+    week = body.get("week_start") if isinstance(body.get("week_start"), str) else None
+    payload = _week_payload(week)
+    if week is None:
+        payload.pop("week_start", None)  # 让排程器按真实当天所在周解析
+    if body.get("daily_load_limit_minutes") is not None:
+        payload["daily_load_limit_minutes"] = body["daily_load_limit_minutes"]
+    response = local_plan(payload)
+    response["generated"] = True
+    return 200, response
+
+
+def handle_plan_reschedule(body: dict) -> tuple[int, dict]:
+    week = body.get("week_start") if isinstance(body.get("week_start"), str) else None
+    payload = _week_payload(week)
+    if week is None:
+        payload.pop("week_start", None)
+    if body.get("daily_load_limit_minutes") is not None:
+        payload["daily_load_limit_minutes"] = body["daily_load_limit_minutes"]
+    response = local_plan(payload)
+    current = body.get("current_draft")
+    if current is None:
+        committed = store.get_plan(response["week_start"])
+        current = committed["plan"]["blocks"] if committed.get("plan") else []
+    response["changes"] = _diff_blocks(current or [], response.get("schedule_draft", []))
+    return 200, response
+
+
+def _diff_blocks(old: list[dict], new: list[dict]) -> dict:
+    def key(block: dict) -> tuple:
+        return (block.get("task_id"), block.get("date"), block.get("start_time"))
+
+    old_keys = {key(block) for block in old}
+    new_keys = {key(block) for block in new}
+    return {
+        "added": len(new_keys - old_keys),
+        "removed": len(old_keys - new_keys),
+        "unchanged": len(old_keys & new_keys),
+        "moved": len({task for task, _, _ in old_keys ^ new_keys}),
+    }
+
+
+def handle_tasks_merge(body: dict) -> tuple[int, dict]:
+    ids = body.get("task_ids")
+    if not isinstance(ids, list) or len(ids) < 2:
+        raise ContractError("task_ids 至少包含两个任务", "$.task_ids")
+    week = body.get("week_start") if isinstance(body.get("week_start"), str) else None
+    result = store.merge_tasks(week, [str(x) for x in ids], body.get("title"))
+    payload = _week_payload(week)
+    plan = store.get_plan(payload["week_start"])
+    validation = None
+    if plan.get("plan"):
+        validation = validate_contract(
+            {
+                "week_start": payload["week_start"],
+                "tasks": payload["tasks"],
+                "calendar_events": payload["calendar_events"],
+                "schedule_draft": plan["plan"]["blocks"],
+            }
+        )
+    return 200, {**result, "revalidation": validation}
+
+
 # ---------------------------------------------------------------- 日历 / 计划提交
 
 WEEK_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def _week_from(query: dict) -> str:
+def _week_from(query: dict) -> str | None:
     values = query.get("week_start") or []
     week = values[0] if values else ""
+    if not week:
+        return None  # 缺省：按真实当天所在周
     if not WEEK_RE.match(week):
         raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
     return week
@@ -113,8 +277,8 @@ def handle_calendar_get(query: dict) -> tuple[int, dict]:
 
 def handle_event_create(body: dict) -> tuple[int, dict]:
     week = body.get("week_start")
-    if not isinstance(week, str) or not WEEK_RE.match(week):
-        raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
+    if week is not None and (not isinstance(week, str) or not WEEK_RE.match(week)):
+        raise ContractError("week_start 必须是 YYYY-MM-DD 或省略", "$.week_start")
     payload = {k: v for k, v in body.items() if k != "week_start"}
     return 201, {"event": store.add_event(week, payload)}
 
@@ -129,8 +293,8 @@ def handle_event_delete(path: str, query: dict) -> tuple[int, dict]:
 
 def handle_task_create(body: dict) -> tuple[int, dict]:
     week = body.get("week_start")
-    if not isinstance(week, str) or not WEEK_RE.match(week):
-        raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
+    if week is not None and (not isinstance(week, str) or not WEEK_RE.match(week)):
+        raise ContractError("week_start 必须是 YYYY-MM-DD 或省略", "$.week_start")
     payload = {k: v for k, v in body.items() if k != "week_start"}
     return 201, {"task": store.add_task(week, payload)}
 
@@ -142,14 +306,22 @@ def handle_task_update(path: str, query: dict, body: dict) -> tuple[int, dict]:
     return 200, {"task": store.update_task(_week_from(query), task_id, body)}
 
 
+def handle_task_delete(path: str, query: dict) -> tuple[int, dict]:
+    task_id = path.rsplit("/", 1)[-1]
+    if not task_id:
+        raise ContractError("缺少 task_id", "$.task_id")
+    store.delete_task(_week_from(query), task_id)
+    return 200, {"deleted": True, "task_id": task_id}
+
+
 def handle_plan_get(query: dict) -> tuple[int, dict]:
     return 200, store.get_plan(_week_from(query))
 
 
 def handle_plan_commit(body: dict) -> tuple[int, dict]:
     week = body.get("week_start")
-    if not isinstance(week, str) or not WEEK_RE.match(week):
-        raise ContractError("week_start 必须是 YYYY-MM-DD", "$.week_start")
+    if week is not None and (not isinstance(week, str) or not WEEK_RE.match(week)):
+        raise ContractError("week_start 必须是 YYYY-MM-DD 或省略", "$.week_start")
     blocks = body.get("schedule_draft")
     if not isinstance(blocks, list) or not blocks:
         raise ContractError("schedule_draft 必须是非空数组", "$.schedule_draft")
@@ -357,6 +529,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": {"code": "SCHEMA_ERROR", "message": exc.message, "details": exc.details}})
         elif isinstance(exc, StoreError):
             self._send(exc.status, {"error": {"code": exc.code, "message": exc.message}})
+        elif isinstance(exc, WeekRuleError):
+            self._send(
+                400,
+                {
+                    "error": {
+                        "code": "CONTRACT_ERROR",
+                        "message": exc.message,
+                        "details": [{"path": exc.path, "message": exc.message}],
+                    }
+                },
+            )
         elif isinstance(exc, ValueError) and not isinstance(exc, ContractError):
             self._send(400, {"error": {"code": "BAD_INPUT", "message": str(exc)}})
         elif isinstance(exc, ContractError):
@@ -393,11 +576,27 @@ class Handler(BaseHTTPRequestHandler):
                     "toolVersion": TOOL_VERSION,
                     "schemaVersion": SCHEMA_VERSION,
                     "planApi": current_mode(),
+                    "week": week_context(),
+                    "store": store.info(),
+                    "knowledge": knowledge_stats(),
+                    "attachments": attachment_capability(),
+                    "toolTokenEnabled": bool(TOOL_TOKEN),
                 },
             )
             return
         if path == "/v1/schema":
             self._send(200, SCHEMA_DOC)
+            return
+        if path == "/api/capabilities":
+            self._send(
+                200,
+                {
+                    "week": week_context(),
+                    "attachments": attachment_capability(),
+                    "chat": {"enabled": True, "clarifyBeforeCreate": True},
+                    "plan": {"regenerate": True, "reschedule": True, "commit": True},
+                },
+            )
             return
         try:
             if path == "/api/calendar":
@@ -417,6 +616,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path.startswith("/api/calendar/events/"):
                 status, payload = handle_event_delete(path, query)
+            elif path.startswith("/api/calendar/tasks/"):
+                status, payload = handle_task_delete(path, query)
             else:
                 self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
                 return
@@ -474,6 +675,16 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_task_create(body)
             elif path == "/api/plan/commit":
                 status, payload = handle_plan_commit(body)
+            elif path == "/api/plan/regenerate":
+                status, payload = handle_plan_regenerate(body)
+            elif path == "/api/plan/reschedule":
+                status, payload = handle_plan_reschedule(body)
+            elif path == "/api/calendar/tasks/merge":
+                status, payload = handle_tasks_merge(body)
+            elif path == "/api/chat":
+                status, payload = handle_chat(body)
+            elif path == "/api/attachments/parse":
+                status, payload = handle_attachment_parse(body)
             else:
                 self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
                 return

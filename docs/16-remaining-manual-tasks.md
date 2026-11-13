@@ -2,14 +2,14 @@
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
-> 当前代码：后端 156 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
+> 当前代码：后端 194 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
 
 ## 1. 已完成的工程节点
 
 | 日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
 | 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate` | 完成 | `backend/weavetime/adapter.py`、`docs/18` |
-| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、156 个测试 |
+| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、194 个测试 |
 | 11/4 | fingerprint、部署环境变量和代理接口说明 | 完成 | `docs/17`、`docs/18`、`docs/logs/2026-11-04.md` |
 | 11/4 | 20 条边界场景和回归测试 | 完成 | `docs/22-boundary-scenarios.md`、`docs/23-verification-report-1104.md` |
 | 11/5 | 可部署后端、启动、健康检查和依赖说明 | 完成 | `deploy/`、`backend/requirements.txt` |
@@ -130,5 +130,29 @@
 - ECS 公网地址与 SSH → 上传、systemd、`check_remote`、注册 `schedule_week` / `knowledge_search`；
 - 官方语料 → 替换示例校历与课程规则；
 - 前端联动 → 手改后调 `/api/validate`、引用面板展示 `source/snippet_id`。
+
+---
+
+## 10. 11/13 更新（李丹阳）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 周规则：默认真实本周、显式周归一 | ✅ | `week.py`、`docs/34` 第 1 节 |
+| 任务状态四态（todo/doing/done/overdue） | ✅ | `docs/34` 第 2 节 |
+| 任务编辑 / 删除 / 改截止 / 合并 | ✅ | 新接口见 `docs/34` 第 3 节 |
+| 重新生成 / 重新排程 / 确认写入 | ✅ | `/api/plan/regenerate`、`/reschedule`、`/commit` |
+| 对话先澄清、不提前建任务 | ✅ | `/api/chat`、`docs/34` 第 4 节 |
+| 90 分钟上限 + 休息缓冲 | ✅ | 可拆分任务单块 ≤90，任意相邻块 ≥15 分钟 |
+| 附件解析与能力声明 | ✅ | `/api/attachments/parse`、`/api/capabilities` |
+| 坏请求不落库 | ✅ | 事务边界测试（`test_chat_attachment.py`、`test_task_lifecycle.py`） |
+| AgentArts 绑定 / 错误 / 证据 / 健康检查 | ✅ | `docs/35`、`/healthz` 扩展 |
+| 后端测试 | ✅ 194 个 | 全过 |
+
+**新增待办（李丹阳 / 任俊瑶）**
+
+- [ ] 前端按 `/api/capabilities` 显示或隐藏附件入口（不支持时标注“待接入”）；
+- [ ] 任务编辑后根据 `plan_stale` 提示“计划已过期，请重新生成”；
+- [ ] ECS 到位后按 `docs/35` 第 3 节留真实调用证据（6 项）。
+
 
 

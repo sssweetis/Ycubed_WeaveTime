@@ -19,6 +19,7 @@ from typing import Any
 from .models import Plan, ScheduleRequest
 from .timeutil import TZ, iso, parse_dt
 from .validator import validate
+from .week import WeekRuleError, resolve_week, today
 
 # 契约 v1 允许 urgent，工具内部只有三档
 PRIORITY_MAP = {"urgent": "high", "high": "high", "medium": "medium", "low": "low"}
@@ -71,9 +72,17 @@ def _combine(date_text: str, hhmm: str, path: str) -> datetime:
 
 
 def to_schedule_request(payload: dict) -> dict:
-    """把契约 v1 请求转换成 /v1/schedule 的请求体。"""
+    """把契约 v1 请求转换成 /v1/schedule 的请求体。
+
+    周规则：未显式给 week_start 时，使用真实当天所在周的周一；显式值也会归一到周一。
+    """
     if not isinstance(payload, dict):
         raise ContractError("请求体必须是 JSON 对象")
+
+    try:
+        week_start, week_source = resolve_week(payload.get("week_start"))
+    except WeekRuleError as exc:
+        raise ContractError(exc.message, exc.path) from exc
 
     tasks_in = payload.get("tasks") or []
     if not isinstance(tasks_in, list):
@@ -85,10 +94,9 @@ def to_schedule_request(payload: dict) -> dict:
         for index, item in enumerate(payload.get("calendar_events") or [])
     ]
 
-    constraints: dict[str, Any] = {}
-    week_start = payload.get("week_start")
-    if week_start:
-        constraints["horizonStart"] = iso(_as_iso(week_start, "$.week_start").replace(hour=0, minute=0))
+    constraints: dict[str, Any] = {
+        "horizonStart": f"{week_start.isoformat()}T00:00:00+08:00"
+    }
     daily_limit = payload.get("daily_load_limit_minutes")
     if daily_limit is not None:
         constraints["dailyTaskLimitMinutes"] = int(daily_limit)
@@ -104,7 +112,12 @@ def to_schedule_request(payload: dict) -> dict:
         "constraints": constraints,
         "events": events,
         "tasks": tasks,
-        "meta": {"source": "contract-v1"},
+        "meta": {
+            "source": "contract-v1",
+            "week_start": week_start.isoformat(),
+            "week_start_source": week_source,
+            "today": today().isoformat(),
+        },
     }
 
 

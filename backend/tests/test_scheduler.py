@@ -209,5 +209,38 @@ class TestCaseE(unittest.TestCase):
         self.assertGreaterEqual(len(errors), 2)
 
 
+class TestSchedulerConstraints(unittest.TestCase):
+    """90 分钟专注上限与休息缓冲（同一任务的多段之间也要有间隔）。"""
+
+    def test_blocks_within_focus_limit(self):
+        for case_id, case in CASES.items():
+            request = ScheduleRequest.parse(case["request"])
+            plan = schedule(request)
+            tasks = {task.id: task for task in request.tasks}
+            for block in plan.blocks:
+                task = tasks[block.task_id]
+                if task.splittable and not task.locked:
+                    self.assertLessEqual(
+                        block.chunk_minutes,
+                        request.constraints.focus_block_minutes,
+                        f"{case_id}: {block.task_title} 单块 {block.chunk_minutes} 分钟超过专注上限",
+                    )
+
+    def test_buffer_between_every_pair(self):
+        for case_id, case in CASES.items():
+            request = ScheduleRequest.parse(case["request"])
+            plan = schedule(request)
+            ordered = sorted(plan.blocks, key=lambda b: (b.start, b.end))
+            for prev, nxt in zip(ordered, ordered[1:]):
+                if prev.end.date() != nxt.start.date():
+                    continue
+                gap = int((nxt.start - prev.end).total_seconds() // 60)
+                self.assertGreaterEqual(
+                    gap,
+                    request.constraints.buffer_minutes,
+                    f"{case_id}: {prev.task_title} 与 {nxt.task_title} 之间只有 {gap} 分钟",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

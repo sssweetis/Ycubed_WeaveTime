@@ -76,11 +76,19 @@ class TestCalendarRead(StoreTestBase):
         self.assertEqual(payload["tasks"], [])
         self.assertFalse(payload["plan_committed"])
 
-    def test_missing_week_param_rejected(self):
-        from weavetime.adapter import ContractError
+    def test_missing_week_uses_current_week(self):
+        """不传 week_start 时必须使用真实当天所在周，而不是报错。"""
+        from weavetime.week import current_week_start
 
-        with self.assertRaises(ContractError):
-            handle_calendar_get({})
+        status, payload = handle_calendar_get({})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["week_start"], current_week_start().isoformat())
+        self.assertEqual(payload["week_start_source"], "today")
+
+    def test_explicit_week_is_normalised_to_monday(self):
+        status, payload = handle_calendar_get({"week_start": ["2026-11-04"]})  # 周三
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["week_start"], "2026-11-02")
 
     def test_bad_week_format_rejected(self):
         from weavetime.adapter import ContractError
@@ -255,6 +263,11 @@ class TestHttpSmoke(StoreTestBase):
         status, payload = self._get("/healthz")
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "ok")
+        self.assertIn("today", payload["week"])
+        self.assertIn("currentWeekStart", payload["week"])
+        self.assertIn("file", payload["store"])
+        self.assertIn("sources", payload["knowledge"])
+        self.assertTrue(payload["attachments"]["enabled"])
 
 
 if __name__ == "__main__":

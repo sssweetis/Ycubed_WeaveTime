@@ -50,7 +50,7 @@ backend/
 ├── data/store.example.json  演示数据模板（首次运行复制到 data/runtime/）
 ├── schemas/            请求 / 响应 JSON Schema（工具注册、前端契约）
 ├── tools/check_remote.py   公网自检脚本
-├── tests/              156 个单元测试 + 黄金快照
+├── tests/              194 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 
@@ -119,9 +119,18 @@ python -m weavetime.cli data/cases.json --export out/   # 导出计划 JSON
 | POST | `/api/calendar/events` | 新增固定事件 |
 | DELETE | `/api/calendar/events/{event_id}` | 删除事件 |
 | POST | `/api/calendar/tasks` | 新增任务 |
-| PATCH | `/api/calendar/tasks/{task_id}` | 更新任务状态（`pending`/`done`） |
+| PATCH | `/api/calendar/tasks/{task_id}` | 编辑任务（标题/截止/优先级/时长/状态） |
+| DELETE | `/api/calendar/tasks/{task_id}` | 删除任务 |
+| POST | `/api/calendar/tasks/merge` | 合并任务并重新校验已提交计划 |
 | GET | `/api/plan?week_start=YYYY-MM-DD` | 读已提交的计划 |
 | POST | `/api/plan/commit` | 提交计划（校验通过才落盘） |
+| POST | `/api/plan/regenerate` | 按当前任务重新生成（不写入） |
+| POST | `/api/plan/reschedule` | 重新排程并返回差异（不写入） |
+| POST | `/api/chat` | 对话：先澄清，信息齐全只给草案，不直接建任务 |
+| GET | `/api/capabilities` | 附件支持类型、周上下文、能力开关 |
+| POST | `/api/attachments/parse` | 解析 txt/md/csv 文本，不自动建任务 |
+
+**周规则**：省略 `week_start` 时使用服务器真实当天所在周的周一；显式传入会归一到周一，响应带 `week_start_source`。详见 [`docs/34-backend-rules-and-apis.md`](../docs/34-backend-rules-and-apis.md)。
 
 日历与计划存储在 JSON 文件里：默认 `data/runtime/store.json`，首次运行从 `data/store.example.json` 初始化；删除 `data/runtime/` 即可重置演示数据。接口细节见 [`docs/14-calendar-and-plan-api.md`](../docs/14-calendar-and-plan-api.md)。
 

@@ -33,7 +33,7 @@
 | 21 | 令牌回显 | 带令牌触发 400 | 响应体不含令牌 | `test_token_never_echoed_in_error_response` | ✅ |
 | 22 | 知识库无依据 | 问"量子纠缠与超导材料" | `found=false`，不编造 | `test_no_evidence_returns_not_found` | ✅ |
 
-合计：**19 项**，其中后端 156 个测试、桥 10 个测试覆盖。
+合计：**19 项**，其中后端 194 个测试、桥 10 个测试覆盖。
 
 ---
 

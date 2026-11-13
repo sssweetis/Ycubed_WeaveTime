@@ -1,6 +1,6 @@
 # 边界场景验证（20 条）
 
-> 生成日期：2026-11-04　工具：`backend/tools/boundary_report.py`
+> 生成日期：2026-11-13　工具：`backend/tools/boundary_report.py`
 > 结果：**20/20 通过**
 
 | # | 分类 | 场景 | 结果 | 关键结果 |
@@ -24,7 +24,7 @@
 | 17 | 非法字段 | task_id 重复必须拒绝 | PASS | SCHEMA_ERROR（$.id） |
 | 18 | 非法字段 | 依赖不存在的任务必须拒绝 | PASS | SCHEMA_ERROR（$.tasks[T1].dependsOn） |
 | 19 | 校验器 | 手工修改后出现重叠，校验必须拦下 | PASS | valid=False，errors=['OVERLAP'] |
-| 20 | 计划提交 | 非法计划拒绝写入；重复提交同一计划幂等 | PASS | 非法提交=422，幂等=True，指纹=a08b28cc5dbe6e19 |
+| 20 | 计划提交 | 非法计划拒绝写入；重复提交同一计划幂等 | PASS | 非法提交=422，幂等=True，指纹=35870aa7e5dd2f5b |
 
 说明：本表由脚本生成，数据源为 `backend/data/boundary_cases.json`；
 同一份数据也由 `backend/tests/test_boundary_scenarios.py` 在单元测试中执行，防止回归。

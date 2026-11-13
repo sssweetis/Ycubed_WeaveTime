@@ -122,7 +122,10 @@ def _feasible_chunk(
         return None, None
     limit = task.max_chunk_minutes or constraints.focus_block_minutes
     if not task.splittable:
-        limit = max_len
+        limit = max_len  # 不可拆分任务整块放入（用户明确要求不拆）
+    else:
+        # 90 分钟专注上限：即使任务自定义了更大的块，也不能超过它
+        limit = min(limit, constraints.focus_block_minutes)
     chunk = min(limit, max_len)
     blocked: str | None = None
 
@@ -145,11 +148,10 @@ def _feasible_chunk(
             chunk -= CHUNK_GRANULARITY_MINUTES
             continue
 
-        # 与其他任务之间保留 buffer
+        # 任何两个块之间都要留缓冲（同一任务的多段也一样，避免连续硬撑）
         conflict = any(
             gap_minutes((block.start, block.end), (start, end)) < constraints.buffer_minutes
             for block in placed
-            if block.task_id != task.id
         )
         if conflict:
             return None, "buffer"

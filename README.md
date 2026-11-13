@@ -30,7 +30,7 @@ WeaveTime 是一款面向大学生与课程项目小组的日程规划 Agent。�
 - [x] 用户流程 S0–S7 + 3 个典型日程场景
 - [x] 前端项目骨架：首页、对话区、周计划区、解释区（线框 + Mock 数据）
 - [x] 任务/约束 JSON 结构与 5 条测试样例
-- [x] 确定性排程工具与校验器（156 个单元测试通过）
+- [x] 确定性排程工具与校验器（194 个单元测试通过）
 - [x] 排程工具本地 HTTP 服务与 OpenAPI 描述
 - [x] AgentArts 工作区与单 Agent（`weavetime-planner-v0` + 运行时）
 - [x] 平台编排能力确认（支持工作流 / 多智能体）
@@ -100,7 +100,7 @@ Ycubed_WeaveTime/
 │  ├─ weavetime/              # 数据结构 / 排程 / 校验 / HTTP 服务
 │  ├─ data/cases.json         # 5 条脱敏测试样例
 │  ├─ schemas/                # 请求 / 响应的 JSON Schema（给工具注册与前端用）
-│  ├─ tests/                  # 156 个单元测试（含黄金快照）
+│  ├─ tests/                  # 194 个单元测试（含黄金快照）
 │  └─ openapi.yaml            # 工具注册用的 OpenAPI 描述
 ├─ docs/
 │  ├─ 00-07 系列设计与操作文档
@@ -155,6 +155,8 @@ npm run lint     # ESLint
 - [重验流程说明](docs/31-revalidate-flow.md)
 - [知识库工具注册包](docs/32-knowledge-tool-registration.md)
 - [知识库语料模板](docs/33-knowledge-corpus-template.md)
+- [后端规则与接口（11/13）](docs/34-backend-rules-and-apis.md)
+- [AgentArts 证据与部署记录](docs/35-agentarts-evidence.md)
 - [ECS 部署包](deploy/README.md)
 - [AgentArts 签名桥](bridge/README.md)
 - [AgentArts 控制台实测记录（10/29）](docs/evidence/agentarts/20261029-platform-notes.md)
@@ -168,7 +170,7 @@ npm run lint     # ESLint
 - [初版演示脚本 v0](docs/10-demo-script-v0.md)
 - [2026-10-31 架构评审](docs/reviews/2026-10-31-review.md)
 - [证据归档规范](docs/evidence/README.md)
-- [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)、[10-30](docs/logs/2026-10-30.md)、[10-30 后端](docs/logs/2026-10-30-backend.md)、[11-02 前端](docs/logs/2026-11-02.md)、[11-02 后端](docs/logs/2026-11-02-backend.md)、[11-03 后端](docs/logs/2026-11-03-backend.md)、[11-04](docs/logs/2026-11-04.md)、[11-04 后端](docs/logs/2026-11-04-backend.md)、[11-09 后端](docs/logs/2026-11-09-backend.md)、[11-11 后端](docs/logs/2026-11-11-backend.md)
+- [工作日志 10-28](docs/logs/2026-10-28.md)、[10-29 前端](docs/logs/2026-10-29.md)、[10-29 后端](docs/logs/2026-10-29-backend.md)、[10-30](docs/logs/2026-10-30.md)、[10-30 后端](docs/logs/2026-10-30-backend.md)、[11-02 前端](docs/logs/2026-11-02.md)、[11-02 后端](docs/logs/2026-11-02-backend.md)、[11-03 后端](docs/logs/2026-11-03-backend.md)、[11-04](docs/logs/2026-11-04.md)、[11-04 后端](docs/logs/2026-11-04-backend.md)、[11-09 后端](docs/logs/2026-11-09-backend.md)、[11-11 后端](docs/logs/2026-11-11-backend.md)、[11-13 后端](docs/logs/2026-11-13-backend.md)
 
 ## 团队与分工
 
@@ -193,7 +195,7 @@ Copy-Item .env.example .env
 
 ```bash
 cd backend
-python -m unittest discover -s tests -t .   # 156 个测试
+python -m unittest discover -s tests -t .   # 194 个测试
 python -m weavetime.cli data/cases.json     # 跑 5 条样例
 python -m weavetime.service                 # 启动 HTTP 服务（127.0.0.1:8000）
 ```

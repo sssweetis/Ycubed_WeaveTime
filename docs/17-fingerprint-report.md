@@ -1,6 +1,6 @@
 # Fingerprint 一致性报告
 
-> 生成日期：2026-11-03　工具：`backend/tools/fingerprint_report.py`
+> 生成日期：2026-11-13　工具：`backend/tools/fingerprint_report.py`
 > 目的：证明「相同输入 → 相同输出」，并给出可复现的命令与指纹。
 
 ## 1. 同一请求重复运行
@@ -9,10 +9,10 @@
 
 | 样例 | 运行次数 | 不同指纹数 | 指纹 | 结论 |
 |---|---|---|---|---|
-| case_a | 5 | 1 | `5aaccd763e0c1d6b` | 一致 |
-| case_b | 5 | 1 | `efbe5d807b0a9701` | 一致 |
-| case_c | 5 | 1 | `dd7da6bf7e55784f` | 一致 |
-| case_d | 5 | 1 | `37b0aa9589e40094` | 一致 |
+| case_a | 5 | 1 | `921fedbeb9e54589` | 一致 |
+| case_b | 5 | 1 | `a4303960c497bd4a` | 一致 |
+| case_c | 5 | 1 | `d734157398b0317c` | 一致 |
+| case_d | 5 | 1 | `cafb5d4110686cf5` | 一致 |
 | case_e | 5 | 1 | `c8b6f4ca89c0babe` | 一致 |
 
 ## 2. 打乱输入顺序
@@ -21,10 +21,10 @@
 
 | 样例 | 原始指纹 | 打乱后指纹 | 结论 |
 |---|---|---|---|
-| case_a | `5aaccd763e0c1d6b` | `5aaccd763e0c1d6b` | 一致 |
-| case_b | `efbe5d807b0a9701` | `efbe5d807b0a9701` | 一致 |
-| case_c | `dd7da6bf7e55784f` | `dd7da6bf7e55784f` | 一致 |
-| case_d | `37b0aa9589e40094` | `37b0aa9589e40094` | 一致 |
+| case_a | `921fedbeb9e54589` | `921fedbeb9e54589` | 一致 |
+| case_b | `a4303960c497bd4a` | `a4303960c497bd4a` | 一致 |
+| case_c | `d734157398b0317c` | `d734157398b0317c` | 一致 |
+| case_d | `cafb5d4110686cf5` | `cafb5d4110686cf5` | 一致 |
 | case_e | `c8b6f4ca89c0babe` | `c8b6f4ca89c0babe` | 一致 |
 
 ## 3. 契约层 `/api/plan`（local 模式）
@@ -33,10 +33,10 @@
 
 | 样例 | 第一次 | 第二次 | 块数 | 结论 |
 |---|---|---|---|---|
-| case_a | `340f064d6a59d5b3` | `340f064d6a59d5b3` | 12 | 一致 |
-| case_b | `7f0aaf010a512a3a` | `7f0aaf010a512a3a` | 14 | 一致 |
-| case_c | `17a61f8035046d5a` | `17a61f8035046d5a` | 17 | 一致 |
-| case_d | `d3e9d2e7bd6fa27b` | `d3e9d2e7bd6fa27b` | 4 | 一致 |
+| case_a | `8bbdb9515f6e69a6` | `8bbdb9515f6e69a6` | 12 | 一致 |
+| case_b | `4cbc346feaaa00e7` | `4cbc346feaaa00e7` | 14 | 一致 |
+| case_c | `27c3dfc07cf5e959` | `27c3dfc07cf5e959` | 16 | 一致 |
+| case_d | `cf31e74620e37c63` | `cf31e74620e37c63` | 4 | 一致 |
 | case_e | `74b2cc03725dfd67` | `74b2cc03725dfd67` | 1 | 一致 |
 
 ## 4. 结论
