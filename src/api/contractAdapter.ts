@@ -6,6 +6,7 @@ import type {
   PlanView,
   ScheduleBlock,
   Task,
+  TaskStatus,
   ValidationStatus,
 } from '../types';
 
@@ -40,6 +41,35 @@ export function getBlockKey(
   block: Pick<ScheduleBlock, 'task_id' | 'date' | 'start_time'>,
 ): string {
   return `${block.task_id}#${block.date}#${block.start_time}`;
+}
+
+/** 契约状态值：pending 已统一为 todo；overdue 为派生值。 */
+function normalizeTaskStatus(value: unknown): TaskStatus | undefined {
+  if (value === 'pending') {
+    return 'todo';
+  }
+  if (
+    value === 'todo' ||
+    value === 'doing' ||
+    value === 'done' ||
+    value === 'overdue'
+  ) {
+    return value;
+  }
+  return undefined;
+}
+
+/** overdue 是派生值：未完成且截止时间已过。 */
+function deriveTaskStatus(
+  status: TaskStatus | undefined,
+  deadline?: string,
+): TaskStatus {
+  const value = status ?? 'todo';
+  if (value !== 'todo' || !deadline) {
+    return value;
+  }
+  const time = new Date(deadline).getTime();
+  return Number.isFinite(time) && time < Date.now() ? 'overdue' : value;
 }
 
 function buildDays(blocks: PlanBlockView[], tasks: Task[]): PlanDayView[] {
@@ -78,7 +108,14 @@ export function adaptPlanResponse(
   response: PlanResponse,
   overrides: Record<string, BlockOverride> = {},
 ): PlanView {
-  const tasksById = new Map(response.tasks.map((task) => [task.task_id, task]));
+  const tasks: Task[] = response.tasks.map((task) => {
+    const normalized = deriveTaskStatus(
+      normalizeTaskStatus(task.status),
+      task.deadline,
+    );
+    return normalized !== task.status ? { ...task, status: normalized } : task;
+  });
+  const tasksById = new Map(tasks.map((task) => [task.task_id, task]));
 
   const blocks: PlanBlockView[] = response.schedule_draft
     .map((block) => {
@@ -96,7 +133,12 @@ export function adaptPlanResponse(
         priority: task?.priority ?? 'medium',
         assumed: task?.assumed ?? false,
         deadline: task?.deadline ?? '',
-        status: block.status ?? task?.status ?? override.status ?? 'todo',
+        status: deriveTaskStatus(
+          normalizeTaskStatus(block.status) ??
+            normalizeTaskStatus(task?.status) ??
+            normalizeTaskStatus(override.status),
+          task?.deadline,
+        ),
         dependencyTitles: (task?.dependencies ?? []).map(
           (taskId) => tasksById.get(taskId)?.title ?? taskId,
         ),
@@ -115,7 +157,7 @@ export function adaptPlanResponse(
         left.start_time.localeCompare(right.start_time),
     );
 
-  const days = buildDays(blocks, response.tasks);
+  const days = buildDays(blocks, tasks);
 
   const unscheduledTasks = response.unscheduled;
   const hasUnscheduled = unscheduledTasks.length > 0;
@@ -143,7 +185,7 @@ export function adaptPlanResponse(
   return {
     days,
     blocks,
-    tasks: response.tasks,
+    tasks,
     unscheduledTasks,
     selectedDefaultKey: blocks[0]?.key ?? null,
     rangeLabel,

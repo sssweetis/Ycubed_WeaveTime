@@ -3,9 +3,11 @@
   BulbOutlined,
   CheckCircleFilled,
   ClockCircleOutlined,
+  EditOutlined,
   ExclamationCircleFilled,
   WarningFilled,
 } from '@ant-design/icons';
+import { Button } from 'antd';
 import type {
   PlanBlockView,
   Task,
@@ -23,6 +25,7 @@ interface ExplanationPanelProps {
   validationStatus: ValidationStatus;
   unscheduledTasks: UnscheduledTask[];
   needConfirmation: boolean;
+  onEditTask?: (task: Task) => void;
 }
 
 const statusText: Record<ValidationStatus, string> = {
@@ -76,6 +79,7 @@ export default function ExplanationPanel({
   validationStatus,
   unscheduledTasks,
   needConfirmation,
+  onEditTask,
 }: ExplanationPanelProps) {
   const task = block
     ? tasks.find((item) => item.task_id === block.task_id) ?? null
@@ -157,7 +161,19 @@ export default function ExplanationPanel({
 
           {task && (
             <div className="explain-section">
-              <h4>任务信息</h4>
+              <div className="explain-section-head">
+                <h4>任务信息</h4>
+                {onEditTask && (
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<EditOutlined />}
+                    onClick={() => onEditTask(task)}
+                  >
+                    编辑任务
+                  </Button>
+                )}
+              </div>
               <div className="meta-list">
                 <div className="meta-row">
                   <span>task_id</span>

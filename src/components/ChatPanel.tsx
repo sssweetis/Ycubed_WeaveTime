@@ -4,7 +4,7 @@ import {
   BugOutlined,
   CalendarOutlined,
   CopyOutlined,
-  PaperClipOutlined,
+  ReloadOutlined,
   SendOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
@@ -17,6 +17,7 @@ export interface ChatPlanSummary {
   unscheduledCount: number;
   validationText: string;
   confirmed: boolean;
+  stale?: boolean;
 }
 
 interface ChatPanelProps {
@@ -122,13 +123,18 @@ export default function ChatPanel({
                 <div className={`chat-bubble${message.isError ? ' is-error' : ''}`}>
                   {message.isError && (
                     <span className="chat-error-head">
-                      <WarningOutlined /> 请求失败
+                      <WarningOutlined /> 这次没有生成成功
                     </span>
                   )}
                   {message.text}
+                  {message.isError && (
+                    <span className="chat-error-hint">
+                      可以直接重试，或继续输入新的安排，对话不会中断。
+                    </span>
+                  )}
                   {message.isError && isLast && onRetry && (
                     <button type="button" className="retry-button" onClick={onRetry}>
-                      重试
+                      <ReloadOutlined /> 重新试一次
                     </button>
                   )}
                 </div>
@@ -160,7 +166,11 @@ export default function ChatPanel({
               <div className="chat-plan-head">
                 <strong>本周计划</strong>
                 <span>{planSummary.rangeLabel}</span>
-                {planSummary.confirmed && <em>已确认</em>}
+                {planSummary.stale ? (
+                  <em className="is-stale">计划已过期</em>
+                ) : (
+                  planSummary.confirmed && <em>已确认</em>
+                )}
               </div>
               <p>
                 {planSummary.taskCount} 个任务 · {planSummary.blockCount} 个计划块 ·{' '}
@@ -205,6 +215,9 @@ export default function ChatPanel({
                 )}
               </div>
             ))}
+            <p className="clarify-note">
+              回答后才会创建任务；当前回答不会写入计划或日历。
+            </p>
           </div>
         )}
 
@@ -250,9 +263,6 @@ export default function ChatPanel({
                 />
               </Tooltip>
             )}
-            <Tooltip title="线框阶段：附件解析待接入">
-              <Button type="text" icon={<PaperClipOutlined />} aria-label="添加附件" />
-            </Tooltip>
             <Button
               type="primary"
               icon={<SendOutlined />}

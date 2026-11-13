@@ -1,7 +1,10 @@
+import { useMemo } from 'react';
 import { Avatar, Button, Dropdown, Segmented } from 'antd';
 import {
   DeleteOutlined,
   PlusOutlined,
+  PushpinFilled,
+  PushpinOutlined,
   SettingOutlined,
   UserOutlined,
 } from '@ant-design/icons';
@@ -14,11 +17,13 @@ interface ChatSidebarProps {
   activeId: string | null;
   mode: PlanMode;
   profile: UserProfile;
+  pinnedIds: string[];
   variant?: 'desktop' | 'mobile';
   onModeChange: (mode: PlanMode) => void;
   onNewChat: () => void;
   onSelect: (conversation: MockConversation) => void;
   onDeleteConversation?: (conversation: MockConversation) => void;
+  onTogglePin: (conversation: MockConversation) => void;
   onClearConversation?: () => void;
   onClearAllConversations?: () => void;
   onOpenSettings?: () => void;
@@ -26,54 +31,171 @@ interface ChatSidebarProps {
   emptyText?: string;
 }
 
+type GroupKey = 'today' | 'yesterday' | 'week' | 'month';
+
+const GROUP_ORDER: GroupKey[] = ['today', 'yesterday', 'week', 'month'];
+
+const GROUP_LABEL: Record<GroupKey, string> = {
+  today: '今天',
+  yesterday: '昨天',
+  week: '最近一周',
+  month: '以前一个月',
+};
+
+function startOfDay(value: Date): number {
+  return new Date(
+    value.getFullYear(),
+    value.getMonth(),
+    value.getDate(),
+  ).getTime();
+}
+
+/** 历史记录的时间来源：优先 updatedAt，其次兼容 Mock 数据的 time 文案。 */
+function conversationDate(conversation: MockConversation): Date | null {
+  if (conversation.updatedAt && Number.isFinite(conversation.updatedAt)) {
+    return new Date(conversation.updatedAt);
+  }
+
+  const time = conversation.time?.trim() ?? '';
+  if (!time) {
+    return null;
+  }
+  if (time === '今天' || time === '刚刚') {
+    return new Date();
+  }
+  if (time === '昨天') {
+    const value = new Date();
+    value.setDate(value.getDate() - 1);
+    return value;
+  }
+
+  const match = /^(\d{1,2})\/(\d{1,2})$/.exec(time);
+  if (match) {
+    const now = new Date();
+    const value = new Date(
+      now.getFullYear(),
+      Number(match[1]) - 1,
+      Number(match[2]),
+    );
+    if (value.getTime() > now.getTime()) {
+      value.setFullYear(value.getFullYear() - 1);
+    }
+    return value;
+  }
+
+  return null;
+}
+
+function conversationGroup(conversation: MockConversation): GroupKey {
+  const date = conversationDate(conversation);
+  if (!date) {
+    return 'month';
+  }
+  const diffDays = Math.round(
+    (startOfDay(new Date()) - startOfDay(date)) / 86400000,
+  );
+  if (diffDays <= 0) {
+    return 'today';
+  }
+  if (diffDays === 1) {
+    return 'yesterday';
+  }
+  if (diffDays <= 7) {
+    return 'week';
+  }
+  return 'month';
+}
+
 export default function ChatSidebar({
   conversations,
   activeId,
   mode,
   profile,
+  pinnedIds,
   variant = 'desktop',
   onModeChange,
   onNewChat,
   onSelect,
   onDeleteConversation,
+  onTogglePin,
   onClearConversation,
   onClearAllConversations,
   onOpenSettings,
   onEditProfile,
   emptyText,
 }: ChatSidebarProps) {
-  const renderConversation = (conversation: MockConversation) => (
-    <li key={conversation.id}>
-      <div
-        className={`conversation-item${
-          activeId === conversation.id ? ' is-active' : ''
-        }`}
-      >
-        <button
-          type="button"
-          className="conversation-main"
-          onClick={() => onSelect(conversation)}
-          aria-current={activeId === conversation.id ? 'true' : undefined}
-        >
-          <span>
-            <strong>{conversation.title}</strong>
-          </span>
-        </button>
-        <button
-          type="button"
-          className="conversation-delete"
-          onClick={(event) => {
-            event.stopPropagation();
-            onDeleteConversation?.(conversation);
-          }}
-          aria-label="删除历史记录"
-          title="删除历史记录"
-        >
-          <DeleteOutlined />
-        </button>
-      </div>
-    </li>
+  const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+
+  const pinned = useMemo(
+    () => conversations.filter((conversation) => pinnedSet.has(conversation.id)),
+    [conversations, pinnedSet],
   );
+
+  const groups = useMemo(() => {
+    const buckets: Record<GroupKey, MockConversation[]> = {
+      today: [],
+      yesterday: [],
+      week: [],
+      month: [],
+    };
+    conversations
+      .filter((conversation) => !pinnedSet.has(conversation.id))
+      .forEach((conversation) => {
+        buckets[conversationGroup(conversation)].push(conversation);
+      });
+    return GROUP_ORDER.map((key) => ({ key, items: buckets[key] })).filter(
+      (group) => group.items.length > 0,
+    );
+  }, [conversations, pinnedSet]);
+
+  const renderConversation = (conversation: MockConversation) => {
+    const isPinned = pinnedSet.has(conversation.id);
+    return (
+      <li key={conversation.id}>
+        <div
+          className={`conversation-item${
+            activeId === conversation.id ? ' is-active' : ''
+          }${isPinned ? ' is-pinned' : ''}`}
+        >
+          <button
+            type="button"
+            className="conversation-main"
+            onClick={() => onSelect(conversation)}
+            aria-current={activeId === conversation.id ? 'true' : undefined}
+          >
+            <span>
+              <strong>{conversation.title}</strong>
+              <em>{conversation.preview}</em>
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`conversation-pin${isPinned ? ' is-pinned' : ''}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onTogglePin(conversation);
+            }}
+            aria-label={isPinned ? '取消置顶' : '置顶会话'}
+            title={isPinned ? '取消置顶' : '置顶会话'}
+          >
+            {isPinned ? <PushpinFilled /> : <PushpinOutlined />}
+          </button>
+          <button
+            type="button"
+            className="conversation-delete"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDeleteConversation?.(conversation);
+            }}
+            aria-label="删除历史记录"
+            title="删除历史记录"
+          >
+            <DeleteOutlined />
+          </button>
+        </div>
+      </li>
+    );
+  };
 
   return (
     <aside
@@ -108,21 +230,25 @@ export default function ChatSidebar({
           <span>新对话会自动保存在本地</span>
         </div>
       ) : (
-        <>
-      <div className="sidebar-section">
-        <p className="sidebar-section-title">今天</p>
-        <ul className="conversation-list">
-          {conversations.slice(0, 1).map(renderConversation)}
-        </ul>
-      </div>
+        <div className="sidebar-groups">
+          {pinned.length > 0 && (
+            <div className="sidebar-section">
+              <p className="sidebar-section-title is-pinned">
+                <PushpinFilled /> 置顶
+              </p>
+              <ul className="conversation-list">{pinned.map(renderConversation)}</ul>
+            </div>
+          )}
 
-      <div className="sidebar-section sidebar-history">
-        <p className="sidebar-section-title">最近</p>
-        <ul className="conversation-list">
-          {conversations.slice(1).map(renderConversation)}
-        </ul>
-      </div>
-        </>
+          {groups.map((group) => (
+            <div className="sidebar-section" key={group.key}>
+              <p className="sidebar-section-title">{GROUP_LABEL[group.key]}</p>
+              <ul className="conversation-list">
+                {group.items.map(renderConversation)}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="sidebar-footer">

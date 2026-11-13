@@ -95,6 +95,8 @@ export interface PlanResponse {
   unscheduled: UnscheduledTask[];
   validation_result: ValidationResult;
   need_confirmation: boolean;
+  /** GET /api/plan 与 /api/calendar 可能返回：计划已因任务变更而过期。 */
+  plan_stale?: boolean;
 }
 
 /** 前端展示模型：全部由 PlanResponse 派生，不引入契约外字段。 */

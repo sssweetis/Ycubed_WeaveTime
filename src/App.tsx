@@ -20,7 +20,11 @@ import TaskListDrawer from './components/TaskListDrawer';
 import AgentTrace from './components/AgentTrace';
 import ProfileModal from './components/ProfileModal';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
-import { RealPlanApiError, requestRealPlan } from './api/realPlanApi';
+import {
+  RealPlanApiError,
+  fetchPlanState,
+  requestRealPlan,
+} from './api/realPlanApi';
 import { adaptPlanResponse } from './api/contractAdapter';
 import {
   demoPlanResponse,
@@ -32,8 +36,10 @@ import type { UserProfile } from './data/profileStore';
 import {
   loadConversations,
   loadHiddenConversationIds,
+  loadPinnedConversationIds,
   saveConversations,
   saveHiddenConversationIds,
+  savePinnedConversationIds,
 } from './data/conversationStore';
 import { mockBlockState } from './data/mockCardState';
 import type {
@@ -171,6 +177,9 @@ export default function App() {
   const [hiddenConversationIds, setHiddenConversationIds] = useState<string[]>(
     () => loadHiddenConversationIds(),
   );
+  const [pinnedConversationIds, setPinnedConversationIds] = useState<string[]>(
+    () => loadPinnedConversationIds(),
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pendingTimeIntent, setPendingTimeIntent] = useState<{ text: string } | null>(
     null,
@@ -187,9 +196,19 @@ export default function App() {
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmedKeys, setConfirmedKeys] = useState<string[]>([]);
-  const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<{
+    date: string;
+    key: string;
+    nonce: number;
+  } | null>(null);
+  const [editTarget, setEditTarget] = useState<Task | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDeadline, setEditDeadline] = useState<Dayjs>(() => dayjs());
+  const [editPriority, setEditPriority] = useState<Priority>('medium');
   const [mode, setMode] = useState<PlanMode>('mock');
+  const [planStale, setPlanStale] = useState(false);
   const [taskListOpen, setTaskListOpen] = useState(false);
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -417,7 +436,6 @@ export default function App() {
       setTraceStep(-1);
       setTraceRunning(false);
       setTraceError(false);
-      setApiError(null);
       setLastFailedText(null);
       persistConversation(conversationId, nextMessages, nextResponse);
       return;
@@ -425,7 +443,6 @@ export default function App() {
 
     startTrace(mode === 'real');
     setPending(true);
-    setApiError(null);
 
     // 新一轮请求开始后，上一轮的追问立即失效，避免错误态下旧问题再次弹出。
     setResponse((previous) =>
@@ -447,15 +464,27 @@ export default function App() {
               bypassError: options?.bypassError,
             });
 
+      const hasClarify = nextResponse.clarifying_questions.length > 0;
+      // clarify 阶段只更新追问，不把返回内容当作新任务写进计划。
+      const appliedResponse: PlanResponse = hasClarify
+        ? {
+            ...currentResponse,
+            assistant_message: nextResponse.assistant_message,
+            clarifying_questions: nextResponse.clarifying_questions,
+            need_confirmation: false,
+            plan_stale: currentResponse.plan_stale,
+          }
+        : nextResponse;
+
       const previousKeys = new Set(
         currentPlan.blocks.map((block) => block.key),
       );
-      const nextPlan = adaptPlanResponse(nextResponse, blockOverrides);
-      const newBlock = nextPlan.blocks.find(
-        (block) => !previousKeys.has(block.key),
-      );
+      const nextPlan = adaptPlanResponse(appliedResponse, blockOverrides);
+      const newBlock = hasClarify
+        ? undefined
+        : nextPlan.blocks.find((block) => !previousKeys.has(block.key));
 
-      setResponse(nextResponse);
+      setResponse(appliedResponse);
       const agentMessage: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'agent',
@@ -463,15 +492,30 @@ export default function App() {
       };
       const nextMessages = [...baseMessages, agentMessage];
       setMessages(nextMessages);
-      persistConversation(conversationId, nextMessages, nextResponse);
+      persistConversation(conversationId, nextMessages, appliedResponse);
       if (newBlock) {
         setSelectedKey(newBlock.key);
       }
-      setConfirmedKeys([]);
-      setNotice('');
+      if (hasClarify) {
+        // 追问期间保持上一版计划与确认状态，不新建任务。
+        if (confirmedKeys.length > 0) {
+          persistConfirmation(confirmedKeys);
+        }
+        setNotice('已收到追问：回答后才会创建任务，当前不会写入计划。');
+      } else {
+        setConfirmedKeys([]);
+        setPlanStale(Boolean(nextResponse.plan_stale));
+        setNotice('');
+      }
       setLastFailedText(null);
+      setLastSyncedAt(hasClarify ? lastSyncedAt : Date.now());
       setTraceError(false);
-      if (nextPlan.validationStatus === 'fail') {
+      if (hasClarify) {
+        traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+        traceTimers.current = [];
+        setTraceStep(2);
+        setTraceRunning(false);
+      } else if (nextPlan.validationStatus === 'fail') {
         traceTimers.current.forEach((timer) => window.clearTimeout(timer));
         traceTimers.current = [];
         setTraceStep(3);
@@ -492,7 +536,6 @@ export default function App() {
         error instanceof MockApiError || error instanceof RealPlanApiError
           ? error.message
           : '网络开小差了：请求没有成功，请稍后重试。';
-      setApiError(message);
       setLastFailedText(trimmed);
       // 错误态只展示错误本身，不保留上一轮追问。
       setResponse((previous) => ({
@@ -520,7 +563,6 @@ export default function App() {
 
     // 模拟错误不是真实需求：重试时只恢复页面，不拿“模拟报错”去生成计划或追问。
     if (simulatedErrorPattern.test(lastFailedText)) {
-      setApiError(null);
       setLastFailedText(null);
       setTraceError(false);
       setTraceStep(-1);
@@ -569,8 +611,8 @@ export default function App() {
     setTraceStep(-1);
     setTraceRunning(false);
     setTraceError(false);
-    setApiError(null);
     setLastFailedText(null);
+    setLastSyncedAt(null);
     setNotice('');
     setTaskListOpen(false);
     setAddTaskOpen(false);
@@ -579,6 +621,8 @@ export default function App() {
     setPlanDrawerOpen(false);
     setMobileNavOpen(false);
     setPendingTimeIntent(null);
+    setJumpTarget(null);
+    setPlanStale(false);
   };
 
   const handleNewChat = () => {
@@ -597,6 +641,18 @@ export default function App() {
       setResponse(conversation.response);
       setBlockOverrides({});
       setSelectedKey(restoredPlan.selectedDefaultKey);
+      const firstBlock =
+        restoredPlan.blocks.find(
+          (block) => block.key === restoredPlan.selectedDefaultKey,
+        ) ?? restoredPlan.blocks[0];
+      if (firstBlock) {
+        setJumpTarget({
+          date: firstBlock.date,
+          key: firstBlock.key,
+          nonce: Date.now(),
+        });
+      }
+      setLastSyncedAt(conversation.updatedAt ?? Date.now());
       setConfirmedKeys(
         conversation.confirmedKeys ??
           (conversation.confirmed
@@ -632,6 +688,14 @@ export default function App() {
       saveConversations(next);
       return next;
     });
+    setPinnedConversationIds((previous) => {
+      if (!previous.includes(id)) {
+        return previous;
+      }
+      const next = previous.filter((item) => item !== id);
+      savePinnedConversationIds(next);
+      return next;
+    });
     setHiddenConversationIds((previous) => {
       if (previous.includes(id)) {
         return previous;
@@ -640,6 +704,21 @@ export default function App() {
       saveHiddenConversationIds(next);
       return next;
     });
+  };
+
+  const handleTogglePin = (conversation: MockConversation) => {
+    setPinnedConversationIds((previous) => {
+      const next = previous.includes(conversation.id)
+        ? previous.filter((item) => item !== conversation.id)
+        : [...previous, conversation.id];
+      savePinnedConversationIds(next);
+      return next;
+    });
+    setNotice(
+      pinnedConversationIds.includes(conversation.id)
+        ? `已取消置顶「${conversation.title}」。`
+        : `已置顶「${conversation.title}」，可在左侧置顶分组快速找到。`,
+    );
   };
 
   const handleDeleteConversation = (conversation: MockConversation) => {
@@ -662,6 +741,8 @@ export default function App() {
     mockConversations.forEach((conversation) => hidden.add(conversation.id));
     setStoredConversations([]);
     saveConversations([]);
+    setPinnedConversationIds([]);
+    savePinnedConversationIds([]);
     const next = [...hidden];
     setHiddenConversationIds(next);
     saveHiddenConversationIds(next);
@@ -765,9 +846,12 @@ export default function App() {
       [key]: { status: 'todo' },
     }));
     setSelectedKey(key);
+    setJumpTarget({ date, key, nonce: Date.now() });
     setAddTaskOpen(false);
     setConfirmedKeys([]);
     persistConfirmation([]);
+    setLastSyncedAt(Date.now());
+    setPlanStale(true);
     setNotice(`已新增任务「${title}」：${date} ${timeRange.start}–${timeRange.end}`);
     resetTaskForm();
   };
@@ -793,6 +877,7 @@ export default function App() {
     }));
     setConfirmedKeys([]);
     persistConfirmation([]);
+    setLastSyncedAt(Date.now());
     setNotice(
       `已${nextStatus === 'done' ? '完成' : '恢复'}任务「${block.taskTitle}」`,
     );
@@ -841,6 +926,8 @@ export default function App() {
     setDeleteTarget(null);
     setConfirmedKeys([]);
     persistConfirmation([]);
+    setLastSyncedAt(Date.now());
+    setPlanStale(true);
     setNotice(`已删除任务「${taskTitle}」及其全部计划块。`);
   };
 
@@ -910,12 +997,104 @@ export default function App() {
       [key]: { status: 'todo' },
     }));
     setSelectedKey(key);
+    setJumpTarget({ date, key, nonce: Date.now() });
     setAdjustTarget(null);
     setConfirmedKeys([]);
     persistConfirmation([]);
+    setLastSyncedAt(Date.now());
+    setPlanStale(true);
     setNotice(
       `已调整「${task.title}」为 ${adjustHours} 小时，并重新排入 ${date} ${start}–${end}。`,
     );
+  };
+
+  const refreshPlanStale = () => {
+    if (mode !== 'real') {
+      return;
+    }
+    const weekStart = plan.days[0]?.date ?? dayjs().format('YYYY-MM-DD');
+    void fetchPlanState(weekStart).then((state) => {
+      if (state?.planStale) {
+        setPlanStale(true);
+      }
+    });
+  };
+
+  const openPlanDrawer = () => {
+    setPlanDrawerOpen(true);
+    refreshPlanStale();
+  };
+
+  const handleLocateTask = (taskId: string) => {
+    const block = plan.blocks.find((item) => item.task_id === taskId);
+    if (!block) {
+      setNotice('这个任务还没有排入日历，可以先调整计划或重新生成。');
+      return;
+    }
+    setSelectedKey(block.key);
+    setJumpTarget({ date: block.date, key: block.key, nonce: Date.now() });
+    setTaskListOpen(false);
+    openPlanDrawer();
+    setNotice(
+      `已定位到「${block.taskTitle}」：${block.date} ${block.start_time}–${block.end_time}。`,
+    );
+  };
+
+  const openTaskEditor = (task: Task) => {
+    setEditTarget(task);
+    setEditTitle(task.title);
+    setEditDeadline(dayjs(task.deadline));
+    setEditPriority(task.priority);
+  };
+
+  const handleSaveTaskEdit = () => {
+    if (!editTarget) {
+      return;
+    }
+    const title = editTitle.trim();
+    if (!title) {
+      return;
+    }
+    const deadline = editDeadline.second(0).format('YYYY-MM-DDTHH:mm:00+08:00');
+    const nextResponse: PlanResponse = {
+      ...response,
+      tasks: response.tasks.map((task) =>
+        task.task_id === editTarget.task_id
+          ? { ...task, title, deadline, priority: editPriority }
+          : task,
+      ),
+      validation_result: {
+        status: 'not_run',
+        reason: '编辑任务后尚未重新校验。',
+        errors: [],
+        warnings: [],
+      },
+      need_confirmation: true,
+    };
+    setResponse(nextResponse);
+    setConfirmedKeys([]);
+    if (activeConversationId) {
+      persistConversation(activeConversationId, messages, nextResponse);
+    }
+    persistConfirmation([]);
+    setLastSyncedAt(Date.now());
+    setPlanStale(true);
+    setEditTarget(null);
+    setNotice(`已更新任务「${title}」，请重新确认写入。`);
+  };
+
+  const handleRegenerate = () => {
+    if (pending) {
+      return;
+    }
+    const lastUser = [...messages]
+      .reverse()
+      .find((message) => message.role === 'user' && !message.isError);
+    if (!lastUser) {
+      setNotice('还没有可重新生成的需求：先在对话里描述一次安排。');
+      return;
+    }
+    void send(lastUser.text, { appendUser: false, bypassError: true });
   };
 
   const statusText = validationLabel[plan.validationStatus];
@@ -932,11 +1111,16 @@ export default function App() {
     .join('、');
 
   const chatStarted = view === 'workspace';
+  const todayIso = dayjs().format('YYYY-MM-DD');
   const activeConversation =
     visibleConversations.find((item) => item.id === activeConversationId) ??
     storedConversations.find((item) => item.id === activeConversationId);
 
   const confirmPlan = () => {
+    if (planStale) {
+      setNotice('计划已过期，请先重新生成再确认写入。');
+      return;
+    }
     const keys = plan.blocks.map((block) => block.key);
     setConfirmedKeys(keys);
     persistConfirmation(keys);
@@ -958,10 +1142,12 @@ export default function App() {
         activeId={activeConversationId}
         mode={mode}
         profile={profile}
+        pinnedIds={pinnedConversationIds}
         onModeChange={handleModeChange}
         onNewChat={handleNewChat}
         onSelect={handleSelectConversation}
         onDeleteConversation={handleDeleteConversation}
+        onTogglePin={handleTogglePin}
         onClearConversation={handleClearConversation}
         onClearAllConversations={handleClearAllConversations}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -995,7 +1181,7 @@ export default function App() {
               <Button
                 icon={<CalendarOutlined />}
                 className="plan-toggle"
-                onClick={() => setPlanDrawerOpen(true)}
+                onClick={openPlanDrawer}
                 aria-label="查看本周计划"
               >
                 本周计划
@@ -1041,26 +1227,18 @@ export default function App() {
                 </div>
               )}
 
-              {apiError && (
-                <div className="api-error-bar" role="alert">
+              {planStale && (
+                <div className="plan-stale-bar" role="status">
                   <WarningOutlined />
-                  <span className="api-error-text">{apiError}</span>
-                  {lastFailedText && (
-                    <Button size="small" onClick={retryLastRequest}>
-                      重试
-                    </Button>
-                  )}
-                  <button
-                    type="button"
-                    className="notice-close"
-                    onClick={() => {
-                      setApiError(null);
-                      setLastFailedText(null);
-                    }}
-                    aria-label="关闭错误提示"
+                  <span>计划已过期，请重新生成。</span>
+                  <Button
+                    size="small"
+                    loading={pending}
+                    disabled={pending}
+                    onClick={handleRegenerate}
                   >
-                    <CloseOutlined />
-                  </button>
+                    重新生成
+                  </Button>
                 </div>
               )}
 
@@ -1078,7 +1256,7 @@ export default function App() {
                     >
                       调整计划
                     </Button>
-                    <Button size="small" onClick={() => setPlanDrawerOpen(true)}>
+                    <Button size="small" onClick={openPlanDrawer}>
                       查看计划
                     </Button>
                   </div>
@@ -1097,8 +1275,9 @@ export default function App() {
                   unscheduledCount: unplacedCount,
                   validationText: statusText,
                   confirmed: allConfirmed,
+                  stale: planStale,
                 }}
-                onOpenPlan={() => setPlanDrawerOpen(true)}
+                onOpenPlan={openPlanDrawer}
                 onSend={(text) => void send(text)}
                 onRetry={lastFailedText ? retryLastRequest : undefined}
               />
@@ -1119,9 +1298,11 @@ export default function App() {
           <div className="plan-drawer-title">
             <span>本周计划</span>
             <em>计划范围 {plan.rangeLabel}</em>
-            <span className={`plan-drawer-state${unplacedCount > 0 ? ' is-warn' : ''}`}>
-              {allConfirmed ? '已确认' : '待确认'} · {statusText}
-              {unplacedCount > 0 ? ` · 未排 ${unplacedCount}` : ''}
+            <span className={`plan-drawer-state${unplacedCount > 0 || planStale ? ' is-warn' : ''}`}>
+              {planStale
+                ? '计划已过期 · 请重新生成'
+                : `${allConfirmed ? '已确认' : '待确认'} · ${statusText}`}
+              {!planStale && unplacedCount > 0 ? ` · 未排 ${unplacedCount}` : ''}
             </span>
           </div>
         }
@@ -1137,26 +1318,22 @@ export default function App() {
             </Button>
             <Button
               icon={<ReloadOutlined />}
-              onClick={() =>
-                setNotice(
-                  mode === 'mock'
-                    ? 'Mock 模式：重新生成应由后端适配层触发，前端不伪造新计划或校验结果。'
-                    : '真实模式：请重新发送需求，由后端适配层重新生成计划。',
-                )
-              }
+              loading={pending}
+              disabled={pending}
+              onClick={handleRegenerate}
             >
               重新生成
             </Button>
             <Button
               type="primary"
               icon={<CheckOutlined />}
-              disabled={allConfirmed}
+              disabled={allConfirmed || planStale}
               onClick={() => {
                 confirmPlan();
                 setPlanDrawerOpen(false);
               }}
             >
-              {allConfirmed ? '已确认' : '确认写入'}
+              {planStale ? '计划已过期' : allConfirmed ? '已确认' : '确认写入'}
             </Button>
           </div>
 
@@ -1203,10 +1380,15 @@ export default function App() {
 
           <div className="plan-drawer-grid">
             <WeekPlanBoard
-              key={selectedKey ?? 'empty-week'}
+              key={jumpTarget?.nonce ?? 'week-plan'}
               days={plan.days}
-              today={plan.today}
+              today={mode === 'mock' ? plan.today : todayIso}
               isReal={mode === 'real'}
+              pending={pending}
+              lastSyncedAt={lastSyncedAt}
+              jumpDate={jumpTarget?.date ?? null}
+              jumpKey={jumpTarget?.key ?? null}
+              jumpNonce={jumpTarget?.nonce ?? 0}
               selectedKey={selectedKey}
               confirmedKeys={confirmedKeys}
               onSelect={handleSelect}
@@ -1221,6 +1403,7 @@ export default function App() {
               validationStatus={plan.validationStatus}
               unscheduledTasks={plan.unscheduledTasks}
               needConfirmation={plan.needConfirmation}
+              onEditTask={openTaskEditor}
             />
           </div>
         </div>
@@ -1241,6 +1424,7 @@ export default function App() {
           activeId={activeConversationId}
           mode={mode}
           profile={profile}
+          pinnedIds={pinnedConversationIds}
           onModeChange={handleModeChange}
           onNewChat={handleNewChat}
           onSelect={(conversation) => {
@@ -1248,6 +1432,7 @@ export default function App() {
             setMobileNavOpen(false);
           }}
           onDeleteConversation={handleDeleteConversation}
+          onTogglePin={handleTogglePin}
           onClearConversation={handleClearConversation}
           onClearAllConversations={handleClearAllConversations}
           onOpenSettings={() => {
@@ -1264,6 +1449,12 @@ export default function App() {
         onClose={() => setTaskListOpen(false)}
         tasks={plan.tasks}
         unscheduledTasks={plan.unscheduledTasks}
+        blocks={plan.blocks}
+        pending={pending}
+        lastSyncedAt={lastSyncedAt}
+        onLocateTask={handleLocateTask}
+        onEditTask={openTaskEditor}
+        onRefresh={handleRegenerate}
       />
 
       <ProfileModal
@@ -1352,6 +1543,60 @@ export default function App() {
               style={{ width: '100%' }}
             />
           </label>
+        </div>
+      </Modal>
+
+      <Modal
+        title="编辑任务"
+        open={Boolean(editTarget)}
+        onCancel={() => setEditTarget(null)}
+        onOk={handleSaveTaskEdit}
+        okText="保存修改"
+        cancelText="取消"
+        okButtonProps={{ disabled: !editTitle.trim() }}
+      >
+        <div className="task-form">
+          <label>
+            <span>任务名</span>
+            <Input
+              value={editTitle}
+              onChange={(event) => setEditTitle(event.target.value)}
+              placeholder="例：整理比赛材料"
+              maxLength={40}
+            />
+          </label>
+          <label>
+            <span>截止时间</span>
+            <DatePicker
+              value={editDeadline}
+              onChange={(value) => {
+                if (value) {
+                  setEditDeadline(value);
+                }
+              }}
+              showTime={{ format: 'HH:mm' }}
+              format="YYYY-MM-DD HH:mm"
+              allowClear={false}
+              style={{ width: '100%' }}
+            />
+          </label>
+          <label>
+            <span>优先级</span>
+            <Select
+              value={editPriority}
+              onChange={(value: Priority) => setEditPriority(value)}
+              options={[
+                { value: 'low', label: '低' },
+                { value: 'medium', label: '中' },
+                { value: 'high', label: '高' },
+                { value: 'urgent', label: '紧急' },
+              ]}
+              style={{ width: '100%' }}
+            />
+          </label>
+          <p className="adjust-hint">
+            修改后会重置校验状态和确认状态，需要重新确认写入。
+          </p>
         </div>
       </Modal>
 

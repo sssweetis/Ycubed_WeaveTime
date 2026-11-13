@@ -21,17 +21,6 @@ export default function WelcomeScreen({ onSend, isReal = false }: WelcomeScreenP
     setDraft('');
   };
 
-  const fillSuggestion = (text: string) => {
-    setDraft(text);
-    window.requestAnimationFrame(() => {
-      const node = composerRef.current?.querySelector('textarea');
-      if (node) {
-        node.focus();
-        node.setSelectionRange(text.length, text.length);
-      }
-    });
-  };
-
   return (
     <main className="welcome-view">
       <div className="welcome-inner">
@@ -74,16 +63,19 @@ export default function WelcomeScreen({ onSend, isReal = false }: WelcomeScreenP
         </div>
 
         <div className="welcome-suggestions">
-          {samplePrompts.map((prompt) => (
-            <button
-              type="button"
-              key={prompt}
-              className="suggestion-chip"
-              onClick={() => fillSuggestion(prompt)}
-            >
-              {prompt}
-            </button>
-          ))}
+          <p>点一下示例，直接生成计划</p>
+          <div>
+            {samplePrompts.map((prompt) => (
+              <button
+                type="button"
+                key={prompt}
+                className="suggestion-chip"
+                onClick={() => submit(prompt)}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
         </div>
 
         {!isReal && (

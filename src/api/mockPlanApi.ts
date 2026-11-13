@@ -234,7 +234,7 @@ function questionForMissingTask(): ClarifyingQuestion {
 
 function hasSubstantiveTask(text: string): boolean {
   const core = text
-    .replace(/[0-9，。！？、,.!?：:；;\"“”‘’\-—…（）()【】\[\]]/g, '')
+    .replace(/[0-9，。！？、,.!?：:；;"“”‘’\-—…（）()【】[\]]/g, '')
     .replace(/今天|明天|后天|今晚|明晚|上午|下午|晚上|傍晚|中午|早上|预计|大概|左右|开始|结束/g, '')
     .replace(/星期[一二三四五六日天]|周[一二三四五六日天]/g, '')
     .replace(/[零一二三四五六七八九十\d]+点|[零一二三四五六七八九十\d]+分钟|[零一二三四五六七八九十\d]+个?小时/g, '')

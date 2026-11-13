@@ -1,9 +1,16 @@
-import { useState } from 'react';
-import { CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined, WarningFilled } from '@ant-design/icons';
-import { Button, DatePicker } from 'antd';
+import { useEffect, useState } from 'react';
+import {
+  CalendarOutlined,
+  CheckCircleOutlined,
+  LeftOutlined,
+  PlusOutlined,
+  RightOutlined,
+  WarningFilled,
+} from '@ant-design/icons';
+import { Button, DatePicker, Spin } from 'antd';
 import dayjs from 'dayjs';
 import DeadlineCountdown from './DeadlineCountdown';
-import type { PlanBlockView, PlanDayView, Priority, TaskStatus } from '../types';
+import type { PlanBlockView, PlanDayView, TaskStatus } from '../types';
 
 interface WeekPlanBoardProps {
   days: PlanDayView[];
@@ -11,30 +18,22 @@ interface WeekPlanBoardProps {
   selectedKey: string | null;
   confirmedKeys: string[];
   isReal?: boolean;
+  pending?: boolean;
+  lastSyncedAt?: number | null;
+  jumpDate?: string | null;
+  jumpKey?: string | null;
+  jumpNonce?: number;
   onSelect: (block: PlanBlockView) => void;
   onAddTask: () => void;
   onToggleComplete: (block: PlanBlockView) => void;
   onDelete: (block: PlanBlockView) => void;
 }
 
-const confidenceLabel: Record<PlanBlockView['confidence'], string> = {
-  high: '高置信',
-  medium: '中置信',
-  low: '低置信',
-};
-
 const statusLabel: Record<TaskStatus, string> = {
   todo: '待办',
   doing: '进行中',
   done: '已完成',
   overdue: '已超时',
-};
-
-const priorityLabel: Record<Priority, string> = {
-  low: '低优先级',
-  medium: '中优先级',
-  high: '高优先级',
-  urgent: '紧急',
 };
 
 function toMinutes(time: string): number {
@@ -60,14 +59,6 @@ function addDays(date: string, days: number): string {
   ).padStart(2, '0')}`;
 }
 
-/** 把任意日期归一到所在周的周一。 */
-function mondayOf(date: string): string {
-  const value = new Date(`${date}T00:00:00`);
-  const weekday = value.getDay();
-  const offset = weekday === 0 ? -6 : 1 - weekday;
-  return addDays(date, offset);
-}
-
 function shortDate(date: string): string {
   const [, month, day] = date.split('-');
   return `${month}/${day}`;
@@ -77,12 +68,28 @@ function weekdayLabel(date: string): string {
   return WEEKDAY_LABELS[new Date(`${date}T00:00:00`).getDay()];
 }
 
+function sortBlocks(blocks: PlanBlockView[]): PlanBlockView[] {
+  return [...blocks].sort((left, right) => {
+    const leftDone = left.status === 'done' ? 1 : 0;
+    const rightDone = right.status === 'done' ? 1 : 0;
+    if (leftDone !== rightDone) {
+      return leftDone - rightDone;
+    }
+    return left.start_time.localeCompare(right.start_time);
+  });
+}
+
 export default function WeekPlanBoard({
   days,
   today,
   selectedKey,
   confirmedKeys,
   isReal = false,
+  pending = false,
+  lastSyncedAt = null,
+  jumpDate = null,
+  jumpKey = null,
+  jumpNonce = 0,
   onSelect,
   onAddTask,
   onToggleComplete,
@@ -96,12 +103,24 @@ export default function WeekPlanBoard({
       .map((day) => [day.date, day.deadline] as const),
   );
 
-  const [weekStart, setWeekStart] = useState(() => {
-    const selected = days
-      .flatMap((day) => day.blocks)
-      .find((block) => block.key === selectedKey);
-    return mondayOf(selected?.date ?? today);
-  });
+  // Mock 演示沿用演示数据的“今天”，真实模式使用真实当天。
+  const realToday = today || dayjs().format('YYYY-MM-DD');
+  const [weekStart, setWeekStart] = useState(() =>
+    addDays(jumpDate ?? realToday, -3),
+  );
+
+  useEffect(() => {
+    if (!jumpKey) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const node = document.querySelector(
+        `[data-block-key="${jumpKey}"]`,
+      ) as HTMLElement | null;
+      node?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [jumpKey, jumpNonce]);
 
   const weekDays: PlanDayView[] = Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekStart, index);
@@ -109,7 +128,7 @@ export default function WeekPlanBoard({
       date,
       label: weekdayLabel(date),
       shortDate: shortDate(date),
-      blocks: allBlocks.filter((block) => block.date === date),
+      blocks: sortBlocks(allBlocks.filter((block) => block.date === date)),
       deadline: deadlineByDate.get(date),
     };
   });
@@ -117,6 +136,21 @@ export default function WeekPlanBoard({
   const conflictBlocks = weekDays
     .flatMap((day) => day.blocks)
     .filter((block) => block.hasConflict);
+
+  const outsideBlocks = allBlocks.filter(
+    (block) => block.date < weekDays[0].date || block.date > weekDays[6].date,
+  );
+  const nearestOutside = outsideBlocks.reduce<PlanBlockView | null>(
+    (nearest, block) =>
+      !nearest || block.date < nearest.date ? block : nearest,
+    null,
+  );
+
+  const syncLabel = pending
+    ? '正在刷新计划…'
+    : lastSyncedAt
+      ? `已同步 · ${dayjs(lastSyncedAt).format('HH:mm')}`
+      : '尚未生成';
 
   return (
     <section className="panel plan-panel" aria-labelledby="plan-title">
@@ -126,14 +160,10 @@ export default function WeekPlanBoard({
           <h2 id="plan-title">周计划区</h2>
         </div>
         <div className="plan-head-actions">
-          <div className="legend" aria-label="图例">
-            <span>
-              <i className="dot dot-task" /> 硬约束任务
-            </span>
-            <span>
-              <i className="dot dot-soft" /> 软约束任务
-            </span>
-          </div>
+          <span className={`week-sync${pending ? ' is-pending' : ''}`}>
+            {pending && <Spin size="small" />}
+            {syncLabel}
+          </span>
           <Button
             size="small"
             type="primary"
@@ -152,32 +182,60 @@ export default function WeekPlanBoard({
             icon={<LeftOutlined />}
             onClick={() => setWeekStart((previous) => addDays(previous, -7))}
             aria-label="上一周"
+            title="上一周"
           />
           <span className="week-range-label">
             <CalendarOutlined />
             {shortDate(weekDays[0].date)} – {shortDate(weekDays[6].date)}
+            {weekStart <= realToday && realToday <= weekDays[6].date && (
+              <em className="week-current">今天在本周内</em>
+            )}
           </span>
           <Button
             size="small"
             icon={<RightOutlined />}
             onClick={() => setWeekStart((previous) => addDays(previous, 7))}
             aria-label="下一周"
+            title="下一周"
           />
+          <Button
+            size="small"
+            className="week-today-btn"
+            onClick={() => setWeekStart(addDays(realToday, -3))}
+          >
+            回到今天
+          </Button>
         </div>
         <DatePicker
           size="small"
-          value={dayjs(weekStart)}
+          value={dayjs(addDays(weekStart, 3))}
           onChange={(value) => {
             if (value) {
-              setWeekStart(mondayOf(value.format('YYYY-MM-DD')));
+              setWeekStart(addDays(value.format('YYYY-MM-DD'), -3));
             }
           }}
           allowClear={false}
           format="YYYY-MM-DD"
           className="week-picker"
-          aria-label="选择日期并跳转到所在周"
+          aria-label="选择日期并跳转到该日期所在的一周"
         />
       </div>
+
+      {outsideBlocks.length > 0 && nearestOutside && (
+        <div className="week-outside-hint" role="status">
+          <span>
+            另有 {outsideBlocks.length} 个计划块在显示范围外（最近{' '}
+            {shortDate(nearestOutside.date)}）
+          </span>
+          <Button
+            size="small"
+            type="link"
+            onClick={() => setWeekStart(addDays(nearestOutside.date, -3))}
+          >
+            跳过去
+          </Button>
+        </div>
+      )}
 
       {conflictBlocks.length > 0 && (
         <div className="plan-conflict-banner" role="alert">
@@ -192,134 +250,136 @@ export default function WeekPlanBoard({
         </div>
       )}
 
-      <div className="week-scroll">
-        <div className="week-grid">
-          {weekDays.map((day) => (
-            <div
-              className={`week-day${day.date === today ? ' is-today' : ''}`}
-              key={day.date}
-            >
-              <div className="day-head">
-                <div className="day-title">
-                  <strong>{day.label}</strong>
-                  <span>{day.shortDate}</span>
-                  {day.date === today && <em className="today-badge">今天</em>}
-                </div>
-                <span className="day-load">{dayLoad(day)}</span>
-              </div>
-
-              <div className="day-blocks">
-                {day.blocks.length === 0 && (
-                  <p className="day-empty">无排程，留给休息或缓冲</p>
-                )}
-
-                {day.blocks.map((item) => (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    key={item.key}
-                    className={`plan-block kind-${item.kind} status-${item.status}${
-                      item.hasConflict ? ' has-conflict' : ''
-                    }${selectedKey === item.key ? ' is-selected' : ''}${
-                      confirmedSet.has(item.key) ? ' is-confirmed' : ''
-                    }`}
-                    data-block-key={item.key}
-                    onClick={() => onSelect(item)}
-                    onKeyDown={(event) => {
-                      if (event.target !== event.currentTarget) {
-                        return;
-                      }
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        onSelect(item);
-                      }
-                    }}
-                    aria-pressed={selectedKey === item.key}
-                    title={`${item.taskTitle} ${item.start_time}–${item.end_time}`}
-                  >
-                    <span className="block-time">
-                      {item.start_time} – {item.end_time}
-                    </span>
-                    <span className="block-title">{item.taskTitle}</span>
-
-                    <span className="block-badges">
-                      <span className={`block-status status-${item.status}`}>
-                        {statusLabel[item.status]}
-                      </span>
-                      <span className={`priority-badge priority-${item.priority}`}>
-                        {priorityLabel[item.priority]}
-                      </span>
-                      {confirmedSet.has(item.key) && (
-                        <span className="block-confirmed">已确认</span>
-                      )}
-                    </span>
-
-                    <span className="block-meta">
-                      {item.constraintType === 'hard' ? '硬约束' : '软约束'} ·{' '}
-                      {confidenceLabel[item.confidence]}
-                      {item.assumed && ' · 系统估计'}
-                      {item.deadline &&
-                        ` · 截止 ${shortDate(item.deadline.slice(0, 10))}`}
-                    </span>
-
-                    {item.status !== 'done' && (
-                      <DeadlineCountdown
-                        deadline={item.deadline}
-                        status={item.status}
-                      />
-                    )}
-
-                    {item.dependencyTitles.length > 0 && (
-                      <span className="block-deps">
-                        前置依赖：{item.dependencyTitles.join('、')}
-                      </span>
-                    )}
-
-                    {item.hasConflict && (
-                      <span className="block-conflict">
-                        <WarningFilled />
-                        {item.conflictMessages[0] ?? '时间冲突'}
-                      </span>
-                    )}
-
-                    <span className="block-actions">
-                      <button
-                        type="button"
-                        className="block-action is-complete"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onToggleComplete(item);
-                        }}
-                        onKeyDown={(event) => event.stopPropagation()}
-                      >
-                        {item.status === 'done' ? '恢复' : '完成'}
-                      </button>
-                      <button
-                        type="button"
-                        className="block-action is-delete"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onDelete(item);
-                        }}
-                        onKeyDown={(event) => event.stopPropagation()}
-                      >
-                        删除
-                      </button>
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {day.deadline && (
-                <div className="deadline-chip" aria-label={day.deadline.title}>
-                  <span>{day.deadline.time}</span>
-                  {day.deadline.title}
-                </div>
-              )}
-            </div>
-          ))}
+      {allBlocks.length === 0 ? (
+        <div className="week-empty-state" role="status">
+          <span className="week-empty-icon" aria-hidden="true">
+            <CheckCircleOutlined />
+          </span>
+          <h3>还没有生成计划</h3>
+          <p>在对话里描述你的安排，计划会自动出现在这里；也可以先手动新增一个任务。</p>
+          <Button type="primary" icon={<PlusOutlined />} onClick={onAddTask}>
+            新增任务
+          </Button>
         </div>
-      </div>
+      ) : (
+        <div className="week-scroll">
+          <div className="week-grid">
+            {weekDays.map((day) => (
+              <div
+                className={`week-day${day.date === realToday ? ' is-today' : ''}`}
+                key={day.date}
+              >
+                <div className="day-head">
+                  <div className="day-title">
+                    <strong>{day.label}</strong>
+                    <span>{day.shortDate}</span>
+                    {day.date === realToday && <em className="today-badge">今天</em>}
+                  </div>
+                  <span className="day-load">{dayLoad(day)}</span>
+                </div>
+
+                <div className="day-blocks">
+                  {day.blocks.length === 0 && (
+                    <p className="day-empty">无排程，留给休息或缓冲</p>
+                  )}
+
+                  {day.blocks.map((item) => (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      key={item.key}
+                      className={`plan-block kind-${item.kind} status-${item.status}${
+                        item.hasConflict ? ' has-conflict' : ''
+                      }${selectedKey === item.key ? ' is-selected' : ''}${
+                        confirmedSet.has(item.key) ? ' is-confirmed' : ''
+                      }`}
+                      data-block-key={item.key}
+                      onClick={() => onSelect(item)}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) {
+                          return;
+                        }
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          onSelect(item);
+                        }
+                      }}
+                      aria-pressed={selectedKey === item.key}
+                      title={`${item.taskTitle} ${item.start_time}–${item.end_time}`}
+                    >
+                      <span className="block-time">
+                        {item.start_time} – {item.end_time}
+                      </span>
+                      <span className="block-title">{item.taskTitle}</span>
+
+                      <span className="block-badges">
+                        <span className={`block-status status-${item.status}`}>
+                          {statusLabel[item.status]}
+                        </span>
+                        {confirmedSet.has(item.key) && (
+                          <span className="block-confirmed">已确认</span>
+                        )}
+                      </span>
+
+                      {item.status !== 'done' && (
+                        <DeadlineCountdown
+                          deadline={item.deadline}
+                          status={item.status}
+                        />
+                      )}
+
+                      {item.dependencyTitles.length > 0 && (
+                        <span className="block-deps">
+                          前置依赖：{item.dependencyTitles.join('、')}
+                        </span>
+                      )}
+
+                      {item.hasConflict && (
+                        <span className="block-conflict">
+                          <WarningFilled />
+                          {item.conflictMessages[0] ?? '时间冲突'}
+                        </span>
+                      )}
+
+                      <span className="block-actions">
+                        <button
+                          type="button"
+                          className="block-action is-complete"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onToggleComplete(item);
+                          }}
+                          onKeyDown={(event) => event.stopPropagation()}
+                        >
+                          {item.status === 'done' ? '恢复' : '完成'}
+                        </button>
+                        <button
+                          type="button"
+                          className="block-action is-delete"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onDelete(item);
+                          }}
+                          onKeyDown={(event) => event.stopPropagation()}
+                        >
+                          删除
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {day.deadline && (
+                  <div className="deadline-chip" aria-label={day.deadline.title}>
+                    <span>{day.deadline.time}</span>
+                    {day.deadline.title}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <p className="plan-footnote">
         {isReal
