@@ -18,7 +18,22 @@ class TestKnowledgeSearch(unittest.TestCase):
     def test_stats_lists_three_sources(self):
         info = stats()
         self.assertGreaterEqual(info["chunk_count"], 3)
-        self.assertEqual(len(info["sources"]), 3, info["sources"])
+        self.assertEqual(info["source_count"], 3, info["sources"])
+        names = [item["source"] for item in info["sources"]]
+        self.assertEqual(sorted(names), sorted(["校历.md", "课程规则.md", "比赛规则.md"]))
+
+    def test_demo_sources_are_not_verified(self):
+        info = stats()
+        self.assertFalse(info["all_verified"])
+        for item in info["sources"]:
+            self.assertFalse(item["verified"])
+            self.assertTrue(item["origin"])
+            self.assertTrue(item["updated_at"])
+
+    def test_citation_marks_unverified(self):
+        item = search("期中考试周")["results"][0]
+        self.assertFalse(item["verified"])
+        self.assertIn("示例", item["source_note"])
 
     def test_calendar_hit(self):
         result = search("开学时间和期中考试周")
@@ -39,10 +54,11 @@ class TestKnowledgeSearch(unittest.TestCase):
 
     def test_citation_fields(self):
         item = search("实验报告格式要求")["results"][0]
-        for key in ("source", "snippet_id", "heading", "text", "score"):
+        for key in ("source", "snippet_id", "heading", "text", "score", "verified", "source_note", "updated_at"):
             self.assertIn(key, item)
         self.assertGreaterEqual(item["score"], 0.15)
         self.assertLessEqual(item["score"], 1.0)
+        self.assertFalse(item["verified"])
 
     def test_no_evidence_returns_not_found(self):
         result = search("量子纠缠与超导材料")

@@ -90,7 +90,26 @@ python -m unittest tests.test_knowledge -v
 - 引用字段完整、分数区间合法；
 - 无关问题返回 `found=false`；
 - 空查询、`top_k` 生效；
-- 接口 401（无令牌）、200（有令牌）、400（缺 query）。
+- 接口 401（无令牌）、200（有令牌）、400（缺 query）；
+- **语料核验状态**：示例数据返回 `verified=false`，审计脚本退出码 1。
+
+---
+
+## 5.1 来源与核验（11/13 新增）
+
+每个语料文件必须在头部声明：
+
+```markdown
+> 来源：<学校教务处 / 学院官网 URL>
+> 更新时间：YYYY-MM-DD
+> 状态：官方
+> 核验人：<姓名>
+```
+
+- 检索结果新增 `verified` / `source_note` / `updated_at`；
+- `GET /healthz` 的 `knowledge.sources[]` 会列出每个文件的核验状态；
+- `python tools/knowledge_audit.py` 在存在示例/未核验语料时退出码为 1；
+- 当前三份仍是示例/内部整理，**不能当正式材料**，替换清单见 `docs/36` 第 6 节。
 
 ---
 

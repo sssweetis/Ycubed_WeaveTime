@@ -2,14 +2,14 @@
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
-> 当前代码：后端 201 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
+> 当前代码：后端 203 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
 
 ## 1. 已完成的工程节点
 
 | 日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
 | 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate` | 完成 | `backend/weavetime/adapter.py`、`docs/18` |
-| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、201 个测试 |
+| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、203 个测试 |
 | 11/4 | fingerprint、部署环境变量和代理接口说明 | 完成 | `docs/17`、`docs/18`、`docs/logs/2026-11-04.md` |
 | 11/4 | 20 条边界场景和回归测试 | 完成 | `docs/22-boundary-scenarios.md`、`docs/23-verification-report-1104.md` |
 | 11/5 | 可部署后端、启动、健康检查和依赖说明 | 完成 | `deploy/`、`backend/requirements.txt` |
@@ -153,6 +153,29 @@
 - [ ] 前端按 `/api/capabilities` 显示或隐藏附件入口（不支持时标注“待接入”）；
 - [ ] 任务编辑后根据 `plan_stale` 提示“计划已过期，请重新生成”；
 - [ ] ECS 到位后按 `docs/35` 第 3 节留真实调用证据（6 项）。
+
+---
+
+## 11. 11/13 晚：ECS 核查结果（重要）
+
+| 检查 | 结果 |
+|---|---|
+| `http://1.95.90.149:8000/healthz` | ✅ 200，`mode=local` |
+| `/v1/schedule`、`/v1/validate`（带令牌） | ✅ 可用 |
+| `/api/capabilities`、`/api/chat`、`/v1/knowledge/search` | ❌ 404（线上是旧构建） |
+| 错误令牌调用 `/v1/schedule` | ⚠️ **200（令牌未生效）** |
+
+**结论：现在不能注册工具**，否则暴露的是未鉴权 + 旧行为的服务。
+
+上线前两步（需 SSH）：
+
+1. `git pull --ff-only` 到最新 commit；
+2. 在 `/etc/weavetime/weavetime.env` 配置**新生成**的 `WEAVETIME_TOOL_TOKEN`（聊天里发过的视为泄露），重启并确认 401。
+
+详细步骤、两个工具的注册参数、短调用输入见 `docs/36-remote-deployment-and-registration.md`。
+
+**语料收口**：已强制“来源/更新时间/状态/核验人”字段，新增 `backend/tools/knowledge_audit.py`；当前三份均为示例/未核验，审计退出码 1，需官方材料替换。
+
 
 
 

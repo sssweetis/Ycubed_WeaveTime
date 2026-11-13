@@ -50,7 +50,7 @@ backend/
 ├── data/store.example.json  演示数据模板（首次运行复制到 data/runtime/）
 ├── schemas/            请求 / 响应 JSON Schema（工具注册、前端契约）
 ├── tools/check_remote.py   公网自检脚本
-├── tests/              201 个单元测试 + 黄金快照
+├── tests/              203 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 

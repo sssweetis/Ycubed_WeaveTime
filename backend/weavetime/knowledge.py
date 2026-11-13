@@ -25,6 +25,30 @@ DEFAULT_TOP_K = 3
 
 _CJK = re.compile(r"[\u4e00-\u9fff]")
 _WORD = re.compile(r"[A-Za-z0-9_]+")
+_META = re.compile(r"^>\s*(来源|更新时间|状态|核验人)\s*[:：]\s*(.+?)\s*$", re.MULTILINE)
+_VERIFIED_STATUS = {"官方", "已核验", "已核对"}
+
+
+def _metadata(text: str) -> dict:
+    """解析文件头的来源/更新时间/状态；缺一项就视为未核验。"""
+    meta = {key: "" for key in ("来源", "更新时间", "状态", "核验人")}
+    for match in _META.finditer(text[:2000]):
+        meta[match.group(1)] = match.group(2).strip()
+    origin = meta["来源"]
+    verified = (
+        meta["状态"] in _VERIFIED_STATUS
+        and bool(meta["更新时间"])
+        and "示例" not in origin
+        and "待替换" not in origin
+        and "未核验" not in meta["状态"]
+    )
+    return {
+        "origin": origin or "未标注来源",
+        "updated_at": meta["更新时间"] or "",
+        "status": meta["状态"] or "未标注状态",
+        "verified_by": meta["核验人"] or "",
+        "verified": verified,
+    }
 
 # 高频虚词/通用词，避免"材料""时间"这类词单独命中造成假阳性
 _STOP_TOKENS = {
@@ -50,6 +74,7 @@ def _chunks() -> list[dict]:
         if path.name.lower() == "readme.md":
             continue  # 目录说明不是语料
         text = path.read_text(encoding="utf-8")
+        meta = _metadata(text)
         title = path.stem
         sections = re.split(r"\n(?=##\s)", text)
         for index, section in enumerate(sections):
@@ -71,6 +96,7 @@ def _chunks() -> list[dict]:
                     "heading": heading,
                     "text": body,
                     "tokens": _tokens(f"{title} {heading} {body}"),
+                    **meta,
                 }
             )
     return result
@@ -124,6 +150,9 @@ def search(query: str, top_k: int = DEFAULT_TOP_K, threshold: float = DEFAULT_TH
                     "heading": chunk["heading"],
                     "text": chunk["text"],
                     "score": round(min(score, 1.0), 3),
+                    "verified": chunk["verified"],
+                    "source_note": chunk["origin"],
+                    "updated_at": chunk["updated_at"],
                 }
             )
 
@@ -141,5 +170,25 @@ def search(query: str, top_k: int = DEFAULT_TOP_K, threshold: float = DEFAULT_TH
 
 def stats() -> dict:
     chunks, _ = _index()
-    sources = sorted({chunk["source"] for chunk in chunks})
-    return {"chunk_count": len(chunks), "sources": sources, "threshold": DEFAULT_THRESHOLD}
+    sources = {}
+    for chunk in chunks:
+        item = sources.setdefault(
+            chunk["source"],
+            {
+                "source": chunk["source"],
+                "origin": chunk["origin"],
+                "updated_at": chunk["updated_at"],
+                "status": chunk["status"],
+                "verified": chunk["verified"],
+                "chunks": 0,
+            },
+        )
+        item["chunks"] += 1
+    ordered = [sources[name] for name in sorted(sources)]
+    return {
+        "chunk_count": len(chunks),
+        "source_count": len(ordered),
+        "sources": ordered,
+        "all_verified": all(item["verified"] for item in ordered) if ordered else False,
+        "threshold": DEFAULT_THRESHOLD,
+    }

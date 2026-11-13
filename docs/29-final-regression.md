@@ -8,7 +8,7 @@
 
 | 检查 | 结果 | 说明 | 原始日志 |
 |---|---|---|---|
-| 后端单元测试 | PASS | 201 个用例 | `backend-tests.log` |
+| 后端单元测试 | PASS | 203 个用例 | `backend-tests.log` |
 | 桥单元测试 | PASS | 10 个用例 | `bridge-tests.log` |
 | 本地全链路 | PASS | 13 项通过 / 0 项失败 | `local-e2e.log` |
 | 边界场景 | PASS | 20/20 通过 | `boundary.log` |
@@ -18,7 +18,7 @@
 ## 冻结记录（候选）
 
 - 代码提交：`7ddcfb06c5651c68ca4bd22a82a884af505b0c82`
-- 后端测试：201 个用例
+- 后端测试：203 个用例
 - 桥测试：10 个用例
 - 备份包：`dist/regression-20261113-7ddcfb0.tar.gz`
 
