@@ -1,4 +1,4 @@
-import {
+﻿import {
   BookOutlined,
   BulbOutlined,
   CheckCircleFilled,
@@ -116,6 +116,13 @@ export default function ExplanationPanel({
               {block.reason?.trim() ? block.reason : '未提供排程说明。'}
             </p>
           </div>
+
+          {task?.deadline && block.date !== task.deadline.slice(0, 10) && (
+            <p className="explain-note">
+              任务截止 {formatDate(task.deadline.slice(0, 10))}，计划块安排在{' '}
+              {formatDate(block.date)}。
+            </p>
+          )}
 
           <div className="explain-section">
             <h4>依据来源</h4>

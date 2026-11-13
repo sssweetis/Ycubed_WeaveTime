@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime
 
-from weavetime.nlp import natural_language_to_contract
+from weavetime.nlp import natural_language_to_contract, validate_natural_language
 from weavetime.orchestrator import local_plan
 from weavetime.timeutil import TZ
 
@@ -37,6 +37,19 @@ class NaturalLanguageAdapterTest(unittest.TestCase):
         self.assertEqual(response["validation_result"]["status"], "pass")
         self.assertEqual(response["schedule_draft"][0]["date"], "2026-11-13")
         self.assertEqual(response["schedule_draft"][0]["start_time"], "19:00")
+
+    def test_obvious_non_task_is_rejected(self):
+        for text in ("1", "周五", "可以", "??"):
+            with self.assertRaises(ValueError):
+                validate_natural_language(text)
+
+    def test_chinese_date_and_time(self):
+        payload = natural_language_to_contract("十一月二十一号我要开会上午九点开始", now=NOW)
+        task = payload["tasks"][0]
+        self.assertEqual(task["date"], "2026-11-21")
+        self.assertEqual(task["start_time"], "09:00")
+        self.assertEqual(task["end_time"], "10:00")
+        self.assertEqual(task["title"], "开会")
 
     def test_invalid_date_falls_back_without_crashing(self):
         payload = natural_language_to_contract("2026年13月1日开会，预计1小时", now=NOW)

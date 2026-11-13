@@ -20,7 +20,7 @@ import urllib.request
 
 from .adapter import ContractError, to_contract_response, to_schedule_request
 from .models import ScheduleRequest
-from .nlp import natural_language_to_contract
+from .nlp import natural_language_to_contract, validate_natural_language
 from .scheduler import schedule
 
 DEFAULT_TIMEOUT = 30
@@ -53,6 +53,7 @@ def local_plan(payload: dict) -> dict:
     已经符合契约 v1 的结构化请求保持不变。
     """
     if isinstance(payload.get("message"), str) and payload["message"].strip():
+        validate_natural_language(payload["message"])
         payload = natural_language_to_contract(payload["message"], existing_tasks=payload.get("existing_tasks"))
     request_dict = to_schedule_request(payload)
     request = ScheduleRequest.parse(request_dict)

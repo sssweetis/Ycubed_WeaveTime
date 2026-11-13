@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Input, Spin, Tooltip } from 'antd';
+﻿import { useEffect, useRef, useState } from 'react';
+import { Button, Input, Spin, Tooltip, message as antdMessage } from 'antd';
 import {
   BugOutlined,
   CalendarOutlined,
+  CopyOutlined,
   PaperClipOutlined,
   SendOutlined,
   WarningOutlined,
@@ -23,6 +24,7 @@ interface ChatPanelProps {
   questions: ClarifyingQuestion[];
   pending: boolean;
   planSummary?: ChatPlanSummary;
+  isReal?: boolean;
   onOpenPlan?: () => void;
   onSend: (text: string) => void;
   onRetry?: () => void;
@@ -33,6 +35,7 @@ export default function ChatPanel({
   questions,
   pending,
   planSummary,
+  isReal = false,
   onOpenPlan,
   onSend,
   onRetry,
@@ -54,6 +57,37 @@ export default function ChatPanel({
     }
     onSend(text);
     setDraft('');
+  };
+
+  const copyMessage = async (text: string) => {
+    const copyWithFallback = () => {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      if (!ok) {
+        throw new Error('copy failed');
+      }
+    };
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          copyWithFallback();
+        }
+      } else {
+        copyWithFallback();
+      }
+      antdMessage.success('已复制');
+    } catch {
+      antdMessage.error('复制失败，请手动选择文本');
+    }
   };
 
   const lastMessage = messages[messages.length - 1];
@@ -98,12 +132,26 @@ export default function ChatPanel({
                     </button>
                   )}
                 </div>
+                <div className="chat-tools">
+                  <button
+                    type="button"
+                    className="chat-copy"
+                    onClick={() => void copyMessage(message.text)}
+                    aria-label="复制消息"
+                    title="复制"
+                  >
+                    <CopyOutlined />
+                  </button>
+                </div>
               </div>
             </div>
           );
         })}
 
-        {planSummary && !pending && (
+        {planSummary &&
+          !pending &&
+          questions.length === 0 &&
+          (planSummary.taskCount > 0 || planSummary.blockCount > 0) && (
           <div className="chat-plan-card">
             <span className="chat-plan-icon" aria-hidden="true">
               <CalendarOutlined />
@@ -191,15 +239,17 @@ export default function ChatPanel({
             aria-label="输入你的日程需求"
           />
           <div className="compose-actions">
-            <Tooltip title="模拟一次网络错误">
-              <Button
-                type="text"
-                icon={<BugOutlined />}
-                aria-label="模拟网络错误"
-                onClick={() => onSend('模拟报错')}
-                disabled={pending}
-              />
-            </Tooltip>
+            {!isReal && (
+              <Tooltip title="模拟一次网络错误">
+                <Button
+                  type="text"
+                  icon={<BugOutlined />}
+                  aria-label="模拟网络错误"
+                  onClick={() => onSend('模拟报错')}
+                  disabled={pending}
+                />
+              </Tooltip>
+            )}
             <Tooltip title="线框阶段：附件解析待接入">
               <Button type="text" icon={<PaperClipOutlined />} aria-label="添加附件" />
             </Tooltip>
@@ -214,7 +264,9 @@ export default function ChatPanel({
           </div>
         </div>
         <p className="compose-hint">
-          Enter 发送 · Shift + Enter 换行 · Mock API 至少加载 1 秒
+          {isReal
+            ? 'Enter 发送 · Shift + Enter 换行'
+            : 'Enter 发送 · Shift + Enter 换行 · Mock API 至少加载 1 秒'}
         </p>
       </div>
     </section>

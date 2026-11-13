@@ -1,14 +1,14 @@
-import react from '@vitejs/plugin-react'
+﻿import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
   server: {
-    // 开发期把 /api/plan 转发到本地后端适配层；生产环境由同源反向代理处理。
+    // 开发期把 /api/plan 转发到后端适配层；默认本地，可用 PLAN_PROXY_TARGET 指向公网。
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: process.env.PLAN_PROXY_TARGET || 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },

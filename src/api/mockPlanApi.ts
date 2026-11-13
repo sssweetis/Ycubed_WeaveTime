@@ -219,6 +219,30 @@ function nextTaskId(tasks: Task[]): string {
   return `T${Math.max(0, ...numbers) + 1}`;
 }
 
+function questionForMissingTask(): ClarifyingQuestion {
+  return {
+    id: 'q-task',
+    question: '请补充具体要做什么？',
+    options: [
+      { id: 'q-task-a', label: '开会' },
+      { id: 'q-task-b', label: '交报告' },
+      { id: 'q-task-c', label: '复习' },
+    ],
+    free_input: true,
+  };
+}
+
+function hasSubstantiveTask(text: string): boolean {
+  const core = text
+    .replace(/[0-9，。！？、,.!?：:；;\"“”‘’\-—…（）()【】\[\]]/g, '')
+    .replace(/今天|明天|后天|今晚|明晚|上午|下午|晚上|傍晚|中午|早上|预计|大概|左右|开始|结束/g, '')
+    .replace(/星期[一二三四五六日天]|周[一二三四五六日天]/g, '')
+    .replace(/[零一二三四五六七八九十\d]+点|[零一二三四五六七八九十\d]+分钟|[零一二三四五六七八九十\d]+个?小时/g, '')
+    .replace(/可以|好的|行|嗯|安排|我要|我想|请|帮我|麻烦|一个|一下/g, '')
+    .trim();
+  return core.length >= 2 && /[A-Za-z\u4e00-\u9fff]/.test(core);
+}
+
 function questionForMissingDate(): ClarifyingQuestion {
   return {
     id: 'q1',
@@ -451,6 +475,14 @@ export async function generatePlan(request: PlanRequest): Promise<PlanResponse> 
 
   if (/学习\s*20\s*小时|20\s*小时|排不开|超负荷|超出.*负荷/.test(text)) {
     return addUnscheduledTask(current, text);
+  }
+
+  if (!hasSubstantiveTask(text)) {
+    return baseResponse(
+      current,
+      '没有识别到具体任务。请补充“做什么”，例如“周五下午3点开会1小时”。',
+      [questionForMissingTask()],
+    );
   }
 
   const date = resolveDate(text);
