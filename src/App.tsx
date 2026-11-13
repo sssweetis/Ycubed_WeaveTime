@@ -6,6 +6,7 @@ import {
   CalendarOutlined,
   CheckOutlined,
   CloseOutlined,
+  DeleteOutlined,
   MenuOutlined,
   ReloadOutlined,
   UnorderedListOutlined,
@@ -226,7 +227,10 @@ export default function App() {
     dayjs().add(1, 'hour').minute(0).second(0),
   );
   const [taskPriority, setTaskPriority] = useState<Priority>('medium');
-  const [deleteTarget, setDeleteTarget] = useState<PlanBlockView | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    task_id: string;
+    taskTitle: string;
+  } | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<UnscheduledTask | null>(null);
   const [adjustHours, setAdjustHours] = useState(5);
   const [traceStep, setTraceStep] = useState(-1);
@@ -948,6 +952,7 @@ export default function App() {
       setSelectedKey(remainingBlocks[0]?.key ?? null);
     }
     setDeleteTarget(null);
+    setEditTarget(null);
     setConfirmedKeys([]);
     persistConfirmation([]);
     setLastSyncedAt(Date.now());
@@ -1073,6 +1078,16 @@ export default function App() {
     setEditTitle(task.title);
     setEditDeadline(dayjs(task.deadline));
     setEditPriority(task.priority);
+  };
+
+  const requestDeleteEditedTask = () => {
+    if (!editTarget) {
+      return;
+    }
+    setDeleteTarget({
+      task_id: editTarget.task_id,
+      taskTitle: editTarget.title,
+    });
   };
 
   const handleSaveTaskEdit = () => {
@@ -1441,7 +1456,12 @@ export default function App() {
               onSelect={handleSelect}
               onAddTask={() => setAddTaskOpen(true)}
               onToggleComplete={handleToggleComplete}
-              onDelete={setDeleteTarget}
+              onDelete={(block) =>
+                setDeleteTarget({
+                  task_id: block.task_id,
+                  taskTitle: block.taskTitle,
+                })
+              }
             />
             <ExplanationPanel
               block={selected}
@@ -1597,10 +1617,28 @@ export default function App() {
         title="编辑任务"
         open={Boolean(editTarget)}
         onCancel={() => setEditTarget(null)}
-        onOk={handleSaveTaskEdit}
-        okText="保存修改"
-        cancelText="取消"
-        okButtonProps={{ disabled: !editTitle.trim() }}
+        footer={
+          <div className="task-edit-footer">
+            <Button
+              danger
+              type="text"
+              icon={<DeleteOutlined />}
+              onClick={requestDeleteEditedTask}
+            >
+              删除任务
+            </Button>
+            <div className="task-edit-footer-actions">
+              <Button onClick={() => setEditTarget(null)}>取消</Button>
+              <Button
+                type="primary"
+                disabled={!editTitle.trim()}
+                onClick={handleSaveTaskEdit}
+              >
+                保存修改
+              </Button>
+            </div>
+          </div>
+        }
       >
         <div className="task-form">
           <label>
