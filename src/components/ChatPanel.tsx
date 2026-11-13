@@ -4,6 +4,7 @@ import {
   BugOutlined,
   CalendarOutlined,
   CopyOutlined,
+  PaperClipOutlined,
   ReloadOutlined,
   SendOutlined,
   WarningOutlined,
@@ -26,6 +27,7 @@ interface ChatPanelProps {
   pending: boolean;
   planSummary?: ChatPlanSummary;
   isReal?: boolean;
+  attachmentTypes?: string[];
   onOpenPlan?: () => void;
   onSend: (text: string) => void;
   onRetry?: () => void;
@@ -37,6 +39,7 @@ export default function ChatPanel({
   pending,
   planSummary,
   isReal = false,
+  attachmentTypes = [],
   onOpenPlan,
   onSend,
   onRetry,
@@ -261,6 +264,30 @@ export default function ChatPanel({
                   onClick={() => onSend('模拟报错')}
                   disabled={pending}
                 />
+              </Tooltip>
+            )}
+            {attachmentTypes.length > 0 && (
+              <Tooltip
+                title={`后端已支持 ${attachmentTypes.join(
+                  ' / ',
+                )}，前端上传组件待接入`}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<PaperClipOutlined />}
+                  aria-label="添加附件"
+                  onClick={() =>
+                    antdMessage.info(
+                      `后端 capabilities 已支持 ${attachmentTypes.join(
+                        ' / ',
+                      )}，前端上传组件待接入。`,
+                    )
+                  }
+                  disabled={pending}
+                >
+                  附件
+                </Button>
               </Tooltip>
             )}
             <Button

@@ -22,9 +22,11 @@ import ProfileModal from './components/ProfileModal';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
 import {
   RealPlanApiError,
+  fetchCapabilities,
   fetchPlanState,
   requestRealPlan,
 } from './api/realPlanApi';
+import type { AttachmentCapability } from './api/realPlanApi';
 import { adaptPlanResponse } from './api/contractAdapter';
 import {
   demoPlanResponse,
@@ -209,6 +211,9 @@ export default function App() {
   const [editPriority, setEditPriority] = useState<Priority>('medium');
   const [mode, setMode] = useState<PlanMode>('mock');
   const [planStale, setPlanStale] = useState(false);
+  const [attachmentCapability, setAttachmentCapability] =
+    useState<AttachmentCapability | null>(null);
+  const staleToastRef = useRef(false);
   const [taskListOpen, setTaskListOpen] = useState(false);
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -241,6 +246,22 @@ export default function App() {
       window.localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(response));
     }
   }, [response]);
+
+  // 真实模式下按 GET /api/capabilities 的 attachments.types 动态显示附件入口。
+  useEffect(() => {
+    if (mode !== 'real') {
+      return;
+    }
+    let alive = true;
+    void fetchCapabilities().then((capability) => {
+      if (alive) {
+        setAttachmentCapability(capability);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mode]);
 
   const plan = useMemo(
     () => adaptPlanResponse(response, blockOverrides),
@@ -504,6 +525,7 @@ export default function App() {
         setNotice('已收到追问：回答后才会创建任务，当前不会写入计划。');
       } else {
         setConfirmedKeys([]);
+        staleToastRef.current = false;
         setPlanStale(Boolean(nextResponse.plan_stale));
         setNotice('');
       }
@@ -623,6 +645,7 @@ export default function App() {
     setPendingTimeIntent(null);
     setJumpTarget(null);
     setPlanStale(false);
+    staleToastRef.current = false;
   };
 
   const handleNewChat = () => {
@@ -785,6 +808,7 @@ export default function App() {
       return;
     }
     setMode(next);
+    setAttachmentCapability(null);
     resetConversationState(next);
     setMessages([]);
     setActiveConversationId(null);
@@ -1016,6 +1040,10 @@ export default function App() {
     void fetchPlanState(weekStart).then((state) => {
       if (state?.planStale) {
         setPlanStale(true);
+        if (!staleToastRef.current) {
+          staleToastRef.current = true;
+          antdMessage.warning('计划已过期，请重新生成。');
+        }
       }
     });
   };
@@ -1277,6 +1305,9 @@ export default function App() {
                   confirmed: allConfirmed,
                   stale: planStale,
                 }}
+                attachmentTypes={
+                  mode === 'real' ? attachmentCapability?.types ?? [] : []
+                }
                 onOpenPlan={openPlanDrawer}
                 onSend={(text) => void send(text)}
                 onRetry={lastFailedText ? retryLastRequest : undefined}
@@ -1309,6 +1340,22 @@ export default function App() {
         styles={{ body: { padding: '16px 20px 24px' } }}
       >
         <div className="plan-drawer-body">
+          {planStale && (
+            <div className="plan-stale-bar" role="status">
+              <WarningOutlined />
+              <span>计划已过期，请重新生成。</span>
+              <Button
+                size="small"
+                type="primary"
+                loading={pending}
+                disabled={pending}
+                onClick={handleRegenerate}
+              >
+                重新生成
+              </Button>
+            </div>
+          )}
+
           <div className="workspace-actions plan-drawer-actions">
             <Button
               icon={<UnorderedListOutlined />}
