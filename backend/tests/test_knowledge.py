@@ -10,7 +10,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 from weavetime import service
-from weavetime.knowledge import search, stats
+from weavetime.knowledge import _metadata, search, stats
 from weavetime.service import Handler
 
 
@@ -24,12 +24,12 @@ class TestKnowledgeSearch(unittest.TestCase):
 
     def test_sources_have_provenance(self):
         info = stats()
-        self.assertFalse(info["all_verified"])
+        self.assertTrue(info["all_verified"])
         by_name = {item["source"]: item for item in info["sources"]}
         self.assertTrue(by_name["校历.md"]["verified"])
         self.assertIn("snnu.edu.cn", by_name["校历.md"]["origin"])
         self.assertTrue(by_name["课程规则.md"]["verified"])
-        self.assertFalse(by_name["比赛规则.md"]["verified"])
+        self.assertTrue(by_name["比赛规则.md"]["verified"])
         for item in info["sources"]:
             self.assertTrue(item["origin"])
             self.assertTrue(item["updated_at"])
@@ -39,10 +39,11 @@ class TestKnowledgeSearch(unittest.TestCase):
         self.assertTrue(item["verified"])
         self.assertIn("陕西师范大学", item["source_note"])
 
-    def test_unverified_source_is_marked(self):
-        item = search("比赛提交材料截止时间")["results"][0]
-        self.assertFalse(item["verified"])
-        self.assertIn("内部整理", item["source_note"])
+    def test_unverified_metadata_is_rejected(self):
+        meta = _metadata("# 示例\n\n> 来源：示例数据（待替换）\n> 更新时间：2026-11-13\n> 状态：示例（未核验）\n")
+        self.assertFalse(meta["verified"])
+        meta = _metadata("# 官方\n\n> 来源：教务处\n> 更新时间：2026-11-13\n> 状态：官方\n> 核验人：李丹阳\n")
+        self.assertTrue(meta["verified"])
 
     def test_calendar_hit(self):
         result = search("开学上课时间和考试周")
@@ -56,10 +57,11 @@ class TestKnowledgeSearch(unittest.TestCase):
         self.assertEqual(result["results"][0]["source"], "课程规则.md")
 
     def test_contest_rule_hit(self):
-        result = search("比赛提交材料截止时间")
+        result = search("赛题2 任务要求")
         self.assertTrue(result["found"])
         sources = [item["source"] for item in result["results"]]
         self.assertIn("比赛规则.md", sources)
+        self.assertTrue(result["results"][0]["verified"])
 
     def test_citation_fields(self):
         item = search("实验报告格式要求")["results"][0]

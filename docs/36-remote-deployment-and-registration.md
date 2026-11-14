@@ -177,6 +177,7 @@ python backend/tools/capture_tool_call.py --base http://1.95.90.149:8000
 HTTP 状态和 `latency_ms`。控制台里的 Trace 截图仍需人工保存。
 
 归档到 `docs/evidence/agentarts/`，并在 `docs/35` 第 6 节填部署记录。
+逐步操作（含截图位置、401 排查、工具未调用处理）见 `docs/37-one-short-call-and-trace.md`。
 
 ---
 
@@ -189,20 +190,23 @@ cd backend
 python tools/knowledge_audit.py
 ```
 
-当前审计结果：**2 个已核验、1 个未核验**，脚本退出码 1（全部核验后才为 0）。
+当前审计结果：**3 个文件全部已核验**，脚本退出码 0。
 
-| 文件 | 状态 | 需要什么 |
+| 文件 | 状态 | 来源 |
 |---|---|---|
-| `校历.md` | ✅ **官方（已核验）** | 已完成：陕西师范大学官网 2026–2027 第一学期校历，原图存 `docs/evidence/knowledge/20261114-snnu-calendar-2026-2027-1.png` |
-| `课程规则.md` | ✅ **官方（已核验）** | 已完成：陕西师范大学《本科生学籍管理实施细则》摘录，PDF 存 `docs/evidence/knowledge/20261114-snnu-undergraduate-status-rules.pdf`；具体课程以教学大纲为准 |
-| `比赛规则.md` | 🟡 内部整理（未核验） | 官方赛题 PDF 或官网链接（用于核对） |
+| `校历.md` | ✅ **官方（已核验）** | 陕西师范大学官网 2026–2027 第一学期校历；原图存 `docs/evidence/knowledge/20261114-snnu-calendar-2026-2027-1.png` |
+| `课程规则.md` | ✅ **官方（已核验）** | 陕西师范大学《本科生学籍管理实施细则》摘录；PDF 存 `docs/evidence/knowledge/20261114-snnu-undergraduate-status-rules.pdf` |
+| `比赛规则.md` | ✅ **官方（已核验）** | 第十一届华为 ICT 大赛创新赛赛题2官方说明截图（队长提供），按截图转录 |
 
 校历来源：<https://www.snnu.edu.cn/info/1085/102944.htm>。官网原文是图片，`校历.md`
 是结构化摘录，文件头已注明“日期以官网图片为准”。
 
 课程规则来源：<https://jwc.snnu.edu.cn/info/1065/3209.htm>（陕师校发〔2019〕88号）。
 
-拿到剩余材料后，用导入脚本统一补齐文件头（拒绝“示例/待替换/未核验”来源）：
+比赛规则只收录官方截图中出现的内容；报名截止、材料清单等截图未出现的信息没有写入，
+避免把团队内部整理当成官方原文。
+
+以后更新语料时，用导入脚本统一补齐文件头（拒绝“示例/待替换/未核验”来源）：
 
 ```powershell
 python backend/tools/import_corpus.py `
@@ -222,7 +226,7 @@ python -m unittest tests.test_knowledge -v
 python tools/knowledge_audit.py     # 期望退出码 0
 ```
 
-> 在拿到官方材料前，系统会把这三份标注为“未核验”，检索结果带 `verified=false`，**不会被当成正式数据**。
+> 当前三份语料审计已退出 0。以后替换文件后如果出现“未核验”，检索结果会带 `verified=false`，不会被当成正式数据。
 
 ---
 
@@ -230,6 +234,6 @@ python tools/knowledge_audit.py     # 期望退出码 0
 
 | 项 | 需要谁 | 影响 |
 |---|---|---|
-| ECS 重新部署 + 配置新令牌 | 队长（SSH）或有 SSH 的人 | 注册工具、真实 Trace |
-| AgentArts 控制台注册两个工具 | 队长/李丹阳（需登录） | 工具编排证据 |
-| 比赛规则官方材料 | 队长/任俊瑶提供 | 最后一份语料核验（校历、课程规则已完成） |
+| ECS 重新部署 + 配置新令牌 | 队长（SSH）或有 SSH 的人 | 工具真实调用、Trace 证据 |
+| AgentArts 注册两个工具 | ✅ 已完成（你已注册） | 待部署后做一次短调用验证 |
+| 一次短调用 + Trace 截图 | 李丹阳/队长（控制台） | 工具编排证据 |

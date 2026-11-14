@@ -158,6 +158,7 @@ npm run lint     # ESLint
 - [后端规则与接口（11/13）](docs/34-backend-rules-and-apis.md)
 - [AgentArts 证据与部署记录](docs/35-agentarts-evidence.md)
 - [ECS 核查与工具注册状态](docs/36-remote-deployment-and-registration.md)
+- [一次短调用与 Trace 取证](docs/37-one-short-call-and-trace.md)
 - [ECS 部署包](deploy/README.md)
 - [AgentArts 签名桥](bridge/README.md)
 - [AgentArts 控制台实测记录（10/29）](docs/evidence/agentarts/20261029-platform-notes.md)

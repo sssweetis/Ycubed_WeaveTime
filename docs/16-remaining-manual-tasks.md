@@ -174,7 +174,7 @@
 
 详细步骤、两个工具的注册参数、短调用输入见 `docs/36-remote-deployment-and-registration.md`。
 
-**语料收口**：已强制“来源/更新时间/状态/核验人”字段，新增 `backend/tools/knowledge_audit.py`；**校历、课程规则已替换为陕西师范大学官方材料并核验**（原图/PDF 存 `docs/evidence/knowledge/`），比赛规则仍未核验，审计退出码 1。
+**语料收口**：已强制“来源/更新时间/状态/核验人”字段，新增 `backend/tools/knowledge_audit.py`；**三份语料全部替换为官方材料并核验**（陕师大校历、学籍管理细则、赛题2官方截图），审计退出码 0。
 
 **已备好、等服务器/材料就能跑**：
 

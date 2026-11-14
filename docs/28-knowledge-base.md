@@ -25,13 +25,14 @@
 |---|---|---|
 | `knowledge/校历.md` | 报到/上课、考试周、实践周、节假日 | **已核验**：陕西师范大学官网 2026–2027 第一学期校历（图片摘录） |
 | `knowledge/课程规则.md` | 作业/实验报告、成绩构成、考试与缓考 | **已核验**：陕西师范大学《本科生学籍管理实施细则》官方摘录 |
-| `knowledge/比赛规则.md` | 赛题要求、提交截止、材料清单、合规要求 | 内部整理，未核验；正式材料以官网为准 |
+| `knowledge/比赛规则.md` | 赛题2 官方说明、任务要求、分享要求、云资源 | **已核验**：官方赛题截图转录（队长提供） |
 
 > 校历来源：<https://www.snnu.edu.cn/info/1085/102944.htm>，原图存于
 > `docs/evidence/knowledge/20261114-snnu-calendar-2026-2027-1.png`。
 > 课程规则来源：<https://jwc.snnu.edu.cn/info/1065/3209.htm>，PDF 存于
 > `docs/evidence/knowledge/20261114-snnu-undergraduate-status-rules.pdf`。
-> 比赛规则仍标注“未核验”，检索结果带 `verified=false`，不会被当成官方数据。
+> 比赛规则来源：第十一届华为 ICT 大赛创新赛赛题2官方说明（队长提供的官方截图），
+> 已按截图转录；截图中未出现的报名截止、材料清单等内容没有写入语料。
 
 ---
 
@@ -113,7 +114,7 @@ python -m unittest tests.test_knowledge -v
 - 检索结果新增 `verified` / `source_note` / `updated_at`；
 - `GET /healthz` 的 `knowledge.sources[]` 会列出每个文件的核验状态；
 - `python tools/knowledge_audit.py` 在存在示例/未核验语料时退出码为 1；
-- 当前状态：**校历、课程规则已核验**（陕西师范大学官网），比赛规则仍未核验；
+- 当前状态：**三份语料全部已核验**，`knowledge_audit.py` 退出码 0；
 - 具体课程的作业比例/实验报告格式不在校级规则内，回答时必须提示以教学大纲为准。
 
 ---
