@@ -1,8 +1,9 @@
 # 一次短调用与 Trace 取证（操作手册）
 
 > 负责人：李丹阳　日期：2026-11-14
-> 适用：AgentArts 里已注册 `schedule_week`、`validate_plan`，ECS 已重新部署并配置新令牌。
+> 适用：AgentArts 里已注册 `schedule_week`、`validate_plan`，ECS 已重新部署并配置工具令牌。
 > 目标：**只调用一次模型**，拿到「返回 JSON + Trace 截图 + 延迟/用量」四类证据。
+> 令牌策略：队长决定沿用现有令牌，不轮换；AgentArts Header 与服务器 env 保持一致即可。
 
 ---
 
@@ -14,9 +15,10 @@
 | 令牌已生效 | 同上 | `[PASS] 鉴权 无令牌返回 401` |
 | AgentArts 工具鉴权 | 控制台两个工具的 Header | `X-WeaveTime-Token` = 服务器当前令牌（部署脚本可能生成了新令牌，必须同步更新） |
 
-> **注意**：如果部署脚本自动生成了新令牌，而 AgentArts 里还填着旧令牌，短调用会 401。
+> **注意**：本轮不换密钥。部署脚本默认保留/提示输入现有令牌，不会自动生成；
+> 如果确实执行过 `GENERATE_TOKEN=1`，必须把新令牌同步到 AgentArts 两个工具的 Header。
 > 在服务器执行 `sudo grep '^WEAVETIME_TOOL_TOKEN=' /etc/weavetime/weavetime.env`
-> 取出当前令牌，更新到两个工具的 Header，再继续。
+> 可以核对当前值（只在本地看，不要贴群/截图）。
 
 ---
 

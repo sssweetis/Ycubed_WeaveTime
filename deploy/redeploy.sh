@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# 织时 WeaveTime：ECS 一键重部署（拉代码 → 确保令牌 → 重启 → 自检）
+# 织时 WeaveTime：ECS 一键重部署（拉代码 → 校验令牌 → 重启 → 自检）
 #
 # 用法（在 ECS 上，sudo 执行）：
 #   cd /opt/weavetime && sudo bash deploy/redeploy.sh
 #   APP_DIR=/srv/weavetime SERVICE=weavetime sudo -E bash deploy/redeploy.sh
 #
+# 令牌策略（默认不换密钥）：
+# - env 里已有 WEAVETIME_TOOL_TOKEN：保持不变；
+# - 没有时：交互式提示输入现有令牌（不回显）；非交互环境直接报错退出；
+# - 只有显式 GENERATE_TOKEN=1 才会生成新令牌（会让 AgentArts 里已填的令牌失效）。
+#
 # 特点：
-# - 已有 WEAVETIME_TOOL_TOKEN 时不会覆盖；缺失时自动生成并写入（不打印令牌）；
-# - 部署后自动检查 /healthz 字段与“无令牌必须 401”；
+# - 不覆盖已有令牌，避免和 AgentArts 工具配置不一致；
+# - 部署后检查 /healthz 字段、无令牌 401、错误令牌 401；
 # - 任何一步失败立即退出，不会留下半启动状态。
 
 set -euo pipefail
@@ -41,14 +46,25 @@ else
   echo 'WEAVETIME_HOST=0.0.0.0' | sudo tee -a "$ENV_FILE" >/dev/null
 fi
 
-log "3/6 确保工具令牌存在"
+log "3/6 检查工具令牌（默认不换密钥）"
 if grep -Eq '^WEAVETIME_TOOL_TOKEN=.+' "$ENV_FILE"; then
   echo "已存在 WEAVETIME_TOOL_TOKEN，保持不变"
-else
+elif [ "${GENERATE_TOKEN:-0}" = "1" ]; then
   NEW_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
   printf 'WEAVETIME_TOOL_TOKEN=%s\n' "$NEW_TOKEN" | sudo tee -a "$ENV_FILE" >/dev/null
   echo "已生成新令牌并写入 $ENV_FILE（不在此处显示）"
-  echo "稍后在服务器执行：sudo grep '^WEAVETIME_TOOL_TOKEN=' $ENV_FILE"
+  echo "注意：需要同步更新 AgentArts 两个工具的 X-WeaveTime-Token"
+elif [ -t 0 ]; then
+  read -rsp "请输入现有 WEAVETIME_TOOL_TOKEN（输入不回显，直接回车退出）: " INPUT_TOKEN || true
+  echo
+  if [ -n "$INPUT_TOKEN" ]; then
+    printf 'WEAVETIME_TOOL_TOKEN=%s\n' "$INPUT_TOKEN" | sudo tee -a "$ENV_FILE" >/dev/null
+    echo "已写入现有令牌（未打印）"
+  fi
+fi
+
+if ! grep -Eq '^WEAVETIME_TOOL_TOKEN=.+' "$ENV_FILE"; then
+  fail "未配置 WEAVETIME_TOOL_TOKEN。请先编辑 $ENV_FILE 填入现有令牌，或运行：GENERATE_TOKEN=1 sudo -E bash deploy/redeploy.sh"
 fi
 
 sudo chown root:weavetime "$ENV_FILE" 2>/dev/null || true
@@ -76,11 +92,16 @@ if not h.get("toolTokenEnabled"):
 print("healthz 字段完整，令牌已启用")
 PY
 
-log "6/6 鉴权检查（无令牌必须 401）"
+log "6/6 鉴权检查（无令牌 / 错误令牌都必须 401）"
 CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${PORT}/v1/schedule" \
   -H 'Content-Type: application/json' -d '{"tasks":[]}')"
 echo "无令牌 /v1/schedule → $CODE"
 [ "$CODE" = "401" ] || fail "无令牌返回 $CODE，期望 401；检查 WEAVETIME_TOOL_TOKEN 是否为空"
+
+WRONG="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${PORT}/v1/schedule" \
+  -H 'Content-Type: application/json' -H 'X-WeaveTime-Token: definitely-wrong-token' -d '{"tasks":[]}')"
+echo "错误令牌 /v1/schedule → $WRONG"
+[ "$WRONG" = "401" ] || fail "错误令牌返回 $WRONG，期望 401；令牌校验可能没有生效"
 
 printf '\n部署完成：commit=%s，端口=%s\n' "$COMMIT" "$PORT"
 echo "下一步：在本地运行 python backend/tools/check_remote.py --base http://<公网IP>:$PORT"

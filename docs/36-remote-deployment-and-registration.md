@@ -37,24 +37,30 @@ sudo -u weavetime git pull --ff-only
 sudo -u weavetime git rev-parse --short HEAD    # 记录这次部署的 commit
 ```
 
-### 2.2 配置令牌并重启（一键脚本）
+### 2.2 配置令牌并重启（一键脚本，默认不换密钥）
 
-仓库里已提供 `deploy/redeploy.sh`，在 ECS 上执行一条命令即可完成 2.1–2.3：
+> **队长决定：沿用现有令牌，不轮换。** 脚本默认不会生成新令牌；env 里没有令牌时
+> 会提示输入现有令牌（不回显），非交互环境直接报错退出。
+
+仓库里已提供 `deploy/redeploy.sh`，在 ECS 上执行：
 
 ```bash
 cd /opt/weavetime
 sudo bash deploy/redeploy.sh
 ```
 
-脚本会：拉代码 → 检查/创建 env → **缺令牌时自动生成**（不打印）→ 装 systemd → 重启 →
-校验 `healthz` 字段 → 校验“无令牌必须 401”。任何一步失败会立即退出。
+脚本会：拉代码 → 检查/创建 env → 保留已有令牌（或提示输入现有令牌）→ 装 systemd →
+重启 → 校验 `healthz` 字段 → 校验“无令牌 401、错误令牌 401”。任何一步失败会立即退出。
+
+**不要**直接使用 `GENERATE_TOKEN=1`，除非确实要轮换；轮换后必须同步更新
+AgentArts 两个工具的 Header，否则短调用会 401。
 
 手动方式（等价）：
 
 ```bash
 sudo nano /etc/weavetime/weavetime.env
-# 加入（建议重新生成，不要沿用聊天里发过的令牌）
-# WEAVETIME_TOOL_TOKEN=<新令牌>
+# 填入现有令牌，保持与 AgentArts 工具 Header 一致
+# WEAVETIME_TOOL_TOKEN=<现有令牌>
 # WEAVETIME_HOST=0.0.0.0
 sudo chown root:weavetime /etc/weavetime/weavetime.env
 sudo chmod 640 /etc/weavetime/weavetime.env
@@ -62,13 +68,8 @@ sudo systemctl restart weavetime
 sudo systemctl status weavetime --no-pager
 ```
 
-生成新令牌：
-
-```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-
-> **安全提醒**：令牌已经在聊天里出现过，视为已泄露；请生成新的，旧的作废。
+> 令牌已在聊天里出现过，存在暴露风险；队长已知悉并决定不轮换。
+> 注意：不要把它写进仓库、文档、截图或群聊，日志也不回显。
 
 ### 2.3 本机验证（在 ECS 上）
 
@@ -86,7 +87,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8000/v1/schedu
 ## 3. 重新部署后的公网自检（本地电脑）
 
 ```powershell
-$env:WEAVETIME_TOOL_TOKEN="<新令牌>"
+$env:WEAVETIME_TOOL_TOKEN="<令牌>"
 python backend/tools/check_remote.py --base http://1.95.90.149:8000
 ```
 
@@ -169,7 +170,7 @@ python backend/tools/check_remote.py --base http://1.95.90.149:8000
 第 2、4 项可直接用脚本生成（**不写令牌**）：
 
 ```powershell
-$env:WEAVETIME_TOOL_TOKEN="<新令牌>"
+$env:WEAVETIME_TOOL_TOKEN="<令牌>"
 python backend/tools/capture_tool_call.py --base http://1.95.90.149:8000
 ```
 
@@ -234,6 +235,6 @@ python tools/knowledge_audit.py     # 期望退出码 0
 
 | 项 | 需要谁 | 影响 |
 |---|---|---|
-| ECS 重新部署 + 配置新令牌 | 队长（SSH）或有 SSH 的人 | 工具真实调用、Trace 证据 |
+| ECS 重新部署 + 配置工具令牌 | 队长（SSH）或有 SSH 的人 | 工具真实调用、Trace 证据（沿用现有令牌，不轮换） |
 | AgentArts 注册两个工具 | ✅ 已完成（你已注册） | 待部署后做一次短调用验证 |
 | 一次短调用 + Trace 截图 | 李丹阳/队长（控制台） | 工具编排证据 |

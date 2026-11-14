@@ -162,15 +162,16 @@
 |---|---|
 | `http://1.95.90.149:8000/healthz` | ✅ 200，`mode=local` |
 | `/v1/schedule`、`/v1/validate`（带令牌） | ✅ 可用 |
-| `/api/capabilities`、`/api/chat`、`/v1/knowledge/search` | ❌ 404（线上是旧构建） |
+| `/api/capabilities`、`/api/chat` | ❌ 404（线上是旧构建） |
+| `POST /v1/knowledge/search` | ⚠️ 可调用，但知识库为空（旧构建/未部署语料） |
 | 错误令牌调用 `/v1/schedule` | ⚠️ **200（令牌未生效）** |
 
-**结论：现在不能注册工具**，否则暴露的是未鉴权 + 旧行为的服务。
+**结论：注册可以保留，但短调用前必须先重新部署**，否则 Trace 证据对应的是未鉴权 + 旧行为的服务。
 
 上线前两步（需 SSH）：
 
 1. `git pull --ff-only` 到最新 commit；
-2. 在 `/etc/weavetime/weavetime.env` 配置**新生成**的 `WEAVETIME_TOOL_TOKEN`（聊天里发过的视为泄露），重启并确认 401。
+2. 在 `/etc/weavetime/weavetime.env` 配置**现有** `WEAVETIME_TOOL_TOKEN`（队长决定不轮换），重启并确认无令牌/错误令牌都返回 401。
 
 详细步骤、两个工具的注册参数、短调用输入见 `docs/36-remote-deployment-and-registration.md`。
 
@@ -178,7 +179,7 @@
 
 **已备好、等服务器/材料就能跑**：
 
-- `sudo bash deploy/redeploy.sh`：服务器上一键拉代码、补令牌、重启、验 401；
+- `sudo bash deploy/redeploy.sh`：服务器上一键拉代码、保留现有令牌、重启、验“无令牌/错误令牌 401”；
 - `python backend/tools/check_remote.py --base ...`：五项公网自检；
 - `python backend/tools/capture_tool_call.py --base ...`：一次短调用取证（不写令牌）；
 - `python backend/tools/import_corpus.py ...`：官方语料导入并强制来源字段。
