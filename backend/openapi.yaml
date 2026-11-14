@@ -13,6 +13,8 @@ info:
 servers:
   - url: http://127.0.0.1:8000
     description: 本地开发
+  - url: http://1.95.90.149:8000
+    description: 华为云 ECS（重新部署并配置令牌后使用）
 paths:
   /healthz:
     get:

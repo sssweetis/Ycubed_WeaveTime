@@ -23,11 +23,15 @@
 
 | 文件 | 内容 | 状态 |
 |---|---|---|
-| `knowledge/校历.md` | 学期起止、期中/期末、调课规则 | **示例数据**，需替换为学校官方校历 |
-| `knowledge/课程规则.md` | 作业提交、实验报告格式、补交与缓考 | **示例规则**，需替换为本校规定 |
-| `knowledge/比赛规则.md` | 赛题要求、提交截止、材料清单、合规要求 | 来自赛题说明的整理，正式材料以官网为准 |
+| `knowledge/校历.md` | 报到/上课、考试周、实践周、节假日 | **已核验**：陕西师范大学官网 2026–2027 第一学期校历（图片摘录） |
+| `knowledge/课程规则.md` | 作业/实验报告、成绩构成、考试与缓考 | **已核验**：陕西师范大学《本科生学籍管理实施细则》官方摘录 |
+| `knowledge/比赛规则.md` | 赛题要求、提交截止、材料清单、合规要求 | 内部整理，未核验；正式材料以官网为准 |
 
-> 三份文件开头都标了来源与"示例/待替换"字样，避免演示时被误认为官方文件。替换语料不需要改代码。
+> 校历来源：<https://www.snnu.edu.cn/info/1085/102944.htm>，原图存于
+> `docs/evidence/knowledge/20261114-snnu-calendar-2026-2027-1.png`。
+> 课程规则来源：<https://jwc.snnu.edu.cn/info/1065/3209.htm>，PDF 存于
+> `docs/evidence/knowledge/20261114-snnu-undergraduate-status-rules.pdf`。
+> 比赛规则仍标注“未核验”，检索结果带 `verified=false`，不会被当成官方数据。
 
 ---
 
@@ -91,7 +95,7 @@ python -m unittest tests.test_knowledge -v
 - 无关问题返回 `found=false`；
 - 空查询、`top_k` 生效；
 - 接口 401（无令牌）、200（有令牌）、400（缺 query）；
-- **语料核验状态**：示例数据返回 `verified=false`，审计脚本退出码 1。
+- **语料核验状态**：官方语料返回 `verified=true`，未核验语料返回 `false`，审计脚本在存在未核验语料时退出码 1。
 
 ---
 
@@ -109,7 +113,8 @@ python -m unittest tests.test_knowledge -v
 - 检索结果新增 `verified` / `source_note` / `updated_at`；
 - `GET /healthz` 的 `knowledge.sources[]` 会列出每个文件的核验状态；
 - `python tools/knowledge_audit.py` 在存在示例/未核验语料时退出码为 1；
-- 当前三份仍是示例/内部整理，**不能当正式材料**，替换清单见 `docs/36` 第 6 节。
+- 当前状态：**校历、课程规则已核验**（陕西师范大学官网），比赛规则仍未核验；
+- 具体课程的作业比例/实验报告格式不在校级规则内，回答时必须提示以教学大纲为准。
 
 ---
 

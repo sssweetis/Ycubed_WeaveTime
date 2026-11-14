@@ -14,7 +14,7 @@ cd backend
 # 1) 跑全部测试样例，看摘要
 python -m weavetime.cli data/cases.json
 
-# 2) 跑单元测试（148 个）
+# 2) 跑单元测试（204 个）
 python -m unittest discover -s tests -t .
 
 # 3) 稳定性检查：每个样例跑 3 次，比对指纹
@@ -49,8 +49,11 @@ backend/
 ├── data/cases.json     5 条测试样例
 ├── data/store.example.json  演示数据模板（首次运行复制到 data/runtime/）
 ├── schemas/            请求 / 响应 JSON Schema（工具注册、前端契约）
-├── tools/check_remote.py   公网自检脚本
-├── tests/              203 个单元测试 + 黄金快照
+├── tools/check_remote.py   公网自检脚本（健康 + 鉴权 + 排程 + 校验 + 契约）
+├── tools/capture_tool_call.py  一次短调用取证（不写令牌）
+├── tools/import_corpus.py  官方语料导入（强制来源/更新时间）
+├── tools/knowledge_audit.py 语料核验审计（未核验退出码 1）
+├── tests/              204 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 

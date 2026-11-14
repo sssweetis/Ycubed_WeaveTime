@@ -1,6 +1,6 @@
-# ECS 远程核查与工具注册状态（11/13）
+# ECS 远程核查与工具注册状态（11/13 核查，11/14 更新）
 
-> 负责人：李丹阳　日期：2026-11-13
+> 负责人：李丹阳　日期：2026-11-14
 > 对象：`http://1.95.90.149:8000`
 > 结论：**服务在线，但线上是旧版本、且工具令牌未生效。现在注册工具会把旧行为和未鉴权接口暴露给 AgentArts，必须先重新部署再注册。**
 
@@ -37,7 +37,19 @@ sudo -u weavetime git pull --ff-only
 sudo -u weavetime git rev-parse --short HEAD    # 记录这次部署的 commit
 ```
 
-### 2.2 配置令牌并重启
+### 2.2 配置令牌并重启（一键脚本）
+
+仓库里已提供 `deploy/redeploy.sh`，在 ECS 上执行一条命令即可完成 2.1–2.3：
+
+```bash
+cd /opt/weavetime
+sudo bash deploy/redeploy.sh
+```
+
+脚本会：拉代码 → 检查/创建 env → **缺令牌时自动生成**（不打印）→ 装 systemd → 重启 →
+校验 `healthz` 字段 → 校验“无令牌必须 401”。任何一步失败会立即退出。
+
+手动方式（等价）：
 
 ```bash
 sudo nano /etc/weavetime/weavetime.env
@@ -78,7 +90,17 @@ $env:WEAVETIME_TOOL_TOKEN="<新令牌>"
 python backend/tools/check_remote.py --base http://1.95.90.149:8000
 ```
 
-三项 PASS 才继续注册。
+期望五项全 PASS：
+
+```
+[PASS] /healthz           status=ok mode=local token=on
+[PASS] 鉴权              无令牌返回 401
+[PASS] /v1/schedule       3 blocks, errors=0
+[PASS] /v1/validate       errorCount=0, hard=True
+[PASS] /api/plan          status=pass, blocks=3
+```
+
+任意一项 FAIL 都不要注册；脚本会打印对应排查项。本地开发可加 `--allow-no-auth`。
 
 ---
 
@@ -144,11 +166,21 @@ python backend/tools/check_remote.py --base http://1.95.90.149:8000
 3. 「观测」里的工具节点 / Trace 截图；
 4. 本次调用 latency 与 token 用量。
 
+第 2、4 项可直接用脚本生成（**不写令牌**）：
+
+```powershell
+$env:WEAVETIME_TOOL_TOKEN="<新令牌>"
+python backend/tools/capture_tool_call.py --base http://1.95.90.149:8000
+```
+
+输出 `docs/evidence/agentarts/YYYYMMDD-tool-call-schedule.json`，包含请求、响应、
+HTTP 状态和 `latency_ms`。控制台里的 Trace 截图仍需人工保存。
+
 归档到 `docs/evidence/agentarts/`，并在 `docs/35` 第 6 节填部署记录。
 
 ---
 
-## 6. 官方语料收口（当前未完成，需材料）
+## 6. 官方语料收口（校历已完成，其余待材料）
 
 已加“来源/更新时间/状态”强制字段，并新增审计脚本：
 
@@ -157,22 +189,31 @@ cd backend
 python tools/knowledge_audit.py
 ```
 
-当前审计结果：**3 个文件全部未核验**（示例数据 / 内部整理），脚本退出码 1，冻结前必须清零。
+当前审计结果：**2 个已核验、1 个未核验**，脚本退出码 1（全部核验后才为 0）。
 
 | 文件 | 状态 | 需要什么 |
 |---|---|---|
-| `校历.md` | 示例（未核验） | 学校官方校历：文件或官网链接 + 适用学年 |
-| `课程规则.md` | 示例（未核验） | 1–3 门课的官方大纲/作业规则（PDF/截图） |
-| `比赛规则.md` | 内部整理（未核验） | 官方赛题 PDF 或官网链接（用于核对） |
+| `校历.md` | ✅ **官方（已核验）** | 已完成：陕西师范大学官网 2026–2027 第一学期校历，原图存 `docs/evidence/knowledge/20261114-snnu-calendar-2026-2027-1.png` |
+| `课程规则.md` | ✅ **官方（已核验）** | 已完成：陕西师范大学《本科生学籍管理实施细则》摘录，PDF 存 `docs/evidence/knowledge/20261114-snnu-undergraduate-status-rules.pdf`；具体课程以教学大纲为准 |
+| `比赛规则.md` | 🟡 内部整理（未核验） | 官方赛题 PDF 或官网链接（用于核对） |
 
-替换时文件头必须写：
+校历来源：<https://www.snnu.edu.cn/info/1085/102944.htm>。官网原文是图片，`校历.md`
+是结构化摘录，文件头已注明“日期以官网图片为准”。
 
-```markdown
-> 来源：<学校教务处 / 学院官网 URL>
-> 更新时间：2026-11-__ 
-> 状态：官方
-> 核验人：<姓名>
+课程规则来源：<https://jwc.snnu.edu.cn/info/1065/3209.htm>（陕师校发〔2019〕88号）。
+
+拿到剩余材料后，用导入脚本统一补齐文件头（拒绝“示例/待替换/未核验”来源）：
+
+```powershell
+python backend/tools/import_corpus.py `
+  --file D:\材料\课程大纲.md `
+  --name 课程规则 `
+  --origin "XX学院《XX课程》教学大纲 https://..." `
+  --updated 2026-11-__ `
+  --verifier 李丹阳
 ```
+
+> PDF/Word 请先另存为文本；脚本只接受 `.md` / `.txt`，避免二进制进仓库。
 
 替换后重启服务（语料有缓存），再跑：
 
@@ -191,4 +232,4 @@ python tools/knowledge_audit.py     # 期望退出码 0
 |---|---|---|
 | ECS 重新部署 + 配置新令牌 | 队长（SSH）或有 SSH 的人 | 注册工具、真实 Trace |
 | AgentArts 控制台注册两个工具 | 队长/李丹阳（需登录） | 工具编排证据 |
-| 官方校历/课程规则 | 队长/任俊瑶提供 | 语料核验、正式材料 |
+| 比赛规则官方材料 | 队长/任俊瑶提供 | 最后一份语料核验（校历、课程规则已完成） |

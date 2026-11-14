@@ -2,14 +2,14 @@
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
-> 当前代码：后端 203 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
+> 当前代码：后端 204 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；最新提交 `5b6271e`。
 
 ## 1. 已完成的工程节点
 
 | 日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
 | 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate` | 完成 | `backend/weavetime/adapter.py`、`docs/18` |
-| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、203 个测试 |
+| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、204 个测试 |
 | 11/4 | fingerprint、部署环境变量和代理接口说明 | 完成 | `docs/17`、`docs/18`、`docs/logs/2026-11-04.md` |
 | 11/4 | 20 条边界场景和回归测试 | 完成 | `docs/22-boundary-scenarios.md`、`docs/23-verification-report-1104.md` |
 | 11/5 | 可部署后端、启动、健康检查和依赖说明 | 完成 | `deploy/`、`backend/requirements.txt` |
@@ -174,7 +174,14 @@
 
 详细步骤、两个工具的注册参数、短调用输入见 `docs/36-remote-deployment-and-registration.md`。
 
-**语料收口**：已强制“来源/更新时间/状态/核验人”字段，新增 `backend/tools/knowledge_audit.py`；当前三份均为示例/未核验，审计退出码 1，需官方材料替换。
+**语料收口**：已强制“来源/更新时间/状态/核验人”字段，新增 `backend/tools/knowledge_audit.py`；**校历、课程规则已替换为陕西师范大学官方材料并核验**（原图/PDF 存 `docs/evidence/knowledge/`），比赛规则仍未核验，审计退出码 1。
+
+**已备好、等服务器/材料就能跑**：
+
+- `sudo bash deploy/redeploy.sh`：服务器上一键拉代码、补令牌、重启、验 401；
+- `python backend/tools/check_remote.py --base ...`：五项公网自检；
+- `python backend/tools/capture_tool_call.py --base ...`：一次短调用取证（不写令牌）；
+- `python backend/tools/import_corpus.py ...`：官方语料导入并强制来源字段。
 
 
 

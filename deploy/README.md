@@ -11,8 +11,9 @@
 | 文件 | 用途 |
 |---|---|
 | `deploy/weavetime.service` | systemd 单元，开机自启、崩溃重启 |
+| `deploy/redeploy.sh` | **一键重部署**：拉代码、补令牌、重启、自检（见 `docs/36`） |
 | `deploy/weavetime.env.example` | 环境变量模板（**填写后的文件不进仓库**） |
-| `backend/tools/check_remote.py` | 部署后自检脚本 |
+| `backend/tools/check_remote.py` | 部署后自检脚本（健康 + 401 + 两个工具 + 契约） |
 | `backend/tools/fingerprint_report.py` | 生成 fingerprint 一致性报告 |
 
 ## 1.1 依赖
@@ -134,7 +135,7 @@ sudo systemctl restart weavetime
 
 - 日志走 journald，默认自动轮转；不需要额外配置 logrotate。
 - 数据在 `/opt/weavetime/backend/data/runtime/store.json`，删除该目录即可重置演示数据。
-- 更新：`git pull` → `systemctl restart weavetime`；回滚：`git checkout <tag>` → 重启。
+- 更新：`sudo bash deploy/redeploy.sh`（推荐，含令牌检查与 401 自检）；或 `git pull` → `systemctl restart weavetime`；回滚：`git checkout <tag>` → 重启。
 
 ---
 

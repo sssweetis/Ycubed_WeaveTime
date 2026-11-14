@@ -22,21 +22,30 @@ class TestKnowledgeSearch(unittest.TestCase):
         names = [item["source"] for item in info["sources"]]
         self.assertEqual(sorted(names), sorted(["校历.md", "课程规则.md", "比赛规则.md"]))
 
-    def test_demo_sources_are_not_verified(self):
+    def test_sources_have_provenance(self):
         info = stats()
         self.assertFalse(info["all_verified"])
+        by_name = {item["source"]: item for item in info["sources"]}
+        self.assertTrue(by_name["校历.md"]["verified"])
+        self.assertIn("snnu.edu.cn", by_name["校历.md"]["origin"])
+        self.assertTrue(by_name["课程规则.md"]["verified"])
+        self.assertFalse(by_name["比赛规则.md"]["verified"])
         for item in info["sources"]:
-            self.assertFalse(item["verified"])
             self.assertTrue(item["origin"])
             self.assertTrue(item["updated_at"])
 
-    def test_citation_marks_unverified(self):
-        item = search("期中考试周")["results"][0]
+    def test_official_calendar_citation_is_verified(self):
+        item = search("开学上课时间")["results"][0]
+        self.assertTrue(item["verified"])
+        self.assertIn("陕西师范大学", item["source_note"])
+
+    def test_unverified_source_is_marked(self):
+        item = search("比赛提交材料截止时间")["results"][0]
         self.assertFalse(item["verified"])
-        self.assertIn("示例", item["source_note"])
+        self.assertIn("内部整理", item["source_note"])
 
     def test_calendar_hit(self):
-        result = search("开学时间和期中考试周")
+        result = search("开学上课时间和考试周")
         self.assertTrue(result["found"])
         self.assertEqual(result["results"][0]["source"], "校历.md")
         self.assertTrue(result["results"][0]["snippet_id"].startswith("校历#"))
@@ -58,7 +67,8 @@ class TestKnowledgeSearch(unittest.TestCase):
             self.assertIn(key, item)
         self.assertGreaterEqual(item["score"], 0.15)
         self.assertLessEqual(item["score"], 1.0)
-        self.assertFalse(item["verified"])
+        self.assertTrue(item["verified"])
+        self.assertEqual(item["source"], "课程规则.md")
 
     def test_no_evidence_returns_not_found(self):
         result = search("量子纠缠与超导材料")
