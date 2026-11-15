@@ -1,0 +1,18 @@
+{
+  "version": "2.0-draft",
+  "timezone": "Asia/Shanghai",
+  "cases": [
+    {"id":"help_intent","message":"这个系统怎么用","expect":{"type":"clarification","intent":"HELP","no_write":true}},
+    {"id":"invalid_number","message":"1","expect":{"type":"clarification","no_write":true}},
+    {"id":"invalid_weekday_only","message":"周五","expect":{"type":"clarification","no_write":true}},
+    {"id":"missing_duration","message":"安排周五报告","expect":{"type":"clarification","missing_contains":["duration_minutes"],"no_write":true}},
+    {"id":"missing_date_after_context","setup":{"pending_draft":{"task_name":"报告","duration_minutes":120}},"message":"每周两小时","expect":{"type":"clarification","missing_contains":["target_date_range"],"no_new_task":true}},
+    {"id":"valid_single_task","message":"十一月二十一号上午九点开会，预计1小时","expect":{"type":"proposal","plan_date":"2026-11-21","start_time":"09:00","end_time":"10:00","requires_confirmation":true,"no_write_before_confirm":true}},
+    {"id":"past_task","message":"2026-11-01 09:00 开会，预计1小时","expect":{"status":410,"error_code":"TASK_EXPIRED"}},
+    {"id":"overlap_rejected","setup":{"existing_blocks":[{"start":"2026-11-21T09:00:00+08:00","end":"2026-11-21T10:00:00+08:00"}]},"message":"十一月二十一号上午九点开会，预计1小时","expect":{"type_one_of":["negotiation","clarification"],"confirmed":false}},
+    {"id":"twenty_hours_negotiation","message":"这周学习20小时怎么排","expect":{"type":"negotiation","options_min":2,"no_error":true}},
+    {"id":"confirm_requires_proposal","setup":{"phase":"IDLE"},"message":"确认","expect":{"type":"clarification","confirmed":false}},
+    {"id":"double_confirm_rejected","setup":{"confirmed_proposal_id":"proposal-123"},"message":"确认","expect":{"status":409,"error_code":"PROPOSAL_ALREADY_CONFIRMED"}},
+    {"id":"session_isolation","setup":{"other_session_tasks":["T-old-1","T-old-2"]},"message":"十一月二十二号下午2点去西安交通大学观光，预计2小时","expect":{"type":"proposal","no_foreign_tasks":true}}
+  ]
+}
