@@ -4978,3 +4978,37 @@ body {
 .task-edit-footer .ant-btn-dangerous:hover {
   background: #fbeeeb !important;
 }
+
+/* ---------------- user message cascade delete ---------------- */
+.chat-tools {
+  gap: 2px;
+}
+
+.chat-delete {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #9aa0a8;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.chat-delete:hover {
+  background: #fbeeeb;
+  color: #a14a40;
+}
+
+.chat-delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.compose-file-input {
+  display: none;
+}

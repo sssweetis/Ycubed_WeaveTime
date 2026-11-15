@@ -28,7 +28,7 @@ import {
   requestRealPlan,
 } from './api/realPlanApi';
 import type { AttachmentCapability } from './api/realPlanApi';
-import { adaptPlanResponse } from './api/contractAdapter';
+import { adaptPlanResponse, getBlockKey } from './api/contractAdapter';
 import {
   demoPlanResponse,
   mockConversations,
@@ -325,7 +325,9 @@ export default function App() {
     id: string,
     nextMessages: ChatMessage[],
     nextResponse?: PlanResponse,
-  ) => {    if (nextMessages.length === 0) {
+    allowEmpty = false,
+  ) => {
+    if (nextMessages.length === 0 && !allowEmpty) {
       return;
     }
     const firstUser = nextMessages.find(
@@ -509,13 +511,51 @@ export default function App() {
         ? undefined
         : nextPlan.blocks.find((block) => !previousKeys.has(block.key));
 
+      // 记录本轮新增的任务/未排项与计划块，删除这条用户消息时需要级联清理。
+      const currentTaskIds = new Set(
+        currentResponse.tasks.map((task) => task.task_id),
+      );
+      const currentUnscheduledIds = new Set(
+        currentResponse.unscheduled.map((item) => item.task_id),
+      );
+      const currentBlockKeys = new Set(
+        currentResponse.schedule_draft.map((block) => getBlockKey(block)),
+      );
+      const createdTaskIds = hasClarify
+        ? []
+        : Array.from(
+            new Set([
+              ...appliedResponse.tasks
+                .filter((task) => !currentTaskIds.has(task.task_id))
+                .map((task) => task.task_id),
+              ...appliedResponse.unscheduled
+                .filter((item) => !currentUnscheduledIds.has(item.task_id))
+                .map((item) => item.task_id),
+            ]),
+          );
+      const createdBlockKeys = hasClarify
+        ? []
+        : appliedResponse.schedule_draft
+            .filter((block) => !currentBlockKeys.has(getBlockKey(block)))
+            .map((block) => getBlockKey(block));
+
       setResponse(appliedResponse);
       const agentMessage: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'agent',
         text: nextResponse.assistant_message,
       };
-      const nextMessages = [...baseMessages, agentMessage];
+      const ownerMessageId =
+        options?.appendUser !== false
+          ? userMessage.id
+          : [...baseMessages].reverse().find((item) => item.role === 'user')?.id;
+      const hasCreatedData =
+        createdTaskIds.length > 0 || createdBlockKeys.length > 0;
+      const nextMessages = [...baseMessages, agentMessage].map((item) =>
+        hasCreatedData && item.id === ownerMessageId
+          ? { ...item, createdTaskIds, createdBlockKeys }
+          : item,
+      );
       setMessages(nextMessages);
       persistConversation(conversationId, nextMessages, appliedResponse);
       if (newBlock) {
@@ -707,6 +747,139 @@ export default function App() {
         ? `已载入历史记录：${conversation.title}`
         : `已载入 Mock 历史对话：${conversation.title}`,
     );
+  };
+
+  const handleDeleteUserMessage = (message: ChatMessage) => {
+    if (pending || message.role !== 'user') {
+      return;
+    }
+    const index = messages.findIndex((item) => item.id === message.id);
+    if (index < 0) {
+      return;
+    }
+
+    // 删除该用户消息，以及紧跟在它后面的连续 AI 回复气泡。
+    let end = index + 1;
+    while (end < messages.length && messages[end].role === 'agent') {
+      end += 1;
+    }
+    const removedMessages = messages.slice(index, end);
+    const nextMessages = [
+      ...messages.slice(0, index),
+      ...messages.slice(end),
+    ];
+
+    const taskIds = new Set<string>();
+    const blockKeys = new Set<string>();
+    removedMessages.forEach((item) => {
+      item.createdTaskIds?.forEach((taskId) => taskIds.add(taskId));
+      item.createdBlockKeys?.forEach((blockKey) => blockKeys.add(blockKey));
+    });
+
+    // 兼容升级前的旧会话：没有任务归属信息时，清空该会话关联的计划数据。
+    const hasOwnership = messages.some(
+      (item) =>
+        item.role === 'user' &&
+        ((item.createdTaskIds?.length ?? 0) > 0 ||
+          (item.createdBlockKeys?.length ?? 0) > 0),
+    );
+    if (!hasOwnership) {
+      response.tasks.forEach((task) => taskIds.add(task.task_id));
+      response.unscheduled.forEach((item) => taskIds.add(item.task_id));
+    }
+
+    const removedTaskIds = new Set(
+      [...taskIds].filter(
+        (taskId) =>
+          response.tasks.some((task) => task.task_id === taskId) ||
+          response.schedule_draft.some((block) => block.task_id === taskId) ||
+          response.unscheduled.some((item) => item.task_id === taskId),
+      ),
+    );
+    const removedBlockKeys = new Set(
+      response.schedule_draft
+        .filter(
+          (block) =>
+            removedTaskIds.has(block.task_id) ||
+            blockKeys.has(getBlockKey(block)),
+        )
+        .map((block) => getBlockKey(block)),
+    );
+    const planChanged =
+      removedTaskIds.size > 0 || removedBlockKeys.size > 0;
+    const questionsCleared = response.clarifying_questions.length > 0;
+
+    let nextResponse = response;
+    if (planChanged || questionsCleared) {
+      nextResponse = {
+        ...response,
+        clarifying_questions: [],
+        ...(planChanged
+          ? {
+              tasks: response.tasks.filter(
+                (task) => !removedTaskIds.has(task.task_id),
+              ),
+              schedule_draft: response.schedule_draft.filter(
+                (block) =>
+                  !removedTaskIds.has(block.task_id) &&
+                  !removedBlockKeys.has(getBlockKey(block)),
+              ),
+              unscheduled: response.unscheduled.filter(
+                (item) => !removedTaskIds.has(item.task_id),
+              ),
+              validation_result: {
+                status: 'not_run' as const,
+                reason: '删除对话后尚未重新校验。',
+                errors: [],
+                warnings: [],
+              },
+              need_confirmation: true,
+            }
+          : {}),
+      };
+      setResponse(nextResponse);
+    }
+
+    if (planChanged) {
+      const removedKeys = [...removedBlockKeys];
+      setBlockOverrides((previous) => {
+        const next = { ...previous };
+        removedKeys.forEach((key) => {
+          delete next[key];
+        });
+        return next;
+      });
+      const remainingBlocks = plan.blocks.filter(
+        (block) => !removedKeys.includes(block.key),
+      );
+      if (selectedKey && removedKeys.includes(selectedKey)) {
+        setSelectedKey(remainingBlocks[0]?.key ?? null);
+      }
+      if (deleteTarget && removedTaskIds.has(deleteTarget.task_id)) {
+        setDeleteTarget(null);
+      }
+      if (editTarget && removedTaskIds.has(editTarget.task_id)) {
+        setEditTarget(null);
+      }
+      setConfirmedKeys([]);
+      setPlanStale(true);
+      setLastSyncedAt(Date.now());
+    }
+
+    setMessages(nextMessages);
+    setPendingTimeIntent(null);
+    setLastFailedText(null);
+
+    if (activeConversationId) {
+      persistConversation(
+        activeConversationId,
+        nextMessages,
+        planChanged || questionsCleared ? nextResponse : undefined,
+        true,
+      );
+    }
+
+    setNotice('已删除对话及相关计划');
   };
 
   const removeConversation = (id: string) => {
@@ -1323,9 +1496,13 @@ export default function App() {
                 attachmentTypes={
                   mode === 'real' ? attachmentCapability?.types ?? [] : []
                 }
+                attachmentMaxBytes={
+                  attachmentCapability?.maxBytes ?? 64 * 1024
+                }
                 onOpenPlan={openPlanDrawer}
                 onSend={(text) => void send(text)}
                 onRetry={lastFailedText ? retryLastRequest : undefined}
+                onDeleteMessage={handleDeleteUserMessage}
               />
 
             </div>

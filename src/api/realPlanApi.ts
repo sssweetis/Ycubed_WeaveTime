@@ -164,8 +164,11 @@ export async function requestRealPlan(message: string, existingTasks: Task[] = [
 export interface AttachmentCapability {
   supported: boolean;
   types: string[];
+  maxBytes: number;
   source: 'capabilities' | 'unavailable';
 }
+
+const DEFAULT_ATTACHMENT_MAX_BYTES = 64 * 1024;
 
 export interface PlanState {
   committed: boolean;
@@ -175,8 +178,8 @@ export interface PlanState {
 /**
  * GET /api/capabilities
  *
- * 只读取 attachments.types 决定附件入口是否展示。接口不存在或解析失败时
- * 统一按“不支持”处理，前端显示“附件待接入”，避免给评委造成已可用的错觉。
+ * 读取 attachments.types / maxBytes；接口不存在或解析失败时按“不支持”处理，
+ * 前端隐藏附件入口。
  */
 export async function fetchCapabilities(): Promise<AttachmentCapability> {
   const controller = new AbortController();
@@ -188,13 +191,19 @@ export async function fetchCapabilities(): Promise<AttachmentCapability> {
       signal: controller.signal,
     });
     if (!response.ok) {
-      return { supported: false, types: [], source: 'unavailable' };
+      return {
+        supported: false,
+        types: [],
+        maxBytes: DEFAULT_ATTACHMENT_MAX_BYTES,
+        source: 'unavailable',
+      };
     }
 
     const data: unknown = await response.json();
     const attachments = isRecord(data) ? data.attachments : undefined;
     let types: string[] = [];
     let supportedFlag: boolean | undefined;
+    let maxBytes = DEFAULT_ATTACHMENT_MAX_BYTES;
 
     const readTypes = (value: unknown[]): string[] =>
       value
@@ -214,6 +223,13 @@ export async function fetchCapabilities(): Promise<AttachmentCapability> {
       if (Array.isArray(attachments.types)) {
         types = readTypes(attachments.types);
       }
+      if (
+        typeof attachments.maxBytes === 'number' &&
+        Number.isFinite(attachments.maxBytes) &&
+        attachments.maxBytes > 0
+      ) {
+        maxBytes = Math.floor(attachments.maxBytes);
+      }
       if (typeof attachments.supported === 'boolean') {
         supportedFlag = attachments.supported;
       } else if (typeof attachments.enabled === 'boolean') {
@@ -227,10 +243,16 @@ export async function fetchCapabilities(): Promise<AttachmentCapability> {
     return {
       supported,
       types,
+      maxBytes,
       source: 'capabilities',
     };
   } catch {
-    return { supported: false, types: [], source: 'unavailable' };
+    return {
+      supported: false,
+      types: [],
+      maxBytes: DEFAULT_ATTACHMENT_MAX_BYTES,
+      source: 'unavailable',
+    };
   } finally {
     window.clearTimeout(timeout);
   }
@@ -261,5 +283,89 @@ export async function fetchPlanState(weekStart: string): Promise<PlanState | nul
     };
   } catch {
     return null;
+  }
+}
+
+export interface ParsedAttachment {
+  filename: string;
+  chars: number;
+  text: string;
+  preview: string;
+}
+
+/**
+ * POST /api/attachments/parse
+ *
+ * 后端只解析文本内容，不自动创建任务；解析结果由前端放入输入框，
+ * 用户确认后再走正常的计划生成流程。
+ */
+export async function parseAttachment(input: {
+  filename: string;
+  content: string;
+}): Promise<ParsedAttachment> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch('/api/attachments/parse', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(input),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const data: unknown = await response.json();
+        if (isRecord(data)) {
+          if (isRecord(data.error) && typeof data.error.message === 'string') {
+            detail = data.error.message;
+          } else if (typeof data.message === 'string') {
+            detail = data.message;
+          }
+        }
+      } catch {
+        detail = '';
+      }
+      throw new RealPlanApiError(
+        detail || `附件解析失败（HTTP ${response.status}）`,
+        response.status,
+      );
+    }
+
+    const data: unknown = await response.json();
+    if (
+      !isRecord(data) ||
+      typeof data.text !== 'string' ||
+      typeof data.filename !== 'string'
+    ) {
+      throw new RealPlanApiError('附件解析返回的数据格式不正确。');
+    }
+    return {
+      filename: data.filename,
+      chars:
+        typeof data.chars === 'number' ? data.chars : data.text.length,
+      text: data.text,
+      preview:
+        typeof data.preview === 'string'
+          ? data.preview
+          : data.text.slice(0, 200),
+    };
+  } catch (error) {
+    if (error instanceof RealPlanApiError) {
+      throw error;
+    }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new RealPlanApiError('附件解析超时（15 秒），请稍后重试。');
+    }
+    throw new RealPlanApiError(
+      '附件上传失败：无法连接 /api/attachments/parse，请确认后端已启动。',
+    );
+  } finally {
+    window.clearTimeout(timeout);
   }
 }

@@ -151,4 +151,8 @@ export interface ChatMessage {
   role: 'agent' | 'user';
   text: string;
   isError?: boolean;
+  /** 该轮用户消息触发新增的任务/未排项，用于级联删除日历数据。 */
+  createdTaskIds?: string[];
+  /** 该轮新生成的计划块 key，用于级联删除新增的日历卡片。 */
+  createdBlockKeys?: string[];
 }
