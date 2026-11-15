@@ -38,8 +38,8 @@ const GROUP_ORDER: GroupKey[] = ['today', 'yesterday', 'week', 'month'];
 const GROUP_LABEL: Record<GroupKey, string> = {
   today: '今天',
   yesterday: '昨天',
-  week: '最近一周',
-  month: '以前一个月',
+  week: '最近7天',
+  month: '以前（一个月内）',
 };
 
 function startOfDay(value: Date): number {
@@ -127,7 +127,14 @@ export default function ChatSidebar({
   const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
 
   const pinned = useMemo(
-    () => conversations.filter((conversation) => pinnedSet.has(conversation.id)),
+    () =>
+      conversations
+        .filter((conversation) => pinnedSet.has(conversation.id))
+        .sort(
+          (left, right) =>
+            (conversationDate(right)?.getTime() ?? 0) -
+            (conversationDate(left)?.getTime() ?? 0),
+        ),
     [conversations, pinnedSet],
   );
 
@@ -143,6 +150,13 @@ export default function ChatSidebar({
       .forEach((conversation) => {
         buckets[conversationGroup(conversation)].push(conversation);
       });
+    Object.values(buckets).forEach((items) => {
+      items.sort(
+        (left, right) =>
+          (conversationDate(right)?.getTime() ?? 0) -
+          (conversationDate(left)?.getTime() ?? 0),
+      );
+    });
     return GROUP_ORDER.map((key) => ({ key, items: buckets[key] })).filter(
       (group) => group.items.length > 0,
     );

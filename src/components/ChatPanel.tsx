@@ -12,7 +12,7 @@ import {
   SendOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
-import type { ChatMessage, ClarifyingQuestion } from '../types';
+import type { ChatMessage, ClarifyingQuestion, ConversationPhase } from '../types';
 import { RealPlanApiError, parseAttachment } from '../api/realPlanApi';
 
 export interface ChatPlanSummary {
@@ -25,6 +25,13 @@ export interface ChatPlanSummary {
   stale?: boolean;
 }
 
+const phaseLabel: Record<ConversationPhase, string> = {
+  clarification: '澄清中',
+  proposal: '方案待确认',
+  negotiation: '协商中',
+  confirmed: '已确认',
+};
+
 interface ChatPanelProps {
   messages: ChatMessage[];
   questions: ClarifyingQuestion[];
@@ -33,7 +40,10 @@ interface ChatPanelProps {
   isReal?: boolean;
   attachmentTypes?: string[];
   attachmentMaxBytes?: number;
+  phase?: ConversationPhase;
+  canConfirm?: boolean;
   onOpenPlan?: () => void;
+  onConfirmPlan?: () => void;
   onSend: (text: string) => void;
   onRetry?: () => void;
   onDeleteMessage?: (message: ChatMessage) => void;
@@ -47,7 +57,10 @@ export default function ChatPanel({
   isReal = false,
   attachmentTypes = [],
   attachmentMaxBytes = 64 * 1024,
+  phase = 'negotiation',
+  canConfirm = false,
   onOpenPlan,
+  onConfirmPlan,
   onSend,
   onRetry,
   onDeleteMessage,
@@ -266,27 +279,66 @@ export default function ChatPanel({
                 <strong>本周计划</strong>
                 <span>{planSummary.rangeLabel}</span>
                 {planSummary.stale ? (
-                  <em className="is-stale">计划已过期</em>
+                  <em className="is-stale">计划已变化</em>
+                ) : planSummary.confirmed ? (
+                  <em>已确认</em>
                 ) : (
-                  planSummary.confirmed && <em>已确认</em>
+                  <em className={`stage-${phase}`}>{phaseLabel[phase]}</em>
                 )}
               </div>
               <p>
+                {phase === 'proposal'
+                  ? '方案待确认：'
+                  : phase === 'negotiation'
+                    ? '协商中：'
+                    : phase === 'confirmed'
+                      ? '已确认：'
+                      : ''}
                 {planSummary.taskCount} 个任务 · {planSummary.blockCount} 个计划块 ·{' '}
                 {planSummary.validationText}
                 {planSummary.unscheduledCount > 0 && (
                   <b> · {planSummary.unscheduledCount} 个未排</b>
                 )}
               </p>
+              {phase === 'proposal' && !planSummary.stale && (
+                <p className="chat-plan-hint">
+                  {canConfirm
+                    ? '确认后才会创建任务并写入日历。'
+                    : '当前方案存在冲突或未排任务，请先调整后再确认。'}
+                </p>
+              )}
             </div>
-            <Button
-              size="small"
-              type="primary"
-              onClick={onOpenPlan}
-              className="chat-plan-button"
-            >
-              查看本周计划
-            </Button>
+            <div className="chat-plan-actions">
+              {phase === 'proposal' && canConfirm && onConfirmPlan && (
+                <Button
+                  size="small"
+                  type="primary"
+                  onClick={onConfirmPlan}
+                  className="chat-plan-button"
+                >
+                  确认方案
+                </Button>
+              )}
+              {(phase === 'negotiation' ||
+                (phase === 'proposal' && !canConfirm)) && (
+                <Button
+                  size="small"
+                  type="primary"
+                  onClick={focusComposer}
+                  className="chat-plan-button"
+                >
+                  继续调整
+                </Button>
+              )}
+              <Button
+                size="small"
+                type={phase === 'proposal' ? 'default' : 'primary'}
+                onClick={onOpenPlan}
+                className="chat-plan-button"
+              >
+                查看方案
+              </Button>
+            </div>
           </div>
         )}
 
@@ -397,6 +449,21 @@ export default function ChatPanel({
                   aria-hidden="true"
                 />
               </>
+            )}
+            {isReal && attachmentTypes.length === 0 && (
+              <Tooltip title="后端 capabilities 未返回可用附件类型">
+                <span className="compose-disabled-wrap">
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<PaperClipOutlined />}
+                    aria-label="附件待接入"
+                    disabled
+                  >
+                    附件待接入
+                  </Button>
+                </span>
+              </Tooltip>
             )}
             <Button
               type="primary"

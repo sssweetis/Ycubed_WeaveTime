@@ -7,6 +7,8 @@ import type {
   ScheduleBlock,
   Task,
   TaskStatus,
+  ValidationIssue,
+  ValidationResult,
   ValidationStatus,
 } from '../types';
 
@@ -157,17 +159,63 @@ export function adaptPlanResponse(
         left.start_time.localeCompare(right.start_time),
     );
 
+  // 前端独立做一次时间块重叠检测，不能只相信后端 status=pass。
+  const overlapErrors: ValidationIssue[] = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    for (let j = i + 1; j < blocks.length; j += 1) {
+      const left = blocks[i];
+      const right = blocks[j];
+      if (left.date !== right.date) {
+        continue;
+      }
+      const leftStart = toMinutes(left.start_time);
+      const leftEnd = toMinutes(left.end_time);
+      const rightStart = toMinutes(right.start_time);
+      const rightEnd = toMinutes(right.end_time);
+      if (leftStart >= rightEnd || rightStart >= leftEnd) {
+        continue;
+      }
+
+      const leftMessage = `与 ${right.start_time}–${right.end_time} 的「${right.taskTitle}」重叠`;
+      const rightMessage = `与 ${left.start_time}–${left.end_time} 的「${left.taskTitle}」重叠`;
+      left.hasConflict = true;
+      right.hasConflict = true;
+      left.conflictMessages = Array.from(
+        new Set([...left.conflictMessages, leftMessage]),
+      );
+      right.conflictMessages = Array.from(
+        new Set([...right.conflictMessages, rightMessage]),
+      );
+      overlapErrors.push({
+        code: 'BLOCK_OVERLAP',
+        message: `${left.date} ${left.start_time}–${left.end_time} 与 ${right.start_time}–${right.end_time} 重叠（${left.taskTitle} / ${right.taskTitle}）`,
+        task_ids: [left.task_id, right.task_id],
+      });
+    }
+  }
+
   const days = buildDays(blocks, tasks);
 
   const unscheduledTasks = response.unscheduled;
   const hasUnscheduled = unscheduledTasks.length > 0;
+  const hasOverlap = overlapErrors.length > 0;
+  const validationErrors = [
+    ...response.validation_result.errors,
+    ...overlapErrors,
+  ];
+  const validation: ValidationResult = {
+    ...response.validation_result,
+    status: hasOverlap ? 'fail' : response.validation_result.status,
+    reason: hasOverlap
+      ? '前端检测到时间块重叠，请调整时间或重新生成。'
+      : response.validation_result.reason,
+    errors: validationErrors,
+  };
 
   const validationStatus: ValidationStatus =
-    hasUnscheduled ||
-    response.validation_result.errors.length > 0 ||
-    response.validation_result.status === 'fail'
+    hasUnscheduled || hasOverlap || validationErrors.length > 0
       ? 'fail'
-      : response.validation_result.status === 'not_run'
+      : validation.status === 'not_run'
         ? 'not_run'
         : 'pass';
 
@@ -191,7 +239,7 @@ export function adaptPlanResponse(
     rangeLabel,
     today: DEMO_TODAY,
     needConfirmation: response.need_confirmation || hasUnscheduled,
-    validation: response.validation_result,
+    validation,
     validationStatus,
     stats: {
       taskCount: response.tasks.length,

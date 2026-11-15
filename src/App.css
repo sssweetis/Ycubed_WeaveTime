@@ -5012,3 +5012,54 @@ body {
 .compose-file-input {
   display: none;
 }
+
+/* ---------------- phases / unsupported attachment / conflict ---------------- */
+.chat-plan-head em.stage-proposal {
+  background: #fdf0d8;
+  color: #8a6a2f;
+}
+
+.chat-plan-head em.stage-negotiation {
+  background: #eceefb;
+  color: #4b5cc2;
+}
+
+.chat-plan-head em.stage-confirmed {
+  background: #e6f2eb;
+  color: #3f7c61;
+}
+
+.chat-plan-hint {
+  margin-top: 4px;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: #8a6a2f;
+}
+
+.compose-disabled-wrap {
+  display: inline-flex;
+}
+
+.plan-conflict-banner {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-plan-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.plan-conflict-banner > span {
+  flex: 1;
+}
+
+.plan-conflict-banner .ant-btn {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10px;
+}

@@ -2,6 +2,12 @@ export type View = 'home' | 'workspace';
 
 export type PlanMode = 'mock' | 'real';
 
+export type ConversationPhase =
+  | 'clarification'
+  | 'proposal'
+  | 'negotiation'
+  | 'confirmed';
+
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 
 export type ConstraintType = 'hard' | 'soft';

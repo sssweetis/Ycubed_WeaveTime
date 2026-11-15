@@ -101,7 +101,11 @@ function isPlanResponse(value: unknown): value is PlanResponse {
  * 前端只请求后端适配层 /api/plan，不直接调用 AgentArts 工具接口。
  * 请求体目前约定为 { message }，后端确定字段后只需修改这里。
  */
-export async function requestRealPlan(message: string, existingTasks: Task[] = []): Promise<PlanResponse> {
+export async function requestRealPlan(
+  message: string,
+  existingTasks: Task[] = [],
+  sessionId?: string,
+): Promise<PlanResponse> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
 
@@ -111,7 +115,12 @@ export async function requestRealPlan(message: string, existingTasks: Task[] = [
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ message, existing_tasks: existingTasks }),
+      body: JSON.stringify({
+        message,
+        session_id: sessionId ?? null,
+        existing_tasks: existingTasks,
+        current_tasks: existingTasks,
+      }),
       signal: controller.signal,
     });
 
@@ -165,6 +174,9 @@ export interface AttachmentCapability {
   supported: boolean;
   types: string[];
   maxBytes: number;
+  /** 服务端当前日期，用于避免使用浏览器缓存日期。 */
+  today?: string;
+  weekStart?: string;
   source: 'capabilities' | 'unavailable';
 }
 
@@ -204,6 +216,17 @@ export async function fetchCapabilities(): Promise<AttachmentCapability> {
     let types: string[] = [];
     let supportedFlag: boolean | undefined;
     let maxBytes = DEFAULT_ATTACHMENT_MAX_BYTES;
+    let today: string | undefined;
+    let weekStart: string | undefined;
+    const weekInfo = isRecord(data) ? data.week : undefined;
+    if (isRecord(weekInfo)) {
+      if (typeof weekInfo.today === 'string') {
+        today = weekInfo.today;
+      }
+      if (typeof weekInfo.currentWeekStart === 'string') {
+        weekStart = weekInfo.currentWeekStart;
+      }
+    }
 
     const readTypes = (value: unknown[]): string[] =>
       value
@@ -244,6 +267,8 @@ export async function fetchCapabilities(): Promise<AttachmentCapability> {
       supported,
       types,
       maxBytes,
+      today,
+      weekStart,
       source: 'capabilities',
     };
   } catch {
@@ -261,7 +286,7 @@ export async function fetchCapabilities(): Promise<AttachmentCapability> {
 /**
  * GET /api/plan?week_start=...
  *
- * 任务被编辑/删除/合并后，后端通过 plan_stale 告知计划已过期。
+ * 任务被编辑/删除/合并后，后端通过 plan_stale 告知计划已变化。
  * 只读取状态，不修改后端数据。
  */
 export async function fetchPlanState(weekStart: string): Promise<PlanState | null> {
@@ -291,6 +316,95 @@ export interface ParsedAttachment {
   chars: number;
   text: string;
   preview: string;
+}
+
+async function readApiError(
+  response: Response,
+  fallback: string,
+): Promise<RealPlanApiError> {
+  let detail = '';
+  try {
+    const data: unknown = await response.json();
+    if (isRecord(data)) {
+      if (isRecord(data.error) && typeof data.error.message === 'string') {
+        detail = data.error.message;
+      } else if (typeof data.message === 'string') {
+        detail = data.message;
+      }
+    }
+  } catch {
+    detail = '';
+  }
+  return new RealPlanApiError(
+    detail || `${fallback}（HTTP ${response.status}）`,
+    response.status,
+  );
+}
+
+/** POST /api/calendar/tasks，用于编辑时后端尚无该任务的情况下补建。 */
+export async function createCalendarTask(
+  task: Task,
+  weekStart?: string,
+): Promise<void> {
+  const query = weekStart
+    ? `?week_start=${encodeURIComponent(weekStart)}`
+    : '';
+  const response = await fetch(`/api/calendar/tasks${query}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(task),
+  });
+  if (!response.ok) {
+    throw await readApiError(response, '任务创建失败');
+  }
+}
+
+/** PATCH /api/calendar/tasks/{task_id}，等待后端成功后再更新前端状态。 */
+export async function updateCalendarTask(
+  taskId: string,
+  patch: Partial<Pick<Task, 'title' | 'deadline' | 'priority' | 'status'>>,
+  weekStart?: string,
+): Promise<void> {
+  const query = weekStart
+    ? `?week_start=${encodeURIComponent(weekStart)}`
+    : '';
+  const response = await fetch(
+    `/api/calendar/tasks/${encodeURIComponent(taskId)}${query}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(patch),
+    },
+  );
+  if (!response.ok) {
+    throw await readApiError(response, '任务更新失败');
+  }
+}
+
+/** DELETE /api/calendar/tasks/{task_id}，等待后端成功后再更新前端状态。 */
+export async function deleteCalendarTask(
+  taskId: string,
+  weekStart?: string,
+): Promise<void> {
+  const query = weekStart
+    ? `?week_start=${encodeURIComponent(weekStart)}`
+    : '';
+  const response = await fetch(
+    `/api/calendar/tasks/${encodeURIComponent(taskId)}${query}`,
+    {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  if (!response.ok) {
+    throw await readApiError(response, '任务删除失败');
+  }
 }
 
 /**

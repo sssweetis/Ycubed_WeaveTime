@@ -3,7 +3,7 @@ import {
   CloseOutlined,
   LoadingOutlined,
 } from '@ant-design/icons';
-import type { ValidationStatus } from '../types';
+import type { ConversationPhase, ValidationStatus } from '../types';
 
 interface AgentTraceProps {
   activeStep: number;
@@ -12,6 +12,8 @@ interface AgentTraceProps {
   needConfirmation: boolean;
   hasError: boolean;
   confirmed: boolean;
+  phase?: ConversationPhase;
+  planStale?: boolean;
 }
 
 type TraceState = 'pending' | 'active' | 'done' | 'failed';
@@ -31,6 +33,8 @@ export default function AgentTrace({
   needConfirmation,
   hasError,
   confirmed,
+  phase = 'negotiation',
+  planStale = false,
 }: AgentTraceProps) {
   const stepState = (index: number): TraceState => {
     if (index === 4 && confirmed) {
@@ -56,18 +60,52 @@ export default function AgentTrace({
       if (hasError || validationStatus === 'fail') {
         return '校验失败';
       }
+      if (planStale) {
+        return '需要重新校验';
+      }
       if (validationStatus === 'not_run') {
         return '尚未校验';
       }
       return '校验通过';
     }
     if (index === 4) {
+      if (phase === 'clarification') {
+        return '等待补充信息';
+      }
+      if (phase === 'proposal') {
+        return '等待用户确认';
+      }
+      if (phase === 'negotiation') {
+        return '继续协商';
+      }
+      if (phase === 'confirmed') {
+        return '已确认';
+      }
       return needConfirmation ? '需要用户确认' : '无需确认';
     }
     return steps[index].hint;
   };
 
   const failed = hasError || validationStatus === 'fail';
+  const statusLabel = running
+    ? '运行中'
+    : hasError
+      ? '请求失败'
+      : planStale
+        ? '计划已变化'
+        : phase === 'clarification'
+          ? '等待补充信息'
+          : validationStatus === 'fail'
+            ? '校验失败'
+            : phase === 'proposal'
+              ? '方案待确认'
+              : phase === 'negotiation'
+                ? '协商中'
+                : phase === 'confirmed'
+                  ? '已确认'
+                  : activeStep < 0
+                    ? '等待输入'
+                    : '已完成';
 
   return (
     <section className="agent-trace" aria-labelledby="agent-trace-title">
@@ -82,15 +120,7 @@ export default function AgentTrace({
           }`}
         >
           {running && <LoadingOutlined />}
-          {running
-            ? '运行中'
-            : hasError
-              ? '请求失败'
-              : validationStatus === 'fail'
-                ? '校验失败'
-                : activeStep < 0
-                  ? '等待输入'
-                  : '已完成'}
+          {statusLabel}
         </span>
       </div>
 

@@ -27,6 +27,8 @@ interface WeekPlanBoardProps {
   onAddTask: () => void;
   onToggleComplete: (block: PlanBlockView) => void;
   onDelete: (block: PlanBlockView) => void;
+  onRegenerate?: () => void;
+  onAdjustConflict?: (taskId: string) => void;
 }
 
 const statusLabel: Record<TaskStatus, string> = {
@@ -94,6 +96,8 @@ export default function WeekPlanBoard({
   onAddTask,
   onToggleComplete,
   onDelete,
+  onRegenerate,
+  onAdjustConflict,
 }: WeekPlanBoardProps) {
   const confirmedSet = new Set(confirmedKeys);
   const allBlocks = days.flatMap((day) => day.blocks);
@@ -243,10 +247,26 @@ export default function WeekPlanBoard({
           <span>
             检测到 {conflictBlocks.length} 个计划块冲突：
             {conflictBlocks
-              .map((block) => block.taskTitle)
+              .map(
+                (block) =>
+                  `${block.taskTitle} ${block.start_time}–${block.end_time}`,
+              )
               .slice(0, 3)
               .join('、')}
           </span>
+          {onAdjustConflict && (
+            <Button
+              size="small"
+              onClick={() => onAdjustConflict(conflictBlocks[0].task_id)}
+            >
+              调整时间
+            </Button>
+          )}
+          {onRegenerate && (
+            <Button size="small" onClick={onRegenerate}>
+              重新生成
+            </Button>
+          )}
         </div>
       )}
 

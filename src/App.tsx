@@ -23,9 +23,12 @@ import ProfileModal from './components/ProfileModal';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
 import {
   RealPlanApiError,
+  createCalendarTask,
+  deleteCalendarTask,
   fetchCapabilities,
   fetchPlanState,
   requestRealPlan,
+  updateCalendarTask,
 } from './api/realPlanApi';
 import type { AttachmentCapability } from './api/realPlanApi';
 import { adaptPlanResponse, getBlockKey } from './api/contractAdapter';
@@ -49,6 +52,7 @@ import type {
   BlockOverride,
   ChatMessage,
   ClarifyingQuestion,
+  ConversationPhase,
   PlanBlockView,
   PlanMode,
   PlanResponse,
@@ -65,6 +69,13 @@ const validationLabel: Record<ValidationStatus, string> = {
   not_run: '未校验',
   pass: '校验通过',
   fail: '校验未通过',
+};
+
+const phaseLabel: Record<ConversationPhase, string> = {
+  clarification: '澄清中',
+  proposal: '方案待确认',
+  negotiation: '协商中',
+  confirmed: '已确认',
 };
 
 const PLAN_STORAGE_KEY = 'weavetime.userPlan.v1';
@@ -210,10 +221,12 @@ export default function App() {
   const [editTitle, setEditTitle] = useState('');
   const [editDeadline, setEditDeadline] = useState<Dayjs>(() => dayjs());
   const [editPriority, setEditPriority] = useState<Priority>('medium');
+  const [taskMutationPending, setTaskMutationPending] = useState(false);
   const [mode, setMode] = useState<PlanMode>('mock');
   const [planStale, setPlanStale] = useState(false);
   const [attachmentCapability, setAttachmentCapability] =
     useState<AttachmentCapability | null>(null);
+  const [serverToday, setServerToday] = useState<string | null>(null);
   const staleToastRef = useRef(false);
   const [taskListOpen, setTaskListOpen] = useState(false);
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
@@ -251,19 +264,25 @@ export default function App() {
     }
   }, [response]);
 
-  // 真实模式下按 GET /api/capabilities 的 attachments.types 动态显示附件入口。
+  // 初次加载和重新聚焦都同步 /api/capabilities（含服务端 now）。
   useEffect(() => {
-    if (mode !== 'real') {
-      return;
-    }
     let alive = true;
-    void fetchCapabilities().then((capability) => {
-      if (alive) {
+    const refresh = () => {
+      void fetchCapabilities().then((capability) => {
+        if (!alive) {
+          return;
+        }
         setAttachmentCapability(capability);
-      }
-    });
+        if (capability.today) {
+          setServerToday(capability.today);
+        }
+      });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
     return () => {
       alive = false;
+      window.removeEventListener('focus', refresh);
     };
   }, [mode]);
 
@@ -271,11 +290,43 @@ export default function App() {
     () => adaptPlanResponse(response, blockOverrides),
     [response, blockOverrides],
   );
+
+  // 页面重新获得焦点时刷新计划过期状态，避免使用旧缓存。
+  useEffect(() => {
+    if (mode !== 'real') {
+      return;
+    }
+    const onFocus = () => {
+      const weekStart =
+        plan.days[0]?.date ?? serverToday ?? dayjs().format('YYYY-MM-DD');
+      void fetchPlanState(weekStart).then((state) => {
+        if (state?.planStale) {
+          setPlanStale(true);
+        }
+      });
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [mode, plan.days, serverToday]);
+
   const selected =
     plan.blocks.find((block) => block.key === selectedKey) ?? null;
   const allConfirmed =
     plan.blocks.length > 0 &&
     plan.blocks.every((block) => confirmedKeys.includes(block.key));
+
+  const hasPlan = plan.blocks.length > 0 || plan.tasks.length > 0;
+  const lastMessage = messages[messages.length - 1];
+  const phase: ConversationPhase =
+    response.clarifying_questions.length > 0
+      ? 'clarification'
+      : allConfirmed
+        ? 'confirmed'
+        : hasPlan
+          ? pending || lastMessage?.role === 'user'
+            ? 'negotiation'
+            : 'proposal'
+          : 'negotiation';
 
   const visibleConversations = useMemo(() => {
     const hidden = new Set(hiddenConversationIds);
@@ -391,6 +442,7 @@ export default function App() {
       appendUser?: boolean;
       bypassError?: boolean;
       baseResponse?: PlanResponse;
+      freshPlan?: boolean;
     },
   ) => {
     const trimmed = text.trim();
@@ -484,10 +536,14 @@ export default function App() {
     try {
       const nextResponse =
         mode === 'real'
-          ? await requestRealPlan(requestText, currentResponse.tasks ?? [])
+          ? await requestRealPlan(
+              requestText,
+              options?.freshPlan ? [] : currentResponse.tasks ?? [],
+              conversationId,
+            )
           : await generatePlan({
               text: requestText,
-              current: currentResponse,
+              current: options?.freshPlan ? emptyPlanResponse : currentResponse,
               bypassError: options?.bypassError,
             });
 
@@ -510,6 +566,9 @@ export default function App() {
       const newBlock = hasClarify
         ? undefined
         : nextPlan.blocks.find((block) => !previousKeys.has(block.key));
+      const hasOverlap = nextPlan.validation.errors.some(
+        (issue) => issue.code === 'BLOCK_OVERLAP',
+      );
 
       // 记录本轮新增的任务/未排项与计划块，删除这条用户消息时需要级联清理。
       const currentTaskIds = new Set(
@@ -540,11 +599,33 @@ export default function App() {
             .map((block) => getBlockKey(block));
 
       setResponse(appliedResponse);
+      if (options?.freshPlan) {
+        // 重新生成：先彻底替换旧计划数据，避免新旧任务叠加。
+        setBlockOverrides({});
+        setSelectedKey(newBlock?.key ?? nextPlan.blocks[0]?.key ?? null);
+        if (newBlock) {
+          setJumpTarget({
+            date: newBlock.date,
+            key: newBlock.key,
+            nonce: Date.now(),
+          });
+        }
+      }
       const agentMessage: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'agent',
-        text: nextResponse.assistant_message,
+        text: '',
       };
+      let agentText = nextResponse.assistant_message;
+      if (!hasClarify && /^已生成\s*\d+\s*个时间块/.test(agentText)) {
+        agentText = `我整理了一版方案：${nextPlan.stats.taskCount} 个任务、${nextPlan.stats.blockCount} 个时间块。确认后我再写入日历，你也可以继续调整。`;
+      } else if (!hasClarify && /^已新增任务/.test(agentText)) {
+        agentText = agentText.replace(/^已新增任务/, '我建议新增任务');
+      }
+      if (!hasClarify && hasOverlap) {
+        agentText += '\n\n检测到时间块重叠，请调整时间或重新生成。';
+      }
+      agentMessage.text = agentText;
       const ownerMessageId =
         options?.appendUser !== false
           ? userMessage.id
@@ -571,7 +652,11 @@ export default function App() {
         setConfirmedKeys([]);
         staleToastRef.current = false;
         setPlanStale(Boolean(nextResponse.plan_stale));
-        setNotice('');
+        setNotice(
+          options?.freshPlan
+            ? '计划已重新生成，旧计划已被替换。'
+            : '',
+        );
       }
       setLastFailedText(null);
       setLastSyncedAt(hasClarify ? lastSyncedAt : Date.now());
@@ -1006,6 +1091,11 @@ export default function App() {
     }
 
     const date = taskDateTime.format('YYYY-MM-DD');
+    const currentDay = serverToday ?? dayjs().format('YYYY-MM-DD');
+    if (date < currentDay) {
+      setNotice('新任务不能安排在过去的日期，请选择今天或之后的日期。');
+      return;
+    }
     const timeRange = makeTimeRange(taskDateTime.format('HH:mm'));
     const taskId = nextTaskId(response.tasks);
     const key = `${taskId}#${date}#${timeRange.start}`;
@@ -1084,12 +1174,36 @@ export default function App() {
     );
   };
 
-  const confirmDeleteTask = () => {
-    if (!deleteTarget) {
+  const confirmDeleteTask = async () => {
+    if (!deleteTarget || taskMutationPending) {
       return;
     }
 
     const { task_id: taskId, taskTitle } = deleteTarget;
+
+    if (mode === 'real') {
+      setTaskMutationPending(true);
+      try {
+        await deleteCalendarTask(
+          taskId,
+          plan.days[0]?.date ?? serverToday ?? undefined,
+        );
+      } catch (error) {
+        const notFound =
+          error instanceof RealPlanApiError && error.status === 404;
+        if (!notFound) {
+          antdMessage.error(
+            error instanceof RealPlanApiError
+              ? error.message
+              : '任务删除失败，请稍后重试。',
+          );
+          return;
+        }
+      } finally {
+        setTaskMutationPending(false);
+      }
+    }
+
     const removedKeys = plan.blocks
       .filter((block) => block.task_id === taskId)
       .map((block) => block.key);
@@ -1220,7 +1334,7 @@ export default function App() {
         setPlanStale(true);
         if (!staleToastRef.current) {
           staleToastRef.current = true;
-          antdMessage.warning('计划已过期，请重新生成。');
+          antdMessage.warning('计划已变化，请重新生成。');
         }
       }
     });
@@ -1263,8 +1377,8 @@ export default function App() {
     });
   };
 
-  const handleSaveTaskEdit = () => {
-    if (!editTarget) {
+  const handleSaveTaskEdit = async () => {
+    if (!editTarget || taskMutationPending) {
       return;
     }
     const title = editTitle.trim();
@@ -1272,6 +1386,51 @@ export default function App() {
       return;
     }
     const deadline = editDeadline.second(0).format('YYYY-MM-DDTHH:mm:00+08:00');
+
+    if (mode === 'real') {
+      const weekStart = plan.days[0]?.date ?? serverToday ?? undefined;
+      setTaskMutationPending(true);
+      try {
+        await updateCalendarTask(
+          editTarget.task_id,
+          { title, deadline, priority: editPriority },
+          weekStart,
+        );
+      } catch (error) {
+        const notFound =
+          error instanceof RealPlanApiError && error.status === 404;
+        if (notFound) {
+          try {
+            await createCalendarTask(
+              {
+                ...editTarget,
+                title,
+                deadline,
+                priority: editPriority,
+              },
+              weekStart,
+            );
+          } catch (createError) {
+            antdMessage.error(
+              createError instanceof RealPlanApiError
+                ? createError.message
+                : '任务更新失败，请稍后重试。',
+            );
+            return;
+          }
+        } else {
+          antdMessage.error(
+            error instanceof RealPlanApiError
+              ? error.message
+              : '任务更新失败，请稍后重试。',
+          );
+          return;
+        }
+      } finally {
+        setTaskMutationPending(false);
+      }
+    }
+
     const nextResponse: PlanResponse = {
       ...response,
       tasks: response.tasks.map((task) =>
@@ -1310,7 +1469,11 @@ export default function App() {
       setNotice('还没有可重新生成的需求：先在对话里描述一次安排。');
       return;
     }
-    void send(lastUser.text, { appendUser: false, bypassError: true });
+    void send(lastUser.text, {
+      appendUser: false,
+      bypassError: true,
+      freshPlan: true,
+    });
   };
 
   const statusText = validationLabel[plan.validationStatus];
@@ -1333,8 +1496,16 @@ export default function App() {
     storedConversations.find((item) => item.id === activeConversationId);
 
   const confirmPlan = () => {
+    if (phase !== 'proposal') {
+      setNotice('当前没有待确认的方案，请先生成或调整方案。');
+      return;
+    }
+    if (plan.validationStatus === 'fail') {
+      setNotice('当前方案存在冲突或未排任务，请先调整或重新生成。');
+      return;
+    }
     if (planStale) {
-      setNotice('计划已过期，请先重新生成再确认写入。');
+      setNotice('计划已变化，请先重新生成再确认写入。');
       return;
     }
     const keys = plan.blocks.map((block) => block.key);
@@ -1426,6 +1597,8 @@ export default function App() {
                 needConfirmation={plan.needConfirmation}
                 hasError={traceError}
                 confirmed={allConfirmed}
+                phase={phase}
+                planStale={planStale}
               />
 
               {notice && (
@@ -1446,7 +1619,7 @@ export default function App() {
               {planStale && (
                 <div className="plan-stale-bar" role="status">
                   <WarningOutlined />
-                  <span>计划已过期，请重新生成。</span>
+                  <span>计划已变化，请重新生成。</span>
                   <Button
                     size="small"
                     loading={pending}
@@ -1489,10 +1662,16 @@ export default function App() {
                   taskCount: plan.stats.taskCount,
                   blockCount: plan.stats.blockCount,
                   unscheduledCount: unplacedCount,
-                  validationText: statusText,
+                  validationText: planStale ? '计划已变化' : statusText,
                   confirmed: allConfirmed,
                   stale: planStale,
                 }}
+                phase={phase}
+                canConfirm={
+                  phase === 'proposal' &&
+                  plan.validationStatus !== 'fail' &&
+                  !planStale
+                }
                 attachmentTypes={
                   mode === 'real' ? attachmentCapability?.types ?? [] : []
                 }
@@ -1500,6 +1679,7 @@ export default function App() {
                   attachmentCapability?.maxBytes ?? 64 * 1024
                 }
                 onOpenPlan={openPlanDrawer}
+                onConfirmPlan={confirmPlan}
                 onSend={(text) => void send(text)}
                 onRetry={lastFailedText ? retryLastRequest : undefined}
                 onDeleteMessage={handleDeleteUserMessage}
@@ -1523,8 +1703,10 @@ export default function App() {
             <em>计划范围 {plan.rangeLabel}</em>
             <span className={`plan-drawer-state${unplacedCount > 0 || planStale ? ' is-warn' : ''}`}>
               {planStale
-                ? '计划已过期 · 请重新生成'
-                : `${allConfirmed ? '已确认' : '待确认'} · ${statusText}`}
+                ? '计划已变化 · 请重新生成'
+                : phase === 'confirmed'
+                  ? '已确认'
+                  : `${phaseLabel[phase]} · ${statusText}`}
               {!planStale && unplacedCount > 0 ? ` · 未排 ${unplacedCount}` : ''}
             </span>
           </div>
@@ -1535,7 +1717,7 @@ export default function App() {
           {planStale && (
             <div className="plan-stale-bar" role="status">
               <WarningOutlined />
-              <span>计划已过期，请重新生成。</span>
+              <span>计划已变化，请重新生成。</span>
               <Button
                 size="small"
                 type="primary"
@@ -1566,13 +1748,26 @@ export default function App() {
             <Button
               type="primary"
               icon={<CheckOutlined />}
-              disabled={allConfirmed || planStale}
+              disabled={
+                allConfirmed ||
+                planStale ||
+                phase !== 'proposal' ||
+                plan.validationStatus === 'fail'
+              }
               onClick={() => {
                 confirmPlan();
                 setPlanDrawerOpen(false);
               }}
             >
-              {planStale ? '计划已过期' : allConfirmed ? '已确认' : '确认写入'}
+              {planStale
+                ? '计划已变化'
+                : plan.validationStatus === 'fail'
+                  ? '请先处理冲突'
+                  : phase !== 'proposal'
+                    ? '等待方案确认'
+                    : allConfirmed
+                      ? '已确认'
+                      : '确认写入'}
             </Button>
           </div>
 
@@ -1619,9 +1814,11 @@ export default function App() {
 
           <div className="plan-drawer-grid">
             <WeekPlanBoard
-              key={jumpTarget?.nonce ?? 'week-plan'}
+              key={`${jumpTarget?.nonce ?? 'week-plan'}-${
+                mode === 'real' ? serverToday ?? 'local' : 'mock'
+              }`}
               days={plan.days}
-              today={mode === 'mock' ? plan.today : todayIso}
+              today={mode === 'real' ? serverToday ?? todayIso : plan.today}
               isReal={mode === 'real'}
               pending={pending}
               lastSyncedAt={lastSyncedAt}
@@ -1639,6 +1836,15 @@ export default function App() {
                   taskTitle: block.taskTitle,
                 })
               }
+              onRegenerate={handleRegenerate}
+              onAdjustConflict={(taskId) => {
+                const task = plan.tasks.find(
+                  (item) => item.task_id === taskId,
+                );
+                if (task) {
+                  openTaskEditor(task);
+                }
+              }}
             />
             <ExplanationPanel
               block={selected}
@@ -1647,6 +1853,7 @@ export default function App() {
               validationStatus={plan.validationStatus}
               unscheduledTasks={plan.unscheduledTasks}
               needConfirmation={plan.needConfirmation}
+              stale={planStale}
               onEditTask={openTaskEditor}
             />
           </div>
@@ -1770,6 +1977,15 @@ export default function App() {
               showTime={{ format: 'HH:mm' }}
               format="YYYY-MM-DD HH:mm"
               allowClear={false}
+              disabledDate={(current) =>
+                current
+                  ? current.isBefore(
+                      dayjs(
+                        serverToday ?? dayjs().format('YYYY-MM-DD'),
+                      ).startOf('day'),
+                    )
+                  : false
+              }
               style={{ width: '100%' }}
             />
           </label>
@@ -1801,14 +2017,21 @@ export default function App() {
               type="text"
               icon={<DeleteOutlined />}
               onClick={requestDeleteEditedTask}
+              disabled={taskMutationPending}
             >
               删除任务
             </Button>
             <div className="task-edit-footer-actions">
-              <Button onClick={() => setEditTarget(null)}>取消</Button>
+              <Button
+                onClick={() => setEditTarget(null)}
+                disabled={taskMutationPending}
+              >
+                取消
+              </Button>
               <Button
                 type="primary"
-                disabled={!editTitle.trim()}
+                loading={taskMutationPending}
+                disabled={!editTitle.trim() || taskMutationPending}
                 onClick={handleSaveTaskEdit}
               >
                 保存修改
@@ -1869,7 +2092,8 @@ export default function App() {
         onOk={confirmDeleteTask}
         okText="确认删除"
         cancelText="取消"
-        okButtonProps={{ danger: true }}
+        confirmLoading={taskMutationPending}
+        okButtonProps={{ danger: true, disabled: taskMutationPending }}
       >
         <p className="delete-confirm-text">
           确定删除任务「{deleteTarget?.taskTitle}」吗？该任务的全部计划块会一起移除。

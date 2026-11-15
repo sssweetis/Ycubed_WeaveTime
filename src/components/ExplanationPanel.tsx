@@ -25,6 +25,7 @@ interface ExplanationPanelProps {
   validationStatus: ValidationStatus;
   unscheduledTasks: UnscheduledTask[];
   needConfirmation: boolean;
+  stale?: boolean;
   onEditTask?: (task: Task) => void;
 }
 
@@ -79,11 +80,19 @@ export default function ExplanationPanel({
   validationStatus,
   unscheduledTasks,
   needConfirmation,
+  stale = false,
   onEditTask,
 }: ExplanationPanelProps) {
   const task = block
     ? tasks.find((item) => item.task_id === block.task_id) ?? null
     : null;
+  const displayStatus = stale ? 'not_run' : validationStatus;
+  const displayStatusText = stale
+    ? '计划已变化'
+    : statusText[validationStatus];
+  const displayReason = stale
+    ? '计划已变化，请重新生成后再校验。'
+    : validation.reason;
 
   return (
     <aside className="panel explain-panel" aria-labelledby="explain-title">
@@ -217,15 +226,15 @@ export default function ExplanationPanel({
 
           <div className="explain-section">
             <h4>校验结果</h4>
-            <div className={`validation-status status-${validationStatus}`}>
-              {validationStatus === 'pass' && <CheckCircleFilled />}
-              {validationStatus === 'fail' && <ExclamationCircleFilled />}
-              {validationStatus === 'not_run' && <ClockCircleOutlined />}
-              <strong>{statusText[validationStatus]}</strong>
+            <div className={`validation-status status-${displayStatus}`}>
+              {displayStatus === 'pass' && <CheckCircleFilled />}
+              {displayStatus === 'fail' && <ExclamationCircleFilled />}
+              {displayStatus === 'not_run' && <ClockCircleOutlined />}
+              <strong>{displayStatusText}</strong>
             </div>
-            <p className="validation-reason">{validation.reason}</p>
+            <p className="validation-reason">{displayReason}</p>
 
-            {validation.errors.length > 0 && (
+            {!stale && validation.errors.length > 0 && (
               <ul className="issue-list">
                 {validation.errors.map((issue, index) => (
                   <li className="issue-item is-error" key={`error-${index}`}>
@@ -239,7 +248,7 @@ export default function ExplanationPanel({
               </ul>
             )}
 
-            {validation.warnings.length > 0 && (
+            {!stale && validation.warnings.length > 0 && (
               <ul className="issue-list">
                 {validation.warnings.map((issue, index) => (
                   <li className="issue-item is-warning" key={`warning-${index}`}>

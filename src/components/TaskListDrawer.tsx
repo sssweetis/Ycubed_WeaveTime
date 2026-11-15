@@ -52,6 +52,11 @@ function sortTasks(tasks: Task[]): Task[] {
     if (leftDone !== rightDone) {
       return leftDone - rightDone;
     }
+    const leftOverdue = isOverdue(left) ? 1 : 0;
+    const rightOverdue = isOverdue(right) ? 1 : 0;
+    if (leftOverdue !== rightOverdue) {
+      return rightOverdue - leftOverdue;
+    }
     const byDeadline = (left.deadline || '').localeCompare(right.deadline || '');
     if (byDeadline !== 0) {
       return byDeadline;
