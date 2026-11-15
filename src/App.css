@@ -5063,3 +5063,56 @@ body {
   padding: 0 8px;
   font-size: 10px;
 }
+
+/* ---------------- completed plan card state ---------------- */
+.plan-block.status-done {
+  background: #f1f2ee;
+  border-color: #d7dad3;
+  border-left-color: #9aa59d;
+  color: #6f7a72;
+}
+
+.plan-block.status-done .block-title {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.plan-block.status-done .block-time,
+.plan-block.status-done .block-badges,
+.plan-block.status-done .deadline-countdown {
+  opacity: 0.65;
+}
+
+.plan-block.status-done .block-action {
+  opacity: 1;
+}
+
+/* ---------------- home attachment button ---------------- */
+.welcome-compose-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.welcome-compose-actions .welcome-attach-button.ant-btn {
+  width: auto;
+  min-width: 30px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.welcome-compose-actions .welcome-attach-button.ant-btn:hover {
+  background: #eceae2;
+  color: var(--accent);
+}
+
+.welcome-compose-actions .welcome-attach-button.ant-btn:disabled {
+  background: transparent;
+  box-shadow: none;
+  color: #b7b1a3;
+}

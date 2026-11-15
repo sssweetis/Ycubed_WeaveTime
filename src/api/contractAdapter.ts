@@ -136,9 +136,9 @@ export function adaptPlanResponse(
         assumed: task?.assumed ?? false,
         deadline: task?.deadline ?? '',
         status: deriveTaskStatus(
-          normalizeTaskStatus(block.status) ??
-            normalizeTaskStatus(task?.status) ??
-            normalizeTaskStatus(override.status),
+          normalizeTaskStatus(override.status) ??
+            normalizeTaskStatus(block.status) ??
+            normalizeTaskStatus(task?.status),
           task?.deadline,
         ),
         dependencyTitles: (task?.dependencies ?? []).map(

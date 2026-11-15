@@ -1147,17 +1147,63 @@ export default function App() {
     resetTaskForm();
   };
 
-  const handleToggleComplete = (block: PlanBlockView) => {
+  const handleToggleComplete = async (block: PlanBlockView) => {
+    if (taskMutationPending) {
+      return;
+    }
     const nextStatus = block.status === 'done' ? 'todo' : 'done';
-    setBlockOverrides((previous) => ({
-      ...previous,
-      [block.key]: {
-        ...previous[block.key],
-        status: nextStatus,
-      },
-    }));
-    setResponse((previous) => ({
-      ...previous,
+    const weekStart = plan.days[0]?.date ?? serverToday ?? undefined;
+
+    if (mode === 'real') {
+      setTaskMutationPending(true);
+      try {
+        await updateCalendarTask(
+          block.task_id,
+          { status: nextStatus },
+          weekStart,
+        );
+      } catch (error) {
+        const notFound =
+          error instanceof RealPlanApiError && error.status === 404;
+        if (notFound) {
+          const task = response.tasks.find(
+            (item) => item.task_id === block.task_id,
+          );
+          if (task) {
+            try {
+              await createCalendarTask(
+                { ...task, status: nextStatus },
+                weekStart,
+              );
+            } catch (createError) {
+              antdMessage.error(
+                createError instanceof RealPlanApiError
+                  ? createError.message
+                  : '任务状态更新失败，请稍后重试。',
+              );
+              return;
+            }
+          }
+        } else {
+          antdMessage.error(
+            error instanceof RealPlanApiError
+              ? error.message
+              : '任务状态更新失败，请稍后重试。',
+          );
+          return;
+        }
+      } finally {
+        setTaskMutationPending(false);
+      }
+    }
+
+    const nextResponse: PlanResponse = {
+      ...response,
+      schedule_draft: response.schedule_draft.map((item) =>
+        getBlockKey(item) === block.key
+          ? { ...item, status: nextStatus }
+          : item,
+      ),
       validation_result: {
         status: 'not_run',
         reason: '任务状态变更后尚未重新校验。',
@@ -1165,8 +1211,20 @@ export default function App() {
         warnings: [],
       },
       need_confirmation: true,
+    };
+
+    setBlockOverrides((previous) => ({
+      ...previous,
+      [block.key]: {
+        ...previous[block.key],
+        status: nextStatus,
+      },
     }));
+    setResponse(nextResponse);
     setConfirmedKeys([]);
+    if (activeConversationId) {
+      persistConversation(activeConversationId, messages, nextResponse);
+    }
     persistConfirmation([]);
     setLastSyncedAt(Date.now());
     setNotice(
@@ -1587,7 +1645,12 @@ export default function App() {
 
         <div className={`chat-stage ${chatStarted ? 'is-chat' : 'is-welcome'}`}>
           {!chatStarted ? (
-            <WelcomeScreen onSend={handleWelcomeSend} isReal={mode === 'real'} />
+            <WelcomeScreen
+              onSend={handleWelcomeSend}
+              isReal={mode === 'real'}
+              attachmentTypes={attachmentCapability?.types ?? []}
+              attachmentMaxBytes={attachmentCapability?.maxBytes ?? 64 * 1024}
+            />
           ) : (
             <div className="chat-stage-inner">
               <AgentTrace
@@ -1672,9 +1735,7 @@ export default function App() {
                   plan.validationStatus !== 'fail' &&
                   !planStale
                 }
-                attachmentTypes={
-                  mode === 'real' ? attachmentCapability?.types ?? [] : []
-                }
+                attachmentTypes={attachmentCapability?.types ?? []}
                 attachmentMaxBytes={
                   attachmentCapability?.maxBytes ?? 64 * 1024
                 }
@@ -1821,6 +1882,7 @@ export default function App() {
               today={mode === 'real' ? serverToday ?? todayIso : plan.today}
               isReal={mode === 'real'}
               pending={pending}
+              mutating={taskMutationPending}
               lastSyncedAt={lastSyncedAt}
               jumpDate={jumpTarget?.date ?? null}
               jumpKey={jumpTarget?.key ?? null}

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
 import { Button, Input, Popconfirm, Spin, Tooltip, message as antdMessage } from 'antd';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
 import {
@@ -7,13 +6,12 @@ import {
   CalendarOutlined,
   CopyOutlined,
   DeleteOutlined,
-  PaperClipOutlined,
   ReloadOutlined,
   SendOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import type { ChatMessage, ClarifyingQuestion, ConversationPhase } from '../types';
-import { RealPlanApiError, parseAttachment } from '../api/realPlanApi';
+import AttachmentButton from './AttachmentButton';
 
 export interface ChatPlanSummary {
   rangeLabel: string;
@@ -66,10 +64,8 @@ export default function ChatPanel({
   onDeleteMessage,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
-  const [attaching, setAttaching] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<TextAreaRef>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const node = listRef.current;
@@ -102,54 +98,6 @@ export default function ChatPanel({
     onSend(text);
     setDraft('');
     focusComposer();
-  };
-
-  const handleAttachmentChange = async (
-    event: ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) {
-      return;
-    }
-
-    const ext = file.name.includes('.')
-      ? file.name.split('.').pop()?.toLowerCase() ?? ''
-      : '';
-    if (!attachmentTypes.includes(ext)) {
-      antdMessage.error(`仅支持 ${attachmentTypes.join(' / ')} 文件`);
-      return;
-    }
-    if (attachmentMaxBytes > 0 && file.size > attachmentMaxBytes) {
-      antdMessage.error(
-        `文件不能超过 ${Math.round(attachmentMaxBytes / 1024)} KB`,
-      );
-      return;
-    }
-
-    setAttaching(true);
-    try {
-      const content = await file.text();
-      const parsed = await parseAttachment({
-        filename: file.name,
-        content,
-      });
-      setDraft((previous) =>
-        [previous.trim(), parsed.text].filter(Boolean).join('\n\n'),
-      );
-      antdMessage.success(
-        `已解析附件 ${parsed.filename}（${parsed.chars} 字），可编辑后发送`,
-      );
-      focusComposer();
-    } catch (error) {
-      antdMessage.error(
-        error instanceof RealPlanApiError
-          ? error.message
-          : '附件上传失败，请稍后重试',
-      );
-    } finally {
-      setAttaching(false);
-    }
   };
 
   const copyMessage = async (text: string) => {
@@ -418,53 +366,17 @@ export default function ChatPanel({
                 />
               </Tooltip>
             )}
-            {attachmentTypes.length > 0 && (
-              <>
-                <Tooltip
-                  title={`上传 ${attachmentTypes.join(
-                    ' / ',
-                  )} 文本附件（≤ ${Math.round(attachmentMaxBytes / 1024)} KB）`}
-                >
-                  <Button
-                    type="text"
-                    size="small"
-                    icon={<PaperClipOutlined />}
-                    aria-label="上传附件"
-                    loading={attaching}
-                    disabled={pending || attaching}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    附件
-                  </Button>
-                </Tooltip>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={attachmentTypes
-                    .map((type) => `.${type}`)
-                    .join(',')}
-                  onChange={handleAttachmentChange}
-                  className="compose-file-input"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                />
-              </>
-            )}
-            {isReal && attachmentTypes.length === 0 && (
-              <Tooltip title="后端 capabilities 未返回可用附件类型">
-                <span className="compose-disabled-wrap">
-                  <Button
-                    type="text"
-                    size="small"
-                    icon={<PaperClipOutlined />}
-                    aria-label="附件待接入"
-                    disabled
-                  >
-                    附件待接入
-                  </Button>
-                </span>
-              </Tooltip>
-            )}
+            <AttachmentButton
+              types={attachmentTypes}
+              maxBytes={attachmentMaxBytes}
+              disabled={pending}
+              onText={(text) => {
+                setDraft((previous) =>
+                  [previous.trim(), text].filter(Boolean).join('\n\n'),
+                );
+                focusComposer();
+              }}
+            />
             <Button
               type="primary"
               icon={<SendOutlined />}

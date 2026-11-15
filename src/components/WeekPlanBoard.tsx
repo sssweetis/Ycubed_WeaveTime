@@ -19,6 +19,7 @@ interface WeekPlanBoardProps {
   confirmedKeys: string[];
   isReal?: boolean;
   pending?: boolean;
+  mutating?: boolean;
   lastSyncedAt?: number | null;
   jumpDate?: string | null;
   jumpKey?: string | null;
@@ -88,6 +89,7 @@ export default function WeekPlanBoard({
   confirmedKeys,
   isReal = false,
   pending = false,
+  mutating = false,
   lastSyncedAt = null,
   jumpDate = null,
   jumpKey = null,
@@ -365,6 +367,7 @@ export default function WeekPlanBoard({
                         <button
                           type="button"
                           className="block-action is-complete"
+                          disabled={mutating}
                           onClick={(event) => {
                             event.stopPropagation();
                             onToggleComplete(item);
@@ -376,6 +379,7 @@ export default function WeekPlanBoard({
                         <button
                           type="button"
                           className="block-action is-delete"
+                          disabled={mutating}
                           onClick={(event) => {
                             event.stopPropagation();
                             onDelete(item);

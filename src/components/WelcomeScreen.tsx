@@ -2,13 +2,21 @@
 import { Button, Input } from 'antd';
 import { ArrowUpOutlined, CompassOutlined } from '@ant-design/icons';
 import { samplePrompts } from '../data/mockData';
+import AttachmentButton from './AttachmentButton';
 
 interface WelcomeScreenProps {
   onSend: (text: string) => void;
   isReal?: boolean;
+  attachmentTypes?: string[];
+  attachmentMaxBytes?: number;
 }
 
-export default function WelcomeScreen({ onSend, isReal = false }: WelcomeScreenProps) {
+export default function WelcomeScreen({
+  onSend,
+  isReal = false,
+  attachmentTypes = [],
+  attachmentMaxBytes = 64 * 1024,
+}: WelcomeScreenProps) {
   const [draft, setDraft] = useState('');
   const composerRef = useRef<HTMLDivElement>(null);
 
@@ -51,14 +59,31 @@ export default function WelcomeScreen({ onSend, isReal = false }: WelcomeScreenP
           />
           <div className="welcome-compose-actions">
             <span>Enter 发送 · Shift + Enter 换行</span>
-            <Button
-              type="primary"
-              shape="circle"
-              icon={<ArrowUpOutlined />}
-              disabled={!draft.trim()}
-              onClick={() => submit(draft)}
-              aria-label="开始规划"
-            />
+            <div className="welcome-compose-buttons">
+              <AttachmentButton
+                types={attachmentTypes}
+                maxBytes={attachmentMaxBytes}
+                className="welcome-attach-button"
+                onText={(text) => {
+                  setDraft((previous) =>
+                    [previous.trim(), text].filter(Boolean).join('\n\n'),
+                  );
+                  window.requestAnimationFrame(() => {
+                    composerRef.current
+                      ?.querySelector('textarea')
+                      ?.focus();
+                  });
+                }}
+              />
+              <Button
+                type="primary"
+                shape="circle"
+                icon={<ArrowUpOutlined />}
+                disabled={!draft.trim()}
+                onClick={() => submit(draft)}
+                aria-label="开始规划"
+              />
+            </div>
           </div>
         </div>
 
