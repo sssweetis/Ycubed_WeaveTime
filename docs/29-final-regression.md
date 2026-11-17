@@ -1,6 +1,6 @@
 # 最终回归报告
 
-> 时间：2026-11-14 13:31　分支：`main`　commit：`77dcf245fd0f0b4f2ff798e243dff0ad0b8660d9`
+> 时间：2026-11-17 19:58　分支：`main`　commit：`67ac7d41b4b4a9c7f71e30b57e6b0ca114266124`
 > 工作区：干净
 > 结论：**全部通过**
 
@@ -8,7 +8,7 @@
 
 | 检查 | 结果 | 说明 | 原始日志 |
 |---|---|---|---|
-| 后端单元测试 | PASS | 204 个用例 | `backend-tests.log` |
+| 后端单元测试 | PASS | 232 个用例 | `backend-tests.log` |
 | 桥单元测试 | PASS | 10 个用例 | `bridge-tests.log` |
 | 本地全链路 | PASS | 13 项通过 / 0 项失败 | `local-e2e.log` |
 | 边界场景 | PASS | 20/20 通过 | `boundary.log` |
@@ -17,10 +17,10 @@
 
 ## 冻结记录（候选）
 
-- 代码提交：`77dcf245fd0f0b4f2ff798e243dff0ad0b8660d9`
-- 后端测试：204 个用例
+- 代码提交：`67ac7d41b4b4a9c7f71e30b57e6b0ca114266124`
+- 后端测试：232 个用例
 - 桥测试：10 个用例
-- 备份包：`dist/regression-20261114-77dcf24.tar.gz`
+- 备份包：`dist/regression-20261117-67ac7d4.tar.gz`
 
 > 11/15 功能冻结时只需重新运行本脚本，用新的 commit 覆盖此记录；不再新增功能。
 
