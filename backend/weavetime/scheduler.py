@@ -58,6 +58,8 @@ def allowed_intervals(constraints) -> list[tuple]:
 
         for start, end in subtract(base, blocks):
             clipped_start = max(start, horizon_start)
+            if constraints.not_before is not None:
+                clipped_start = max(clipped_start, constraints.not_before)
             clipped_end = min(end, horizon_end)
             if clipped_end > clipped_start:
                 segments.append((clipped_start, clipped_end))

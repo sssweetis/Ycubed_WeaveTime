@@ -97,4 +97,5 @@ def week_context() -> dict:
         "today": today().isoformat(),
         "currentWeekStart": current.isoformat(),
         "currentWeekEnd": week_end(current).isoformat(),
+        "timezone": "Asia/Shanghai",
     }

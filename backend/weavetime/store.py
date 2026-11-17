@@ -103,7 +103,13 @@ def _week(data: dict, week_start: str, create: bool = False) -> dict:
 # ---------------------------------------------------------------- 日历
 
 
-def get_calendar(week_start: str | None) -> dict:
+def _plan_for(week: dict, session_id: str | None) -> dict | None:
+    if session_id is None:
+        return week.get("plan")
+    return (week.get("session_plans") or {}).get(session_id)
+
+
+def get_calendar(week_start: str | None, session_id: str | None = None) -> dict:
     week_key, source = _week_key(week_start)
     with _LOCK:
         data = _read(_path())
@@ -117,17 +123,22 @@ def get_calendar(week_start: str | None) -> dict:
                 "tasks": [],
                 "plan_committed": False,
                 "plan_stale": False,
+                "planStale": False,
             }
         events = sorted(week["events"], key=lambda e: (e.get("date", ""), e.get("start_time", ""), e.get("event_id", "")))
-        tasks = sorted((_task_view(task) for task in week["tasks"]), key=lambda t: t.get("task_id", ""))
-        plan = week["plan"] or {}
+        tasks_raw = week["tasks"]
+        if session_id is not None:
+            tasks_raw = [task for task in tasks_raw if task.get("session_id") == session_id]
+        tasks = sorted((_task_view(task) for task in tasks_raw), key=lambda t: t.get("task_id", ""))
+        plan = _plan_for(week, session_id) or {}
         return {
             "week_start": week_key,
             "week_start_source": source,
             "events": deepcopy(events),
             "tasks": tasks,
-            "plan_committed": bool(week["plan"]),
+            "plan_committed": bool(_plan_for(week, session_id)),
             "plan_stale": bool(plan.get("stale")),
+            "planStale": bool(plan.get("stale")),
         }
 
 
@@ -138,6 +149,7 @@ def _week_key(week_start: str | None) -> tuple[str, str]:
 
 def _task_view(task: dict) -> dict:
     view = deepcopy(task)
+    view.pop("session_id", None)
     view["status"] = derive_status(view.get("status", "todo"), view.get("deadline"))
     return view
 
@@ -229,6 +241,14 @@ EDITABLE_TASK_FIELDS = {
 }
 
 
+def _mark_stale(week: dict) -> None:
+    if week.get("plan"):
+        week["plan"]["stale"] = True
+    for plan in (week.get("session_plans") or {}).values():
+        if plan:
+            plan["stale"] = True
+
+
 def add_task(week_start: str | None, payload: dict) -> dict:
     task = _normalise_task(payload)
     week_key, _ = _week_key(week_start)
@@ -278,8 +298,8 @@ def update_task(week_start: str | None, task_id: str, payload: dict) -> dict:
         if "dependencies" in payload:
             target["dependencies"] = [str(x) for x in (payload.get("dependencies") or [])]
 
-        if week.get("plan"):
-            week["plan"]["stale"] = True
+        if week.get("plan") or week.get("session_plans"):
+            _mark_stale(week)
         _write(_path(), data)
         return _task_view(target)
 
@@ -293,8 +313,8 @@ def delete_task(week_start: str | None, task_id: str) -> bool:
         week["tasks"] = [t for t in week["tasks"] if t.get("task_id") != task_id]
         if len(week["tasks"]) == before:
             raise StoreError(f"没有 task_id={task_id} 的任务", "NOT_FOUND", 404)
-        if week.get("plan"):
-            week["plan"]["stale"] = True
+        if week.get("plan") or week.get("session_plans"):
+            _mark_stale(week)
         _write(_path(), data)
         return True
 
@@ -330,10 +350,10 @@ def merge_tasks(week_start: str | None, task_ids: list[str], title: str | None =
         }
         week["tasks"] = [t for t in week["tasks"] if t.get("task_id") not in ids]
         week["tasks"].append(merged)
-        if week.get("plan"):
-            week["plan"]["stale"] = True
+        if week.get("plan") or week.get("session_plans"):
+            _mark_stale(week)
         _write(_path(), data)
-        return {"task": _task_view(merged), "removed": ids, "plan_stale": bool(week.get("plan"))}
+        return {"task": _task_view(merged), "removed": ids, "plan_stale": bool(week.get("plan") or week.get("session_plans"))}
 
 
 def _normalise_deadline(value) -> str | None:
@@ -389,6 +409,10 @@ def _normalise_task(payload: dict) -> dict:
         "dependencies": [str(x) for x in (payload.get("dependencies") or [])],
         "assumed": bool(payload.get("assumed")),
         "status": _status(payload.get("status")),
+        "session_id": payload.get("session_id"),
+        "date": payload.get("date"),
+        "start_time": payload.get("start_time"),
+        "end_time": payload.get("end_time"),
     }
 
 
@@ -401,24 +425,72 @@ def info() -> dict:
     return {"file": path.name, "exists": path.exists()}
 
 
-def commit_plan(week_start: str | None, blocks: list[dict], validation: dict, fingerprint: str) -> dict:
+def commit_plan(
+    week_start: str | None,
+    blocks: list[dict],
+    validation: dict,
+    fingerprint: str,
+    session_id: str | None = None,
+) -> dict:
     if not isinstance(blocks, list):
         raise StoreError("schedule_draft 必须是数组", "CONTRACT_ERROR")
     week_key, _ = _week_key(week_start)
     with _LOCK:
         data = _read(_path())
         week = _week(data, week_key, create=True)
-        week["plan"] = {
+        plan = {
+            "blocks": deepcopy(blocks),
+            "validation": deepcopy(validation),
+            "plan_fingerprint": fingerprint,
+            "stale": False,
+        }
+        if session_id is None:
+            week["plan"] = plan
+        else:
+            week.setdefault("session_plans", {})[session_id] = plan
+        _write(_path(), data)
+        return get_plan(week_key, session_id)
+
+
+def commit_session_plan(
+    session_id: str,
+    week_start: str | None,
+    tasks: list[dict],
+    blocks: list[dict],
+    validation: dict,
+    fingerprint: str,
+) -> dict:
+    """确认写入：同一会话的任务和计划一次性替换，失败不留下半份数据。"""
+    if not session_id:
+        raise StoreError("确认写入缺少 session_id", "CONTRACT_ERROR")
+    if not isinstance(tasks, list) or not tasks:
+        raise StoreError("确认写入缺少任务", "CONTRACT_ERROR")
+    if not isinstance(blocks, list) or not blocks:
+        raise StoreError("确认写入缺少计划块", "CONTRACT_ERROR")
+    week_key, _ = _week_key(week_start)
+    with _LOCK:
+        data = _read(_path())
+        week = _week(data, week_key, create=True)
+        normalised: list[dict] = []
+        used = {t.get("task_id") for t in week["tasks"] if t.get("session_id") != session_id}
+        for raw in tasks:
+            task = _normalise_task({**raw, "session_id": session_id})
+            if not task.get("task_id") or task["task_id"] in used:
+                task["task_id"] = _next_id([*week["tasks"], *normalised], "T", "task_id")
+            used.add(task["task_id"])
+            normalised.append(task)
+        week["tasks"] = [t for t in week["tasks"] if t.get("session_id") != session_id] + normalised
+        week.setdefault("session_plans", {})[session_id] = {
             "blocks": deepcopy(blocks),
             "validation": deepcopy(validation),
             "plan_fingerprint": fingerprint,
             "stale": False,
         }
         _write(_path(), data)
-        return get_plan(week_key)
+        return get_plan(week_key, session_id)
 
 
-def get_plan(week_start: str | None) -> dict:
+def get_plan(week_start: str | None, session_id: str | None = None) -> dict:
     week_key, source = _week_key(week_start)
     with _LOCK:
         data = _read(_path())
@@ -431,12 +503,14 @@ def get_plan(week_start: str | None) -> dict:
                 "committed": False,
                 "plan": None,
                 "stale": False,
+                "plan_stale": False,
             }
-        plan = week["plan"]
+        plan = _plan_for(week, session_id)
         return {
             "week_start": week_key,
             "week_start_source": source,
             "committed": plan is not None,
             "plan": deepcopy(plan),
             "stale": bool(plan and plan.get("stale")),
+            "plan_stale": bool(plan and plan.get("stale")),
         }

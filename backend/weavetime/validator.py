@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from .models import Event, Issue, PlanBlock, ScheduleRequest, Task
 from .timeutil import (
@@ -45,12 +45,27 @@ def _event_occurrences(events: list[Event], horizon_start, horizon_end) -> list[
     return merge_intervals(spans)
 
 
-def validate(request: ScheduleRequest, blocks: list[PlanBlock]) -> list[Issue]:
+def validate(request: ScheduleRequest, blocks: list[PlanBlock], now: datetime | None = None) -> list[Issue]:
     constraints = request.constraints
     tasks = {t.id: t for t in request.tasks}
     issues: list[Issue] = []
 
     event_spans = _event_occurrences(request.events, constraints.horizon_start, constraints.horizon_end)
+
+    # 0) 过去时间：只在调用方显式给出 now 时检查（历史快照/黄金测试不受影响）
+    if now is not None:
+        for block in blocks:
+            if block.start < now:
+                issues.append(
+                    Issue(
+                        code="PAST_TIME",
+                        severity="error",
+                        message=f"{block.task_title} 被安排在已经过去的 {fmt_dt(block.start)}",
+                        task_ids=[block.task_id],
+                        start=block.start,
+                        end=block.end,
+                    )
+                )
 
     # 1) 与固定事件冲突
     for block in blocks:
@@ -230,6 +245,31 @@ def validate(request: ScheduleRequest, blocks: list[PlanBlock]) -> list[Issue]:
     # 8) 单任务自身结构
     for task in request.tasks:
         own_blocks = sorted(blocks_by_task.get(task.id, []), key=lambda b: b.start)
+        scheduled_minutes = sum(block.chunk_minutes for block in own_blocks)
+        if own_blocks and scheduled_minutes > task.estimate_minutes:
+            issues.append(
+                Issue(
+                    code="TOTAL_DURATION_MISMATCH",
+                    severity="error",
+                    message=(
+                        f"{task.title} 已排 {scheduled_minutes} 分钟，"
+                        f"超过预计 {task.estimate_minutes} 分钟"
+                    ),
+                    task_ids=[task.id],
+                )
+            )
+        elif own_blocks and scheduled_minutes < task.estimate_minutes:
+            issues.append(
+                Issue(
+                    code="TOTAL_DURATION_SHORT",
+                    severity="warning",
+                    message=(
+                        f"{task.title} 只排了 {scheduled_minutes} 分钟，"
+                        f"少于预计 {task.estimate_minutes} 分钟"
+                    ),
+                    task_ids=[task.id],
+                )
+            )
         if own_blocks and not task.splittable and len(own_blocks) > 1:
             issues.append(
                 Issue(

@@ -80,41 +80,108 @@ POST /api/plan
 
 ---
 
-## 4. 对话：先澄清，不提前建任务
+## 4. 对话：Session + 槽位 + 四种返回类型
 
-`POST /api/chat`：
+`POST /api/chat` 是唯一对话入口。会话跨请求保存在 `backend/data/runtime/sessions.json`
+（可用 `WEAVETIME_SESSION_PATH` 覆盖），按 `session_id` 隔离；排程只读当前会话的
+`tasks`，不读全局日历。所有“今天/本周/当前时间”以服务端 `Asia/Shanghai` 为准。
+
+请求：
 
 ```json
-{ "text": "学习20小时" }
+{ "session_id": "s_xxx（可省略，省略则新建）", "text": "周五前交实验报告，4小时" }
 ```
+
+返回 `type` 固定为四种之一：
+
+| type | 何时返回 | 是否写任务/计划 |
+|---|---|---|
+| `clarification` | 缺任务名/时长/日期，或“你好”“1”“周五”“可以”等非任务输入 | **否** |
+| `proposal` | 信息齐全，已排好草案；带 `proposal_id`、`version`、`expires_at` | **否** |
+| `negotiation` | 排不下（如明天前做 20 小时），给可协商选项，不报 500/422 | **否** |
+| `confirmed` | 调 `/api/chat/confirm` 且校验通过 | **是** |
+
+`clarification` 关键字段：
 
 ```json
 {
-  "mode": "clarify",
-  "assistant_message": "先确认两个信息，确认后我再排，不会提前创建任务。",
-  "clarifying_questions": [
-    { "id": "q_deadline", "question": "这件事最晚什么时候要完成？", "options": [...], "free_input": true },
-    { "id": "q_subject", "question": "具体要完成什么？", "options": [...], "free_input": true }
-  ],
+  "type": "clarification",
+  "session_id": "s_xxx",
+  "assistant_message": "这件事最晚什么时候要完成？",
+  "clarifying_questions": [...],
+  "draft": { "title": "实验报告", "duration_minutes": 240 },
   "tasks_preview": [],
-  "need_confirmation": false,
   "written": false
 }
 ```
 
-信息齐全时：
+草稿只写 `sessions.json`，任务列表和日历都不动；下一轮补槽位时继续用同一个
+`session_id`。
+
+`proposal` 关键字段：
 
 ```json
-{ "text": "周五前写完实验报告，大概4小时" }
-→ { "mode": "propose", "tasks_preview": [{...}], "need_confirmation": true, "written": false }
+{
+  "type": "proposal",
+  "session_id": "s_xxx",
+  "proposal_id": "p_abc123",
+  "version": 1,
+  "expires_at": "2026-11-17T20:30:00+08:00",
+  "tasks_preview": [...],
+  "schedule_draft": [...],
+  "validation_result": {...},
+  "need_confirmation": true,
+  "written": false
+}
 ```
 
-**两条硬规则**：
+`negotiation` 不是错误：返回 `requested_minutes`、`scheduled_minutes`、`unscheduled`
+和 `options`（延长截止 / 减少工作量 / 拆到更多天），由用户选择后重新发起。
 
-1. 缺截止 / 缺时长 / 对象太模糊（“学习”“复习”）→ 只问，不建；
-2. 即使信息齐全也只返回 `propose`，**写入必须由用户确认后另调接口**。
+### 4.1 确认写入
 
-支持的时间表达：今天/明天/后天、周X/星期X、M月D日、YYYY-MM-DD；非法日期（2月30日）返回澄清问题而不是异常。
+`POST /api/chat/confirm`：
+
+```json
+{ "session_id": "s_xxx", "proposal_id": "p_abc123", "version": 1 }
+```
+
+确认时按顺序检查：proposal 是否存在 → 是否已确认 → 版本是否一致 → 是否过期 →
+草稿是否变化 → 任务是否已过期 → 计划块是否重叠/超截止 → 重新排程是否一致。
+全部通过才一次性写任务和计划（store 单次原子写）。
+
+失败错误码（HTTP 409/410）：
+
+| code | 含义 |
+|---|---|
+| `NEED_CLARIFICATION` | 没有可确认的方案，先补槽位 |
+| `TASK_EXPIRED` | 任务截止时间已经过去 |
+| `SCHEDULE_CONFLICT` | 确认前出现新的重叠/排不下 |
+| `PLAN_STALE` | 任务或时间变化，原方案失效 |
+| `PROPOSAL_ALREADY_CONFIRMED` | 重复确认（含两个浏览器同时确认） |
+| `PROPOSAL_EXPIRED` | proposal 过期 |
+| `PROPOSAL_VERSION_CONFLICT` | 版本号不一致 |
+
+### 4.2 能力与计划过期
+
+`GET /api/capabilities` 固定返回：
+
+```json
+{
+  "version": "1.0",
+  "week": { "today": "...", "currentWeekStart": "...", "timezone": "Asia/Shanghai" },
+  "attachments": { "enabled": true, "types": ["txt"], "maxBytes": 65536 },
+  "chat": { "enabled": true, "session": true, "types": ["clarification", "proposal", "negotiation", "confirmed"] },
+  "plan": { "planStale": true, "proposalVersion": true },
+  "tasks": { "create": true, "update": true, "delete": true, "merge": true },
+  "errorCodes": ["NEED_CLARIFICATION", "TASK_EXPIRED", "SCHEDULE_CONFLICT", "PLAN_STALE", "PROPOSAL_ALREADY_CONFIRMED"]
+}
+```
+
+`GET /api/plan` 与 `/api/calendar` 固定返回 `plan_stale`（同时保留 `planStale` 兼容前端），
+任务编辑/删除/合并后由后端置为 `true`；前端应提示“计划已过期，请重新生成”。
+
+> 任务编辑、删除、合并必须走后端 `PATCH/DELETE/POST` 接口，不能只改前端内存。
 
 ---
 

@@ -32,10 +32,10 @@ class NaturalLanguageAdapterTest(unittest.TestCase):
         self.assertEqual(task["priority"], "high")
 
     def test_local_plan_accepts_message(self):
-        response = local_plan({"message": "11.13晚上7点去西安交通大学观光，预计2小时"})
+        response = local_plan({"message": "11.21晚上7点去西安交通大学观光，预计2小时"})
         self.assertEqual(response["mode"], "local")
         self.assertEqual(response["validation_result"]["status"], "pass")
-        self.assertEqual(response["schedule_draft"][0]["date"], "2026-11-13")
+        self.assertEqual(response["schedule_draft"][0]["date"], "2026-11-21")
         self.assertEqual(response["schedule_draft"][0]["start_time"], "19:00")
 
     def test_obvious_non_task_is_rejected(self):
@@ -57,9 +57,9 @@ class NaturalLanguageAdapterTest(unittest.TestCase):
         self.assertIn("开会", payload["tasks"][0]["title"])
 
     def test_existing_tasks_are_merged(self):
-        first = local_plan({"message": "11.13晚上7点去西安交通大学观光，预计2小时"})
+        first = local_plan({"message": "11.21晚上7点去西安交通大学观光，预计2小时"})
         second = local_plan({
-            "message": "11.14上午9点开会，预计1小时",
+            "message": "11.22上午9点开会，预计1小时",
             "existing_tasks": first["tasks"],
         })
         self.assertEqual(len(second["tasks"]), 2)

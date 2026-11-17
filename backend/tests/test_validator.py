@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime
 
 from weavetime.models import Issue, PlanBlock, ScheduleRequest
-from weavetime.timeutil import parse_dt
+from weavetime.timeutil import TZ, parse_dt
 from weavetime.validator import validate
 
 REQUEST = {
@@ -161,6 +162,25 @@ class TestValidator(unittest.TestCase):
         self.assertEqual(data["code"], "TEST")
         self.assertEqual(data["taskIds"], ["t_a"])
         self.assertNotIn("start", data)
+
+    def test_past_time_only_checked_when_now_given(self):
+        past_block = block("t_a", "任务A", "2026-10-26T10:00:00+08:00", "2026-10-26T12:00:00+08:00")
+        request = ScheduleRequest.parse(REQUEST)
+        self.assertNotIn("PAST_TIME", [i.code for i in validate(request, [past_block])])
+        issues = validate(request, [past_block], now=datetime(2026, 11, 17, 10, 0, tzinfo=TZ))
+        self.assertIn("PAST_TIME", [i.code for i in issues])
+
+    def test_total_duration_overbooked(self):
+        # 任务A 预计 120 分钟，却排了 150 分钟
+        blocks = [block("t_a", "任务A", "2026-10-26T10:00:00+08:00", "2026-10-26T12:30:00+08:00")]
+        self.assertIn("TOTAL_DURATION_MISMATCH", codes(blocks))
+
+    def test_total_duration_short_is_warning(self):
+        blocks = [block("t_a", "任务A", "2026-10-26T10:00:00+08:00", "2026-10-26T11:00:00+08:00")]
+        request = ScheduleRequest.parse(REQUEST)
+        issues = [i for i in validate(request, blocks) if i.code == "TOTAL_DURATION_SHORT"]
+        self.assertTrue(issues)
+        self.assertEqual(issues[0].severity, "warning")
 
 
 if __name__ == "__main__":

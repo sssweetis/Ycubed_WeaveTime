@@ -106,6 +106,8 @@ def to_schedule_request(payload: dict) -> dict:
         sleep = payload["sleep_window"]
         constraints["sleepStart"] = sleep.get("start", "23:30")
         constraints["sleepEnd"] = sleep.get("end", "07:30")
+    if payload.get("not_before"):
+        constraints["notBefore"] = str(payload["not_before"])
 
     return {
         "schemaVersion": "1.0.0",
@@ -349,10 +351,11 @@ def _fingerprint(blocks: list[dict]) -> str:
 # ---------------------------------------------------------------- 契约版校验（评审文档第 3 节）
 
 
-def validate_contract(payload: dict) -> dict:
+def validate_contract(payload: dict, now: datetime | None = None) -> dict:
     """契约 v1 的校验入口：入参 tasks/calendar_events/schedule_draft/daily_load_limit_minutes。
 
     返回 {valid, errors, warnings, metrics}，与评审文档一致。
+    ``now`` 只在确认写入等需要“禁止过去时间”的场景传入。
     """
     request_dict = to_schedule_request(payload)
     request = ScheduleRequest.parse(request_dict)
@@ -388,7 +391,7 @@ def validate_contract(payload: dict) -> dict:
             )
         )
 
-    issues = validate(request, blocks)
+    issues = validate(request, blocks, now=now)
     errors = [_issue_to_contract(i) for i in issues if i.severity == "error"]
     warnings = [_issue_to_contract(i) for i in issues if i.severity == "warning"]
     scheduled = sum(b.chunk_minutes for b in blocks)

@@ -21,10 +21,10 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import store
+from . import sessions, store
 from .models import SCHEMA_VERSION, TOOL_VERSION, ScheduleRequest, SchemaError
 from .adapter import ContractError, validate_contract
-from .chat import chat as chat_reply
+from .chat_flow import ChatFlowError, PROPOSAL_TYPES, chat_turn, confirm_proposal
 from .knowledge import search as knowledge_search, stats as knowledge_stats
 from .orchestrator import current_mode, local_plan, plan_from_contract
 from .scheduler import schedule
@@ -77,7 +77,9 @@ def handle_validate(body: dict) -> tuple[int, dict]:
 
 def handle_plan(body: dict) -> tuple[int, dict]:
     """统一编排入口：契约 v1 进、契约 v1 出。"""
-    return 200, plan_from_contract(body)
+    payload = plan_from_contract(body)
+    payload.setdefault("plan_stale", False)
+    return 200, payload
 
 
 def handle_contract_validate(body: dict) -> tuple[int, dict]:
@@ -100,13 +102,29 @@ def handle_knowledge_search(body: dict) -> tuple[int, dict]:
 
 
 def handle_chat(body: dict) -> tuple[int, dict]:
-    text = body.get("text")
+    text = body.get("text", body.get("message"))
     if not isinstance(text, str):
         raise ContractError("text 必须是字符串", "$.text")
+    session_id = body.get("session_id")
+    if session_id is not None and not isinstance(session_id, str):
+        raise ContractError("session_id 必须是字符串或省略", "$.session_id")
     week = body.get("week_start")
     if week is not None and not isinstance(week, str):
         raise ContractError("week_start 必须是字符串或省略", "$.week_start")
-    return 200, chat_reply(text, week)
+    return 200, chat_turn(text, session_id=session_id, week_start=week)
+
+
+def handle_chat_confirm(body: dict) -> tuple[int, dict]:
+    session_id = body.get("session_id")
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ContractError("session_id 必填", "$.session_id")
+    proposal_id = body.get("proposal_id")
+    if not isinstance(proposal_id, str) or not proposal_id.strip():
+        raise ContractError("proposal_id 必填", "$.proposal_id")
+    version = body.get("version")
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise ContractError("version 必须是整数", "$.version")
+    return 200, confirm_proposal(session_id, proposal_id, version)
 
 
 ATTACHMENT_TYPES = ("txt", "md", "markdown", "csv")
@@ -115,6 +133,39 @@ ATTACHMENT_MAX_BYTES = 64 * 1024
 
 def attachment_capability() -> dict:
     return {"enabled": True, "types": list(ATTACHMENT_TYPES), "maxBytes": ATTACHMENT_MAX_BYTES}
+
+
+def service_capabilities() -> dict:
+    """前端/工具一次定死的能力声明；字段增删必须同步 docs/05。"""
+    return {
+        "version": "1.0",
+        "week": {**week_context(), "timezone": "Asia/Shanghai"},
+        "attachments": attachment_capability(),
+        "chat": {
+            "enabled": True,
+            "session": True,
+            "clarifyBeforeCreate": True,
+            "types": list(PROPOSAL_TYPES),
+            "confirmation": True,
+        },
+        "plan": {
+            "regenerate": True,
+            "reschedule": True,
+            "commit": True,
+            "planStale": True,
+            "proposalVersion": True,
+        },
+        "tasks": {"create": True, "update": True, "delete": True, "merge": True},
+        "errorCodes": [
+            "NEED_CLARIFICATION",
+            "TASK_EXPIRED",
+            "SCHEDULE_CONFLICT",
+            "PLAN_STALE",
+            "PROPOSAL_ALREADY_CONFIRMED",
+            "PROPOSAL_EXPIRED",
+            "PROPOSAL_VERSION_CONFLICT",
+        ],
+    }
 
 
 def handle_attachment_parse(body: dict) -> tuple[int, dict]:
@@ -271,8 +322,14 @@ def _week_from(query: dict) -> str | None:
     return week
 
 
+def _session_from(query: dict) -> str | None:
+    values = query.get("session_id") or []
+    session_id = values[0] if values else ""
+    return session_id or None
+
+
 def handle_calendar_get(query: dict) -> tuple[int, dict]:
-    return 200, store.get_calendar(_week_from(query))
+    return 200, store.get_calendar(_week_from(query), _session_from(query))
 
 
 def handle_event_create(body: dict) -> tuple[int, dict]:
@@ -315,7 +372,7 @@ def handle_task_delete(path: str, query: dict) -> tuple[int, dict]:
 
 
 def handle_plan_get(query: dict) -> tuple[int, dict]:
-    return 200, store.get_plan(_week_from(query))
+    return 200, store.get_plan(_week_from(query), _session_from(query))
 
 
 def handle_plan_commit(body: dict) -> tuple[int, dict]:
@@ -428,6 +485,33 @@ SCHEMA_DOC = {
             "determinism": "相同输入返回相同 plan；requestFingerprint 与 planFingerprint 可用于比对。",
         },
         "POST /v1/validate": {"input": "tasks + events + constraints + blocks", "output": "{issues, summary}"},
+        "POST /api/chat": {
+            "purpose": "会话入口；返回 clarification / proposal / negotiation / confirmed 四种类型",
+            "input": "{session_id?, text, week_start?}",
+            "output": "{type, session_id, assistant_message, clarifying_questions, tasks_preview, schedule_draft, proposal_id?, version?, expires_at?, written}",
+            "rules": [
+                "clarification/proposal/negotiation 不写任务和计划",
+                "proposal 带 proposal_id/version/expires_at，确认前可能过期",
+                "只有 confirmed（/api/chat/confirm）会写入",
+            ],
+        },
+        "POST /api/chat/confirm": {
+            "input": "{session_id, proposal_id, version}",
+            "output": "{type: confirmed, written: true, plan, tasks_preview}",
+            "errors": [
+                "NEED_CLARIFICATION",
+                "TASK_EXPIRED",
+                "SCHEDULE_CONFLICT",
+                "PLAN_STALE",
+                "PROPOSAL_ALREADY_CONFIRMED",
+                "PROPOSAL_EXPIRED",
+                "PROPOSAL_VERSION_CONFLICT",
+            ],
+        },
+        "GET /api/capabilities": {
+            "output": "{version, week, attachments, chat, plan, tasks, errorCodes}",
+            "rule": "字段结构固定；前端据此决定附件入口和是否提示 plan_stale",
+        },
         "POST /api/plan": {
             "purpose": "统一编排入口（前端只调这个），契约 v1 进、契约 v1 出",
             "input": "{tasks, calendar_events, schedule_draft?, daily_load_limit_minutes?, week_start?}",
@@ -525,7 +609,18 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     def _fail(self, exc) -> None:
-        if isinstance(exc, SchemaError):
+        if isinstance(exc, ChatFlowError):
+            self._send(
+                exc.status,
+                {
+                    "error": {
+                        "code": exc.code,
+                        "message": exc.message,
+                        "details": exc.details,
+                    }
+                },
+            )
+        elif isinstance(exc, SchemaError):
             self._send(400, {"error": {"code": "SCHEMA_ERROR", "message": exc.message, "details": exc.details}})
         elif isinstance(exc, StoreError):
             self._send(exc.status, {"error": {"code": exc.code, "message": exc.message}})
@@ -578,6 +673,7 @@ class Handler(BaseHTTPRequestHandler):
                     "planApi": current_mode(),
                     "week": week_context(),
                     "store": store.info(),
+                    "sessions": sessions.info(),
                     "knowledge": knowledge_stats(),
                     "attachments": attachment_capability(),
                     "toolTokenEnabled": bool(TOOL_TOKEN),
@@ -588,15 +684,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, SCHEMA_DOC)
             return
         if path == "/api/capabilities":
-            self._send(
-                200,
-                {
-                    "week": week_context(),
-                    "attachments": attachment_capability(),
-                    "chat": {"enabled": True, "clarifyBeforeCreate": True},
-                    "plan": {"regenerate": True, "reschedule": True, "commit": True},
-                },
-            )
+            self._send(200, service_capabilities())
             return
         try:
             if path == "/api/calendar":
@@ -683,6 +771,8 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_tasks_merge(body)
             elif path == "/api/chat":
                 status, payload = handle_chat(body)
+            elif path == "/api/chat/confirm":
+                status, payload = handle_chat_confirm(body)
             elif path == "/api/attachments/parse":
                 status, payload = handle_attachment_parse(body)
             else:

@@ -181,3 +181,19 @@ AgentArts 将校验器结果摘要写入 `validation_result`，不得伪造 `pas
 - 前端计划块 key 使用 `${task_id}#${date}#${start_time}`；
 - 对外状态只允许 `not_run / pass / fail`。
 - 字段冻结后，10 月 31 日至 11 月 15 日只允许兼容性扩展，不允许重命名。
+## 10. 对话会话扩展（2026-11-17，兼容性新增）
+
+`/api/chat` 在原有顶层结构上增加 `type`、`session_id`、`draft`、`proposal_id`、`version`、`expires_at`、`written` 字段，不删除既有字段：
+
+- `type=clarification`：缺少任务名/时长/日期，或输入不是任务；`tasks` 和 `schedule_draft` 为空；
+- `type=proposal`：已生成草案，`need_confirmation=true`，`written=false`；`proposal_id/version/expires_at` 必填；
+- `type=negotiation`：排不下，返回 `requested_minutes`、`scheduled_minutes`、`options`，不是 HTTP 错误；
+- `type=confirmed`：只能由 `POST /api/chat/confirm` 返回，`written=true`。
+
+会话通过 `session_id` 隔离并持久化；排程只读取当前会话草稿。确认失败错误码：
+
+`NEED_CLARIFICATION` / `TASK_EXPIRED` / `SCHEDULE_CONFLICT` / `PLAN_STALE` /
+`PROPOSAL_ALREADY_CONFIRMED` / `PROPOSAL_EXPIRED` / `PROPOSAL_VERSION_CONFLICT`。
+
+`GET /api/capabilities` 固定返回 `version/week/attachments/chat/plan/tasks/errorCodes`；
+`GET /api/plan` 与 `/api/calendar` 固定返回 `plan_stale`。详细字段见 `docs/34` 第 4 节。

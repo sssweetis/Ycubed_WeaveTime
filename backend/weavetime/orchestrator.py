@@ -20,8 +20,10 @@ import urllib.request
 
 from .adapter import ContractError, to_contract_response, to_schedule_request
 from .models import ScheduleRequest
-from .nlp import natural_language_to_contract, validate_natural_language
+from .nlp import analyze_message, analysis_to_contract
 from .scheduler import schedule
+from .timeutil import fingerprint
+from .week import resolve_week, today
 
 DEFAULT_TIMEOUT = 30
 REQUIRED_KEYS = ("assistant_message", "tasks", "schedule_draft", "validation_result", "need_confirmation")
@@ -46,6 +48,49 @@ def plan_from_contract(payload: dict) -> dict:
     return local_plan(payload)
 
 
+def _clarification_response(analysis, week_start: str | None) -> dict:
+    """信息不完整时返回契约形状的空计划：不建任务、不排程、不写日历。"""
+    week_day, source = resolve_week(week_start if isinstance(week_start, str) else None)
+    questions = analysis.questions or [
+        {
+            "id": "q_intro",
+            "question": "请补充任务名称、预计时长和最晚完成时间。",
+            "options": [{"id": "q_intro_free", "label": "我来输入"}],
+            "free_input": True,
+        }
+    ]
+    return {
+        "mode": "local",
+        "type": "clarification",
+        "session_id": None,
+        "assistant_message": questions[0]["question"],
+        "clarifying_questions": questions,
+        "tasks": [],
+        "schedule_draft": [],
+        "unscheduled": [],
+        "validation_result": {
+            "status": "not_run",
+            "reason": analysis.note or "信息不完整，未进入排程",
+            "errors": [],
+            "warnings": [],
+        },
+        "need_confirmation": False,
+        "written": False,
+        "week_start": week_day.isoformat(),
+        "week_start_source": source,
+        "today": today().isoformat(),
+        "partial": analysis.to_dict(),
+        "metrics": {
+            "block_count": 0,
+            "scheduled_minutes": 0,
+            "unscheduled_count": 0,
+            "daily_load": {},
+            "hard_constraint_satisfied": False,
+        },
+        "plan_fingerprint": fingerprint([]),
+    }
+
+
 def local_plan(payload: dict) -> dict:
     """本地模式：完全确定性，可离线运行。
 
@@ -53,8 +98,14 @@ def local_plan(payload: dict) -> dict:
     已经符合契约 v1 的结构化请求保持不变。
     """
     if isinstance(payload.get("message"), str) and payload["message"].strip():
-        validate_natural_language(payload["message"])
-        payload = natural_language_to_contract(payload["message"], existing_tasks=payload.get("existing_tasks"))
+        analysis = analyze_message(payload["message"])
+        if not analysis.complete:
+            return _clarification_response(analysis, payload.get("week_start"))
+        payload = analysis_to_contract(
+            analysis,
+            existing_tasks=payload.get("existing_tasks"),
+            week_start=payload.get("week_start"),
+        )
     request_dict = to_schedule_request(payload)
     meta = request_dict.get("meta", {})
     request = ScheduleRequest.parse(request_dict)

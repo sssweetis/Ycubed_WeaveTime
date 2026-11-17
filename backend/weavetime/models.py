@@ -302,6 +302,7 @@ class Constraints:
     preferred_focus_windows: list[tuple[int, int]] = field(default_factory=list)
     no_work_days: list[int] = field(default_factory=list)
     granularity_minutes: int = 15
+    not_before: datetime | None = None
 
     @property
     def horizon_end(self) -> datetime:
@@ -325,6 +326,7 @@ class Constraints:
             "preferredFocusWindows": [[fmt_hhmm(a), fmt_hhmm(b)] for a, b in self.preferred_focus_windows],
             "noWorkDays": list(self.no_work_days),
             "granularityMinutes": self.granularity_minutes,
+            **({"notBefore": iso(self.not_before)} if self.not_before else {}),
         }
 
     @classmethod
@@ -335,7 +337,7 @@ class Constraints:
         allowed = {
             "horizonStart", "horizonDays", "sleepStart", "sleepEnd", "workWindowStart",
             "workWindowEnd", "dailyTaskLimitMinutes", "focusBlockMinutes", "bufferMinutes",
-            "preferredFocusWindows", "noWorkDays", "granularityMinutes",
+            "preferredFocusWindows", "noWorkDays", "granularityMinutes", "notBefore",
         }
         _check_keys(raw, allowed, path)
 
@@ -383,6 +385,7 @@ class Constraints:
             granularity_minutes=_as_int(
                 raw.get("granularityMinutes", 15), f"{path}.granularityMinutes", minimum=5, maximum=60
             ),
+            not_before=parse_dt(raw["notBefore"], f"{path}.notBefore") if raw.get("notBefore") else None,
         )
         if constraints.work_window_end <= constraints.work_window_start:
             raise SchemaError("workWindowEnd 必须晚于 workWindowStart", f"{path}.workWindowEnd")
