@@ -92,7 +92,7 @@ export default function AgentTrace({
     : hasError
       ? '请求失败'
       : planStale
-        ? '计划已变化'
+        ? '计划已过期'
         : phase === 'clarification'
           ? '等待补充信息'
           : validationStatus === 'fail'

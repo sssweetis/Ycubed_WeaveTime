@@ -1,51 +1,27 @@
-import type { PlanResponse, Task } from '../types';
+import type {
+  ClarifyingQuestion,
+  ConversationPhase,
+  PlanResponse,
+  ScheduleBlock,
+  Task,
+  UnscheduledTask,
+  ValidationResult,
+} from '../types';
 
 export class RealPlanApiError extends Error {
   status?: number;
+  code?: string;
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, code?: string) {
     super(message);
     this.name = 'RealPlanApiError';
     this.status = status;
+    this.code = code;
   }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
-}
-
-function isTask(value: unknown): boolean {
-  if (!isRecord(value)) {
-    return false;
-  }
-  return (
-    typeof value.task_id === 'string' &&
-    typeof value.title === 'string' &&
-    typeof value.deadline === 'string' &&
-    typeof value.estimated_minutes === 'number' &&
-    ['low', 'medium', 'high', 'urgent'].includes(String(value.priority)) &&
-    ['hard', 'soft'].includes(String(value.constraint_type)) &&
-    (value.dependencies === undefined || isStringArray(value.dependencies))
-  );
-}
-
-function isScheduleBlock(value: unknown): boolean {
-  if (!isRecord(value)) {
-    return false;
-  }
-  return (
-    typeof value.task_id === 'string' &&
-    typeof value.date === 'string' &&
-    typeof value.start_time === 'string' &&
-    typeof value.end_time === 'string' &&
-    typeof value.reason === 'string' &&
-    isStringArray(value.evidence) &&
-    ['high', 'medium', 'low'].includes(String(value.confidence))
-  );
 }
 
 function isQuestion(value: unknown): boolean {
@@ -74,100 +50,197 @@ function isValidationResult(value: unknown): boolean {
   );
 }
 
-function isPlanResponse(value: unknown): value is PlanResponse {
+export interface ChatTurnResult {
+  plan: PlanResponse;
+  phase: ConversationPhase;
+  sessionId: string;
+  proposalId?: string;
+  version?: number;
+  expiresAt?: string;
+  written: boolean;
+}
+
+function normalizeChatPayload(value: unknown): ChatTurnResult {
   if (!isRecord(value)) {
-    return false;
+    throw new RealPlanApiError('对话接口返回格式不正确。');
   }
 
-  return (
-    typeof value.assistant_message === 'string' &&
-    Array.isArray(value.clarifying_questions) &&
-    value.clarifying_questions.every(isQuestion) &&
-    Array.isArray(value.tasks) &&
-    value.tasks.every(isTask) &&
-    Array.isArray(value.schedule_draft) &&
-    value.schedule_draft.every(isScheduleBlock) &&
-    Array.isArray(value.unscheduled) &&
-    value.unscheduled.every(isRecord) &&
-    isValidationResult(value.validation_result) &&
-    typeof value.need_confirmation === 'boolean' &&
-    (value.plan_stale === undefined || typeof value.plan_stale === 'boolean')
-  );
+  const rawType = String(value.type ?? value.mode ?? '').trim();
+  const phase: ConversationPhase =
+    rawType === 'clarification' || rawType === 'clarify'
+      ? 'clarification'
+      : rawType === 'negotiation'
+        ? 'negotiation'
+        : rawType === 'confirmed'
+          ? 'confirmed'
+          : 'proposal';
+
+  const asRecordArray = (input: unknown): Record<string, unknown>[] =>
+    Array.isArray(input)
+      ? input.filter((item): item is Record<string, unknown> => isRecord(item))
+      : [];
+
+  const tasks = asRecordArray(value.tasks_preview ?? value.tasks)
+    .filter(
+      (item) =>
+        typeof item.task_id === 'string' && typeof item.title === 'string',
+    ) as unknown as Task[];
+  const scheduleDraft = asRecordArray(value.schedule_draft).filter(
+    (item) =>
+      typeof item.task_id === 'string' &&
+      typeof item.date === 'string' &&
+      typeof item.start_time === 'string' &&
+      typeof item.end_time === 'string',
+  ) as unknown as ScheduleBlock[];
+  const unscheduled = asRecordArray(
+    value.unscheduled,
+  ) as unknown as UnscheduledTask[];
+  const questions: ClarifyingQuestion[] = Array.isArray(
+    value.clarifying_questions,
+  )
+    ? (value.clarifying_questions.filter(isQuestion) as ClarifyingQuestion[])
+    : [];
+  const validation: ValidationResult = isValidationResult(
+    value.validation_result,
+  )
+    ? (value.validation_result as ValidationResult)
+    : {
+        status: 'not_run' as const,
+        reason: '后端未返回校验结果。',
+        errors: [],
+        warnings: [],
+      };
+
+  const sessionId =
+    typeof value.session_id === 'string' ? value.session_id : '';
+  if (!sessionId) {
+    throw new RealPlanApiError('对话接口没有返回 session_id。');
+  }
+
+  const plan: PlanResponse = {
+    assistant_message:
+      typeof value.assistant_message === 'string'
+        ? value.assistant_message
+        : '',
+    clarifying_questions: questions,
+    tasks,
+    schedule_draft: scheduleDraft,
+    unscheduled,
+    validation_result: validation,
+    need_confirmation: value.need_confirmation === true,
+    plan_stale: value.plan_stale === true,
+  };
+
+  return {
+    plan,
+    phase,
+    sessionId,
+    proposalId:
+      typeof value.proposal_id === 'string' ? value.proposal_id : undefined,
+    version:
+      typeof value.version === 'number' ? value.version : undefined,
+    expiresAt:
+      typeof value.expires_at === 'string' ? value.expires_at : undefined,
+    written: value.written === true,
+  };
 }
 
 /**
- * 真实模式请求入口。
+ * POST /api/chat
  *
- * 前端只请求后端适配层 /api/plan，不直接调用 AgentArts 工具接口。
- * 请求体目前约定为 { message }，后端确定字段后只需修改这里。
+ * 新对话入口。返回 clarification / proposal / negotiation / confirmed
+ * 四种结构之一，并携带 session_id（proposal 还带 proposal_id/version）。
  */
-export async function requestRealPlan(
-  message: string,
-  existingTasks: Task[] = [],
+export async function requestChat(
+  text: string,
   sessionId?: string,
-): Promise<PlanResponse> {
+  weekStart?: string,
+): Promise<ChatTurnResult> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
 
   try {
-    const response = await fetch('/api/plan', {
+    const response = await fetch('/api/chat', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
       body: JSON.stringify({
-        message,
-        session_id: sessionId ?? null,
-        existing_tasks: existingTasks,
-        current_tasks: existingTasks,
+        text,
+        ...(sessionId ? { session_id: sessionId } : {}),
+        ...(weekStart ? { week_start: weekStart } : {}),
       }),
       signal: controller.signal,
     });
-
     if (!response.ok) {
-      let detail = '';
-      try {
-        const raw = (await response.text()).slice(0, 500);
-        try {
-          const parsed: unknown = JSON.parse(raw);
-          if (isRecord(parsed)) {
-            const error = parsed.error;
-            if (isRecord(error) && typeof error.message === 'string') {
-              detail = error.message;
-            } else if (typeof parsed.message === 'string') {
-              detail = parsed.message;
-            }
-          }
-        } catch {
-          detail = raw.slice(0, 200);
-        }
-      } catch {
-        detail = '';
-      }
-      throw new RealPlanApiError(
-        `真实模式请求失败（HTTP ${response.status}）${detail ? `：${detail}` : ''}`,
-        response.status,
-      );
+      throw await readApiError(response, '对话请求失败');
     }
-
-    const data: unknown = await response.json();
-    if (!isPlanResponse(data)) {
-      throw new RealPlanApiError('真实模式返回的数据不符合 PlanResponse 契约。');
-    }
-    return data;
+    return normalizeChatPayload(await response.json());
   } catch (error) {
     if (error instanceof RealPlanApiError) {
       throw error;
     }
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new RealPlanApiError('真实模式请求超时（20 秒），请稍后重试。');
+      throw new RealPlanApiError('对话请求超时（20 秒），请稍后重试。');
     }
     throw new RealPlanApiError(
-      '真实模式请求失败：无法连接 /api/plan，请确认后端适配层已启动。',
+      '对话请求失败：无法连接 /api/chat，请确认后端已启动。',
     );
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+/**
+ * POST /api/chat/confirm
+ *
+ * 只有携带 session_id + proposal_id + version 才写入任务与日历。
+ */
+export async function confirmChatProposal(
+  sessionId: string,
+  proposalId: string,
+  version: number,
+): Promise<ChatTurnResult> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+
+  try {
+    const response = await fetch('/api/chat/confirm', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        session_id: sessionId,
+        proposal_id: proposalId,
+        version,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw await readApiError(response, '方案确认失败');
+    }
+    return normalizeChatPayload(await response.json());
+  } catch (error) {
+    if (error instanceof RealPlanApiError) {
+      throw error;
+    }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new RealPlanApiError('方案确认超时（20 秒），请稍后重试。');
+    }
+    throw new RealPlanApiError(
+      '方案确认失败：无法连接 /api/chat/confirm，请确认后端已启动。',
+    );
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+export interface PlanState {
+  committed: boolean;
+  planStale: boolean;
 }
 
 export interface AttachmentCapability {
@@ -181,11 +254,6 @@ export interface AttachmentCapability {
 }
 
 const DEFAULT_ATTACHMENT_MAX_BYTES = 64 * 1024;
-
-export interface PlanState {
-  committed: boolean;
-  planStale: boolean;
-}
 
 /**
  * GET /api/capabilities
@@ -286,15 +354,21 @@ export async function fetchCapabilities(): Promise<AttachmentCapability> {
 /**
  * GET /api/plan?week_start=...
  *
- * 任务被编辑/删除/合并后，后端通过 plan_stale 告知计划已变化。
+ * 任务被编辑/删除/合并后，后端通过 plan_stale 告知计划已过期。
  * 只读取状态，不修改后端数据。
  */
-export async function fetchPlanState(weekStart: string): Promise<PlanState | null> {
+export async function fetchPlanState(
+  weekStart: string,
+  sessionId?: string,
+): Promise<PlanState | null> {
   try {
-    const response = await fetch(
-      `/api/plan?week_start=${encodeURIComponent(weekStart)}`,
-      { headers: { Accept: 'application/json' } },
-    );
+    const params = new URLSearchParams({ week_start: weekStart });
+    if (sessionId) {
+      params.set('session_id', sessionId);
+    }
+    const response = await fetch(`/api/plan?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
     if (!response.ok) {
       return null;
     }
@@ -323,11 +397,17 @@ async function readApiError(
   fallback: string,
 ): Promise<RealPlanApiError> {
   let detail = '';
+  let code: string | undefined;
   try {
     const data: unknown = await response.json();
     if (isRecord(data)) {
-      if (isRecord(data.error) && typeof data.error.message === 'string') {
-        detail = data.error.message;
+      if (isRecord(data.error)) {
+        if (typeof data.error.message === 'string') {
+          detail = data.error.message;
+        }
+        if (typeof data.error.code === 'string') {
+          code = data.error.code;
+        }
       } else if (typeof data.message === 'string') {
         detail = data.message;
       }
@@ -338,6 +418,7 @@ async function readApiError(
   return new RealPlanApiError(
     detail || `${fallback}（HTTP ${response.status}）`,
     response.status,
+    code,
   );
 }
 

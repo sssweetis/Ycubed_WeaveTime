@@ -1,5 +1,10 @@
 import demoResponse from '../../examples/demo-response-1031.json';
-import type { ChatMessage, PlanMode, PlanResponse } from '../types';
+import type {
+  ChatMessage,
+  ConversationPhase,
+  PlanMode,
+  PlanResponse,
+} from '../types';
 
 /** 对外 Mock 的唯一来源：examples/demo-response-1031.json */
 export const demoPlanResponse = demoResponse as PlanResponse;
@@ -36,6 +41,11 @@ export interface MockConversation {
   response?: PlanResponse;
   confirmed?: boolean;
   confirmedKeys?: string[];
+  sessionId?: string;
+  proposalId?: string;
+  proposalVersion?: number;
+  proposalExpiresAt?: string;
+  phase?: ConversationPhase;
 }
 
 export const mockConversations: MockConversation[] = [

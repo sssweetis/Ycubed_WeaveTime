@@ -88,10 +88,10 @@ export default function ExplanationPanel({
     : null;
   const displayStatus = stale ? 'not_run' : validationStatus;
   const displayStatusText = stale
-    ? '计划已变化'
+    ? '计划已过期'
     : statusText[validationStatus];
   const displayReason = stale
-    ? '计划已变化，请重新生成后再校验。'
+    ? '计划已过期，请重新生成后再校验。'
     : validation.reason;
 
   return (

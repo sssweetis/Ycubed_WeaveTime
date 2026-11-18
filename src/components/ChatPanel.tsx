@@ -227,7 +227,7 @@ export default function ChatPanel({
                 <strong>本周计划</strong>
                 <span>{planSummary.rangeLabel}</span>
                 {planSummary.stale ? (
-                  <em className="is-stale">计划已变化</em>
+                  <em className="is-stale">计划已过期</em>
                 ) : planSummary.confirmed ? (
                   <em>已确认</em>
                 ) : (

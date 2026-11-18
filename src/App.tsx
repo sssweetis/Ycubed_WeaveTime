@@ -23,14 +23,15 @@ import ProfileModal from './components/ProfileModal';
 import { MockApiError, generatePlan } from './api/mockPlanApi';
 import {
   RealPlanApiError,
+  confirmChatProposal,
   createCalendarTask,
   deleteCalendarTask,
   fetchCapabilities,
   fetchPlanState,
-  requestRealPlan,
+  requestChat,
   updateCalendarTask,
 } from './api/realPlanApi';
-import type { AttachmentCapability } from './api/realPlanApi';
+import type { AttachmentCapability, ChatTurnResult } from './api/realPlanApi';
 import { adaptPlanResponse, getBlockKey } from './api/contractAdapter';
 import {
   demoPlanResponse,
@@ -51,7 +52,6 @@ import { mockBlockState } from './data/mockCardState';
 import type {
   BlockOverride,
   ChatMessage,
-  ClarifyingQuestion,
   ConversationPhase,
   PlanBlockView,
   PlanMode,
@@ -114,30 +114,6 @@ const emptyPlanResponse: PlanResponse = {
   need_confirmation: false,
 };
 
-/** 真实模式的前端防呆：没有时间锚点时先追问，不把半截任务发给后端。 */
-const timeAnchorPattern =
-  /(?:(?:周|星期)[一二三四五六日天]|今天|明天|后天|今晚|明晚|本周|这周|下周|周末|月底|月初|\d{1,2}\s*月\s*\d{1,2}\s*[日号]|[一二三四五六七八九十]{1,3}\s*月\s*[一二三四五六七八九十]{1,3}\s*[日号]?|[一二三四五六七八九十]{1,3}\s*[日号]|\d{4}[-/年]\d{1,2}[-/月]\d{1,2}|\d{1,2}\s*[./-]\s*\d{1,2}(?!\s*(?:小时|h|分钟|分))|\d{1,2}\s*[:：]\s*\d{1,2}|\d{1,2}\s*点\s*(?:半|\d{1,2}\s*分?)?|[零一二三四五六七八九十两]{1,3}\s*点\s*(?:半|[零一二三四五六七八九十]{1,3}\s*分?)?|\d{1,2}\s*[日号])/;
-
-const greetingPattern =
-  /^(你好|您好|hi|hello|谢谢|在吗|你是谁|你会做什么)[！!。.？?\s]*$/i;
-
-function hasTimeAnchor(text: string): boolean {
-  return timeAnchorPattern.test(text);
-}
-
-/** 去掉时间锚点后还剩多少“任务内容”，用于判断用户是不是只回答了时间。 */
-function taskContentAfterTime(text: string): string {
-  return text
-    .replace(new RegExp(timeAnchorPattern.source, 'g'), '')
-    .replace(/上午|下午|晚上|中午|早上|傍晚|今晚|明晚/g, '')
-    .replace(/[就吧啊呢的，。！？、,.!?\s]/g, '')
-    .trim();
-}
-
-function isTimeOnlyAnswer(text: string): boolean {
-  return hasTimeAnchor(text) && taskContentAfterTime(text).length === 0;
-}
-
 /** 与 Mock API 的模拟错误触发词保持一致，用于区分“真实请求”和“模拟报错”。 */
 const simulatedErrorPattern = /模拟报错|网络错误|断网|error|fail|超时|timeout/i;
 
@@ -195,9 +171,6 @@ export default function App() {
     () => loadPinnedConversationIds(),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [pendingTimeIntent, setPendingTimeIntent] = useState<{ text: string } | null>(
-    null,
-  );
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileDraftNickname, setProfileDraftNickname] = useState('');
@@ -224,6 +197,13 @@ export default function App() {
   const [taskMutationPending, setTaskMutationPending] = useState(false);
   const [mode, setMode] = useState<PlanMode>('mock');
   const [planStale, setPlanStale] = useState(false);
+  const [chatSessionId, setChatSessionId] = useState<string | null>(null);
+  const [proposalId, setProposalId] = useState<string | null>(null);
+  const [proposalVersion, setProposalVersion] = useState<number | null>(null);
+  const [serverPhase, setServerPhase] = useState<ConversationPhase | null>(
+    null,
+  );
+  const [confirming, setConfirming] = useState(false);
   const [attachmentCapability, setAttachmentCapability] =
     useState<AttachmentCapability | null>(null);
   const [serverToday, setServerToday] = useState<string | null>(null);
@@ -299,15 +279,17 @@ export default function App() {
     const onFocus = () => {
       const weekStart =
         plan.days[0]?.date ?? serverToday ?? dayjs().format('YYYY-MM-DD');
-      void fetchPlanState(weekStart).then((state) => {
-        if (state?.planStale) {
-          setPlanStale(true);
-        }
-      });
+      void fetchPlanState(weekStart, chatSessionId ?? undefined).then(
+        (state) => {
+          if (state?.planStale) {
+            setPlanStale(true);
+          }
+        },
+      );
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [mode, plan.days, serverToday]);
+  }, [mode, plan.days, serverToday, chatSessionId]);
 
   const selected =
     plan.blocks.find((block) => block.key === selectedKey) ?? null;
@@ -317,7 +299,7 @@ export default function App() {
 
   const hasPlan = plan.blocks.length > 0 || plan.tasks.length > 0;
   const lastMessage = messages[messages.length - 1];
-  const phase: ConversationPhase =
+  const derivedPhase: ConversationPhase =
     response.clarifying_questions.length > 0
       ? 'clarification'
       : allConfirmed
@@ -327,6 +309,7 @@ export default function App() {
             ? 'negotiation'
             : 'proposal'
           : 'negotiation';
+  const phase: ConversationPhase = serverPhase ?? derivedPhase;
 
   const visibleConversations = useMemo(() => {
     const hidden = new Set(hiddenConversationIds);
@@ -391,6 +374,7 @@ export default function App() {
     setStoredConversations((previous) => {
       const existing = previous.find((conversation) => conversation.id === id);
       const item: MockConversation = {
+        ...existing,
         id,
         title:
           existing?.title ??
@@ -436,6 +420,35 @@ export default function App() {
     });
   };
 
+  const persistChatMeta = (
+    id: string,
+    meta: {
+      sessionId: string;
+      phase: ConversationPhase;
+      proposalId?: string;
+      version?: number;
+      expiresAt?: string;
+    },
+  ) => {
+    setStoredConversations((previous) => {
+      const next = previous.map((conversation) =>
+        conversation.id === id
+          ? {
+              ...conversation,
+              sessionId: meta.sessionId,
+              proposalId: meta.proposalId,
+              proposalVersion: meta.version,
+              proposalExpiresAt: meta.expiresAt,
+              phase: meta.phase,
+              updatedAt: Date.now(),
+            }
+          : conversation,
+      );
+      saveConversations(next);
+      return next;
+    });
+  };
+
   const send = async (
     text: string,
     options?: {
@@ -450,15 +463,8 @@ export default function App() {
       return;
     }
 
-    let requestText = trimmed;
-    let displayText = trimmed;
-    if (mode === 'real' && pendingTimeIntent && options?.appendUser !== false) {
-      if (isTimeOnlyAnswer(trimmed)) {
-        requestText = `${pendingTimeIntent.text} ${trimmed}`;
-        displayText = trimmed;
-      }
-      setPendingTimeIntent(null);
-    }
+    const requestText = trimmed;
+    const displayText = trimmed;
 
     const conversationId = activeConversationId ?? `conv-${Date.now()}`;
     if (!activeConversationId) {
@@ -478,48 +484,6 @@ export default function App() {
       persistConversation(conversationId, baseMessages);
     }
 
-    if (
-      mode === 'real' &&
-      options?.appendUser !== false &&
-      !hasTimeAnchor(requestText) &&
-      !greetingPattern.test(requestText)
-    ) {
-      const questionText = '我还差一个时间锚点：这件事放在周几？';
-      const question: ClarifyingQuestion = {
-        id: `q-time-${Date.now()}`,
-        question: '这件事放在周几？',
-        options: [
-          { id: 'q-time-fri', label: '周五' },
-          { id: 'q-time-sat', label: '周六' },
-          { id: 'q-time-sun', label: '周日' },
-        ],
-        free_input: true,
-      };
-      const agentMessage: ChatMessage = {
-        id: `a-${Date.now()}`,
-        role: 'agent',
-        text: questionText,
-      };
-      const nextMessages = [...baseMessages, agentMessage];
-      const nextResponse: PlanResponse = {
-        ...response,
-        assistant_message: questionText,
-        clarifying_questions: [question],
-      };
-
-      setMessages(nextMessages);
-      setResponse(nextResponse);
-      setPendingTimeIntent({ text: requestText });
-      traceTimers.current.forEach((timer) => window.clearTimeout(timer));
-      traceTimers.current = [];
-      setTraceStep(-1);
-      setTraceRunning(false);
-      setTraceError(false);
-      setLastFailedText(null);
-      persistConversation(conversationId, nextMessages, nextResponse);
-      return;
-    }
-
     startTrace(mode === 'real');
     setPending(true);
 
@@ -534,30 +498,38 @@ export default function App() {
     const currentPlan = adaptPlanResponse(currentResponse, blockOverrides);
 
     try {
-      const nextResponse =
-        mode === 'real'
-          ? await requestRealPlan(
-              requestText,
-              options?.freshPlan ? [] : currentResponse.tasks ?? [],
-              conversationId,
-            )
-          : await generatePlan({
-              text: requestText,
-              current: options?.freshPlan ? emptyPlanResponse : currentResponse,
-              bypassError: options?.bypassError,
-            });
+      let nextResponse: PlanResponse;
+      let chatMeta: ChatTurnResult | null = null;
+      if (mode === 'real') {
+        const chat = await requestChat(
+          requestText,
+          options?.freshPlan ? undefined : chatSessionId ?? undefined,
+        );
+        nextResponse = chat.plan;
+        chatMeta = chat;
+      } else {
+        nextResponse = await generatePlan({
+          text: requestText,
+          current: options?.freshPlan ? emptyPlanResponse : currentResponse,
+          bypassError: options?.bypassError,
+        });
+      }
 
       const hasClarify = nextResponse.clarifying_questions.length > 0;
-      // clarify 阶段只更新追问，不把返回内容当作新任务写进计划。
-      const appliedResponse: PlanResponse = hasClarify
-        ? {
-            ...currentResponse,
-            assistant_message: nextResponse.assistant_message,
-            clarifying_questions: nextResponse.clarifying_questions,
-            need_confirmation: false,
-            plan_stale: currentResponse.plan_stale,
-          }
-        : nextResponse;
+      // 真实模式直接采用后端返回的 clarification/proposal/negotiation 结构；
+      // Mock 模式保持原有“追问时保留上一版计划”的行为。
+      const appliedResponse: PlanResponse =
+        mode === 'real'
+          ? nextResponse
+          : hasClarify
+            ? {
+                ...currentResponse,
+                assistant_message: nextResponse.assistant_message,
+                clarifying_questions: nextResponse.clarifying_questions,
+                need_confirmation: false,
+                plan_stale: currentResponse.plan_stale,
+              }
+            : nextResponse;
 
       const previousKeys = new Set(
         currentPlan.blocks.map((block) => block.key),
@@ -599,6 +571,15 @@ export default function App() {
             .map((block) => getBlockKey(block));
 
       setResponse(appliedResponse);
+      if (chatMeta) {
+        setChatSessionId(chatMeta.sessionId);
+        setProposalId(chatMeta.proposalId ?? null);
+        setProposalVersion(chatMeta.version ?? null);
+        setServerPhase(chatMeta.phase);
+        persistChatMeta(conversationId, chatMeta);
+      } else {
+        setServerPhase(null);
+      }
       if (options?.freshPlan) {
         // 重新生成：先彻底替换旧计划数据，避免新旧任务叠加。
         setBlockOverrides({});
@@ -644,7 +625,12 @@ export default function App() {
       }
       if (hasClarify) {
         // 追问期间保持上一版计划与确认状态，不新建任务。
-        if (confirmedKeys.length > 0) {
+        if (mode === 'real') {
+          // /api/chat 的 clarification 是空计划结构，不保留旧确认状态。
+          setConfirmedKeys([]);
+          persistConfirmation([]);
+          setPlanStale(false);
+        } else if (confirmedKeys.length > 0) {
           persistConfirmation(confirmedKeys);
         }
         setNotice('已收到追问：回答后才会创建任务，当前不会写入计划。');
@@ -771,9 +757,13 @@ export default function App() {
     setAdjustTarget(null);
     setPlanDrawerOpen(false);
     setMobileNavOpen(false);
-    setPendingTimeIntent(null);
     setJumpTarget(null);
     setPlanStale(false);
+    setChatSessionId(null);
+    setProposalId(null);
+    setProposalVersion(null);
+    setServerPhase(null);
+    setConfirming(false);
     staleToastRef.current = false;
   };
 
@@ -788,6 +778,13 @@ export default function App() {
     resetConversationState();
     setMessages(conversation.messages);
     setActiveConversationId(conversation.id);
+    setChatSessionId(conversation.sessionId ?? null);
+    setProposalId(conversation.proposalId ?? null);
+    setProposalVersion(conversation.proposalVersion ?? null);
+    setServerPhase(
+      conversation.phase ??
+        (conversation.confirmed ? 'confirmed' : null),
+    );
     if (conversation.response) {
       const restoredPlan = adaptPlanResponse(conversation.response, {});
       setResponse(conversation.response);
@@ -816,15 +813,6 @@ export default function App() {
       );
       setTraceRunning(false);
       setTraceError(false);
-      const timeQuestion = conversation.response.clarifying_questions.find(
-        (question) => question.id.startsWith('q-time-'),
-      );
-      if (timeQuestion) {
-        const lastUser = [...conversation.messages]
-          .reverse()
-          .find((message) => message.role === 'user' && !message.isError);
-        setPendingTimeIntent(lastUser ? { text: lastUser.text } : null);
-      }
     }
     navigate('workspace');
     setNotice(
@@ -952,7 +940,6 @@ export default function App() {
     }
 
     setMessages(nextMessages);
-    setPendingTimeIntent(null);
     setLastFailedText(null);
 
     if (activeConversationId) {
@@ -1269,13 +1256,13 @@ export default function App() {
       (block) => block.task_id !== taskId,
     );
 
-    setResponse((previous) => ({
-      ...previous,
-      tasks: previous.tasks.filter((task) => task.task_id !== taskId),
-      schedule_draft: previous.schedule_draft.filter(
+    const nextResponse: PlanResponse = {
+      ...response,
+      tasks: response.tasks.filter((task) => task.task_id !== taskId),
+      schedule_draft: response.schedule_draft.filter(
         (block) => block.task_id !== taskId,
       ),
-      unscheduled: previous.unscheduled.filter(
+      unscheduled: response.unscheduled.filter(
         (item) => item.task_id !== taskId,
       ),
       validation_result: {
@@ -1285,7 +1272,8 @@ export default function App() {
         warnings: [],
       },
       need_confirmation: true,
-    }));
+    };
+    setResponse(nextResponse);
     setBlockOverrides((previous) => {
       const next = { ...previous };
       removedKeys.forEach((key) => {
@@ -1299,6 +1287,9 @@ export default function App() {
     setDeleteTarget(null);
     setEditTarget(null);
     setConfirmedKeys([]);
+    if (activeConversationId) {
+      persistConversation(activeConversationId, messages, nextResponse);
+    }
     persistConfirmation([]);
     setLastSyncedAt(Date.now());
     setPlanStale(true);
@@ -1387,15 +1378,17 @@ export default function App() {
       return;
     }
     const weekStart = plan.days[0]?.date ?? dayjs().format('YYYY-MM-DD');
-    void fetchPlanState(weekStart).then((state) => {
-      if (state?.planStale) {
-        setPlanStale(true);
-        if (!staleToastRef.current) {
-          staleToastRef.current = true;
-          antdMessage.warning('计划已变化，请重新生成。');
+    void fetchPlanState(weekStart, chatSessionId ?? undefined).then(
+      (state) => {
+        if (state?.planStale) {
+          setPlanStale(true);
+          if (!staleToastRef.current) {
+            staleToastRef.current = true;
+            antdMessage.warning('计划已过期，请重新生成。');
+          }
         }
-      }
-    });
+      },
+    );
   };
 
   const openPlanDrawer = () => {
@@ -1553,7 +1546,10 @@ export default function App() {
     visibleConversations.find((item) => item.id === activeConversationId) ??
     storedConversations.find((item) => item.id === activeConversationId);
 
-  const confirmPlan = () => {
+  const confirmPlan = async () => {
+    if (confirming) {
+      return;
+    }
     if (phase !== 'proposal') {
       setNotice('当前没有待确认的方案，请先生成或调整方案。');
       return;
@@ -1563,11 +1559,77 @@ export default function App() {
       return;
     }
     if (planStale) {
-      setNotice('计划已变化，请先重新生成再确认写入。');
+      setNotice('计划已过期，请先重新生成再确认写入。');
       return;
     }
+
+    if (mode === 'real') {
+      if (!chatSessionId || !proposalId || proposalVersion === null) {
+        setNotice('缺少 proposal_id 或 version，请重新生成方案后再确认。');
+        return;
+      }
+      setConfirming(true);
+      traceTimers.current.forEach((timer) => window.clearTimeout(timer));
+      traceTimers.current = [];
+      setTraceRunning(true);
+      setTraceError(false);
+      try {
+        const result = await confirmChatProposal(
+          chatSessionId,
+          proposalId,
+          proposalVersion,
+        );
+        const confirmedPlan = adaptPlanResponse(result.plan, {});
+        const keys = confirmedPlan.blocks.map((block) => block.key);
+
+        setResponse(result.plan);
+        setBlockOverrides({});
+        setSelectedKey(confirmedPlan.selectedDefaultKey);
+        setConfirmedKeys(keys);
+        setChatSessionId(result.sessionId);
+        setProposalId(result.proposalId ?? proposalId);
+        setProposalVersion(result.version ?? proposalVersion);
+        setServerPhase('confirmed');
+        setPlanStale(false);
+        staleToastRef.current = false;
+        setTraceStep(4);
+        setTraceRunning(false);
+        setLastSyncedAt(Date.now());
+        setNotice('已确认并写入日历。');
+
+        if (activeConversationId) {
+          persistConversation(activeConversationId, messages, result.plan);
+          persistChatMeta(activeConversationId, result);
+          persistConfirmation(keys);
+        }
+      } catch (error) {
+        setTraceRunning(false);
+        setTraceError(true);
+        const code =
+          error instanceof RealPlanApiError ? error.code : undefined;
+        if (
+          code === 'PLAN_STALE' ||
+          code === 'PROPOSAL_EXPIRED' ||
+          code === 'PROPOSAL_VERSION_CONFLICT' ||
+          code === 'TASK_EXPIRED'
+        ) {
+          setPlanStale(true);
+        }
+        const message =
+          error instanceof RealPlanApiError
+            ? error.message
+            : '方案确认失败，请稍后重试。';
+        antdMessage.error(message);
+        setNotice(`确认失败：${message}`);
+      } finally {
+        setConfirming(false);
+      }
+      return;
+    }
+
     const keys = plan.blocks.map((block) => block.key);
     setConfirmedKeys(keys);
+    setServerPhase('confirmed');
     persistConfirmation(keys);
     traceTimers.current.forEach((timer) => window.clearTimeout(timer));
     traceTimers.current = [];
@@ -1682,7 +1744,7 @@ export default function App() {
               {planStale && (
                 <div className="plan-stale-bar" role="status">
                   <WarningOutlined />
-                  <span>计划已变化，请重新生成。</span>
+                  <span>计划已过期，请重新生成。</span>
                   <Button
                     size="small"
                     loading={pending}
@@ -1725,7 +1787,7 @@ export default function App() {
                   taskCount: plan.stats.taskCount,
                   blockCount: plan.stats.blockCount,
                   unscheduledCount: unplacedCount,
-                  validationText: planStale ? '计划已变化' : statusText,
+                  validationText: planStale ? '计划已过期' : statusText,
                   confirmed: allConfirmed,
                   stale: planStale,
                 }}
@@ -1733,7 +1795,9 @@ export default function App() {
                 canConfirm={
                   phase === 'proposal' &&
                   plan.validationStatus !== 'fail' &&
-                  !planStale
+                  !planStale &&
+                  !pending &&
+                  !confirming
                 }
                 attachmentTypes={attachmentCapability?.types ?? []}
                 attachmentMaxBytes={
@@ -1764,7 +1828,7 @@ export default function App() {
             <em>计划范围 {plan.rangeLabel}</em>
             <span className={`plan-drawer-state${unplacedCount > 0 || planStale ? ' is-warn' : ''}`}>
               {planStale
-                ? '计划已变化 · 请重新生成'
+                ? '计划已过期 · 请重新生成'
                 : phase === 'confirmed'
                   ? '已确认'
                   : `${phaseLabel[phase]} · ${statusText}`}
@@ -1778,7 +1842,7 @@ export default function App() {
           {planStale && (
             <div className="plan-stale-bar" role="status">
               <WarningOutlined />
-              <span>计划已变化，请重新生成。</span>
+              <span>计划已过期，请重新生成。</span>
               <Button
                 size="small"
                 type="primary"
@@ -1813,22 +1877,27 @@ export default function App() {
                 allConfirmed ||
                 planStale ||
                 phase !== 'proposal' ||
-                plan.validationStatus === 'fail'
+                plan.validationStatus === 'fail' ||
+                confirming ||
+                pending
               }
+              loading={confirming}
               onClick={() => {
-                confirmPlan();
+                void confirmPlan();
                 setPlanDrawerOpen(false);
               }}
             >
               {planStale
-                ? '计划已变化'
-                : plan.validationStatus === 'fail'
-                  ? '请先处理冲突'
-                  : phase !== 'proposal'
-                    ? '等待方案确认'
-                    : allConfirmed
-                      ? '已确认'
-                      : '确认写入'}
+                ? '计划已过期'
+                : confirming
+                  ? '确认中…'
+                  : plan.validationStatus === 'fail'
+                    ? '请先处理冲突'
+                    : phase !== 'proposal'
+                      ? '等待方案确认'
+                      : allConfirmed
+                        ? '已确认'
+                        : '确认写入'}
             </Button>
           </div>
 
