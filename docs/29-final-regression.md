@@ -1,6 +1,6 @@
 # 最终回归报告
 
-> 时间：2026-11-17 20:00　分支：`main`　commit：`7c9d0bcd5bab1c7cb6798ac4208435cf2dd73dd6`
+> 时间：2026-11-18 19:48　分支：`main`　commit：`b5bd28fca0977c0b2397f3c1e1fe2661dcfb2d36`
 > 工作区：干净
 > 结论：**全部通过**
 
@@ -17,10 +17,10 @@
 
 ## 冻结记录（候选）
 
-- 代码提交：`7c9d0bcd5bab1c7cb6798ac4208435cf2dd73dd6`
+- 代码提交：`b5bd28fca0977c0b2397f3c1e1fe2661dcfb2d36`
 - 后端测试：232 个用例
 - 桥测试：10 个用例
-- 备份包：`dist/regression-20261117-7c9d0bc.tar.gz`
+- 备份包：`dist/regression-20261118-b5bd28f.tar.gz`
 
 > 11/15 功能冻结时只需重新运行本脚本，用新的 commit 覆盖此记录；不再新增功能。
 
