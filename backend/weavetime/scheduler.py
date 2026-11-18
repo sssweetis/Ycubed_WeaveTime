@@ -12,7 +12,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from .models import Plan, PlanBlock, ScheduleRequest, Task, UnscheduledTask
 from .timeutil import (
@@ -167,6 +167,12 @@ def _feasible_chunk(
 def schedule(request: ScheduleRequest) -> Plan:
     constraints = request.constraints
     horizon_end = constraints.horizon_end
+    # 当前周的计划不能把任务排到“现在”之前；历史周仍保持确定性快照行为。
+    if constraints.not_before is None:
+        now = datetime.now(constraints.horizon_start.tzinfo)
+        current_monday = (now - timedelta(days=now.weekday())).date()
+        if constraints.horizon_start.date() >= current_monday:
+            constraints.not_before = now
     locked_tasks = [t for t in request.tasks if t.locked and t.start and t.end]
 
     allowed = allowed_intervals(constraints)

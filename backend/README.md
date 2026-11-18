@@ -54,6 +54,7 @@ backend/
 ├── schemas/            请求 / 响应 JSON Schema（工具注册、前端契约）
 ├── tools/check_remote.py   公网自检脚本（健康 + 鉴权 + 排程 + 校验 + 契约）
 ├── tools/capture_tool_call.py  一次短调用取证（不写令牌）
+├── tools/smoke_chat.py    对话/排程 smoke test（队长 7 条清单）
 ├── tools/import_corpus.py  官方语料导入（强制来源/更新时间）
 ├── tools/knowledge_audit.py 语料核验审计（未核验退出码 1）
 ├── tests/              232 个单元测试 + 黄金快照

@@ -1,4 +1,4 @@
-# 团队待手动完成清单（截至 2026-11-17）
+# 团队待手动完成清单（截至 2026-11-18）
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
@@ -16,6 +16,7 @@
 | 11/6 | 本地完整适配链路和错误返回 | 完成 | `backend/tools/local_e2e.py`，13/13 |
 | 11/10 | 日历读取、任务状态和计划提交 | 提前完成 | `docs/14` |
 | 11/17 | SessionStore、四种对话返回、proposal 版本/确认、错误码 | 完成 | `docs/34`、`docs/logs/2026-11-17-backend.md` |
+| 11/18 | 队长 7 条验收 smoke test | 完成 | `backend/tools/smoke_chat.py`（17/17）、`docs/33` 第 7 节 |
 | 11/3 | MCP 托管能力确认 | 完成 | 平台开发配置不支持导入 MCP；采用 HTTP 工具 |
 | 11/4 | 本地 Git 提交和推送 | 完成 | `5b6271e` |
 | 11/4 | Agent Trace 前端源码和依赖清理 | 完成 | `src/components/AgentTrace.tsx`、`package-lock.json` |

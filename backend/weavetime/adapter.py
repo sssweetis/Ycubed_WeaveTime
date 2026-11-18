@@ -360,6 +360,18 @@ def validate_contract(payload: dict, now: datetime | None = None) -> dict:
     request_dict = to_schedule_request(payload)
     request = ScheduleRequest.parse(request_dict)
 
+    if now is None:
+        week_text = payload.get("week_start")
+        if isinstance(week_text, str) and len(week_text) >= 10:
+            try:
+                week_day = datetime.strptime(week_text[:10], "%Y-%m-%d").date()
+                if week_day == resolve_week(None)[0]:
+                    now = datetime.now(TZ)
+            except ValueError:
+                pass
+        else:
+            now = datetime.now(TZ)
+
     from .models import PlanBlock
 
     blocks = []

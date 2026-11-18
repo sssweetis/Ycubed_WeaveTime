@@ -99,3 +99,24 @@ python -m weavetime.service
 | 命中但片段太长 | 一个 `##` 塞了太多内容 | 拆成多个小节 |
 | 命中错误文件 | 关键词在多份材料里都出现 | 标题写具体（“比赛提交截止”而不是“截止”） |
 | 替换后仍是旧内容 | 缓存未刷新 | 重启服务 |
+## 7. 对话/排程 smoke test（2026-11-18）
+
+```bash
+cd backend
+python tools/smoke_chat.py
+```
+
+期望输出 `17/17 passed` 和 `SMOKE OK`。覆盖：
+
+- `帮助` / `1` / `周五` / `可以` → `clarification`，不进入 Scheduler；
+- `安排周五报告` → 缺时长，返回 `clarification`，不建任务；
+- 完整任务 → `proposal`，确认前不写任务；
+- `每周两小时` → 合并当前草稿，任务数仍为 1；
+- `明天前完成课程设计，20小时` → `negotiation` + options；
+- 当前周、昨天截止 → Scheduler 返回 `blockCount=0, unscheduledCount=1`；
+- 重叠计划 → Validator 返回 `OVERLAP`；
+- `confirm` → `confirmed`，只写一条任务；
+- 新会话不读取旧会话任务；
+- `/api/capabilities` 返回四种对话类型。
+
+脚本使用临时 store/session，不会污染 `backend/data/runtime/`。
