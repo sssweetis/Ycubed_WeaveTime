@@ -28,6 +28,7 @@ import {
   deleteCalendarTask,
   fetchCapabilities,
   fetchPlanState,
+  regenerateChat,
   requestChat,
   updateCalendarTask,
 } from './api/realPlanApi';
@@ -501,10 +502,12 @@ export default function App() {
       let nextResponse: PlanResponse;
       let chatMeta: ChatTurnResult | null = null;
       if (mode === 'real') {
-        const chat = await requestChat(
-          requestText,
-          options?.freshPlan ? undefined : chatSessionId ?? undefined,
-        );
+        const chat = options?.freshPlan && chatSessionId
+          ? await regenerateChat(chatSessionId, 'reschedule')
+          : await requestChat(
+              requestText,
+              options?.freshPlan ? undefined : chatSessionId ?? undefined,
+            );
         nextResponse = chat.plan;
         chatMeta = chat;
       } else {
@@ -744,7 +747,7 @@ export default function App() {
     } else {
       setSelectedKey(adaptPlanResponse(response, blockOverrides).selectedDefaultKey);
     }
-    setConfirmedKeys([]);
+    setConfirmedKeys(keepPlan ? confirmedKeys : []);
     setTraceStep(-1);
     setTraceRunning(false);
     setTraceError(false);
@@ -758,11 +761,13 @@ export default function App() {
     setPlanDrawerOpen(false);
     setMobileNavOpen(false);
     setJumpTarget(null);
-    setPlanStale(false);
-    setChatSessionId(null);
-    setProposalId(null);
-    setProposalVersion(null);
-    setServerPhase(null);
+    if (!keepPlan) {
+      setPlanStale(false);
+      setChatSessionId(null);
+      setProposalId(null);
+      setProposalVersion(null);
+      setServerPhase(null);
+    }
     setConfirming(false);
     staleToastRef.current = false;
   };
@@ -1518,6 +1523,10 @@ export default function App() {
       .find((message) => message.role === 'user' && !message.isError);
     if (!lastUser) {
       setNotice('还没有可重新生成的需求：先在对话里描述一次安排。');
+      return;
+    }
+    if (mode === 'real' && !chatSessionId) {
+      setNotice('当前会话还没有后端计划，请先发送一次安排再重新生成。');
       return;
     }
     void send(lastUser.text, {

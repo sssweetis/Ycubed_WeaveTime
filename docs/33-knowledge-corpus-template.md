@@ -106,7 +106,7 @@ cd backend
 python tools/smoke_chat.py
 ```
 
-期望输出 `17/17 passed` 和 `SMOKE OK`。覆盖：
+期望输出 `24/24 passed` 和 `SMOKE OK`。覆盖：
 
 - `帮助` / `1` / `周五` / `可以` → `clarification`，不进入 Scheduler；
 - `安排周五报告` → 缺时长，返回 `clarification`，不建任务；
@@ -116,6 +116,10 @@ python tools/smoke_chat.py
 - 当前周、昨天截止 → Scheduler 返回 `blockCount=0, unscheduledCount=1`；
 - 重叠计划 → Validator 返回 `OVERLAP`；
 - `confirm` → `confirmed`，只写一条任务；
+- 重新生成 → 新 `version`、任务数不变；
+- 任务清单读取 + 完成状态写回；
+- Word 附件解析、图片元数据解析、不支持类型 415；
+- 解释文案不含“时间块/硬约束”等工程术语；
 - 新会话不读取旧会话任务；
 - `/api/capabilities` 返回四种对话类型。
 

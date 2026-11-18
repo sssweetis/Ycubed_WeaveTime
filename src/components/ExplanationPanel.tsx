@@ -73,6 +73,28 @@ function issueText(issue: ValidationIssue): string {
   return '未提供说明';
 }
 
+const issueLabel: Record<string, string> = {
+  OVERLAP: '时间重叠',
+  EVENT_CONFLICT: '和固定安排冲突',
+  DEADLINE_MISS: '超过截止时间',
+  DAILY_OVERLOAD: '当天任务太多',
+  SLEEP_VIOLATION: '排到了休息时间',
+  WORKWINDOW_VIOLATION: '超出可安排时段',
+  BUFFER_VIOLATION: '两段之间休息不够',
+  DEPENDENCY_ORDER: '前置任务顺序不对',
+  MISSING_TASK: '有任务没排下',
+  PAST_TIME: '排到了过去的时间',
+  TOTAL_DURATION_MISMATCH: '安排时长超过预计',
+  TOTAL_DURATION_SHORT: '安排时长少于预计',
+};
+
+function issueName(code: unknown): string {
+  if (typeof code !== 'string' || !code) {
+    return '需要调整';
+  }
+  return issueLabel[code] ?? '需要调整';
+}
+
 export default function ExplanationPanel({
   block,
   tasks,
@@ -240,7 +262,7 @@ export default function ExplanationPanel({
                   <li className="issue-item is-error" key={`error-${index}`}>
                     <WarningFilled />
                     <div>
-                      <strong>{String(issue.code ?? 'ERROR')}</strong>
+                      <strong>{issueName(issue.code)}</strong>
                       <p>{issueText(issue)}</p>
                     </div>
                   </li>
@@ -254,7 +276,7 @@ export default function ExplanationPanel({
                   <li className="issue-item is-warning" key={`warning-${index}`}>
                     <WarningFilled />
                     <div>
-                      <strong>{String(issue.code ?? 'WARNING')}</strong>
+                      <strong>{issueName(issue.code)}</strong>
                       <p>{issueText(issue)}</p>
                     </div>
                   </li>
@@ -265,7 +287,7 @@ export default function ExplanationPanel({
 
           {unscheduledTasks.length > 0 && (
             <div className="explain-section">
-              <h4>未排任务（unscheduled）</h4>
+              <h4>还没排下的任务</h4>
               <ul className="unscheduled-list">
                 {unscheduledTasks.map((item) => {
                   const itemTask = tasks.find(
@@ -292,14 +314,13 @@ export default function ExplanationPanel({
                 })}
               </ul>
               <p className="validation-reason">
-                unscheduled 非空，校验状态按 fail 处理，并强制 need_confirmation=true。
+                有任务没排下时，这版方案不能直接确认。可以延长截止时间、减少工作量，或拆到更多天。
               </p>
             </div>
           )}
 
           <p className="explain-note">
-            reason / evidence / confidence 直接来自契约字段，前端未改写；校验状态由
-            validation_result 与未排任务共同判定。
+            安排理由和依据来自后端计划；状态由校验结果与未排任务共同判定。
           </p>
 
           {needConfirmation && (

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import base64
+import io
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from weavetime import store
@@ -72,8 +74,9 @@ class TestAttachments(Base):
     def test_supported_types(self):
         cap = attachment_capability()
         self.assertTrue(cap["enabled"])
-        self.assertIn("txt", cap["types"])
-        self.assertIn("md", cap["types"])
+        for ext in ("txt", "md", "docx", "pdf", "png", "jpg"):
+            self.assertIn(ext, cap["types"])
+        self.assertGreaterEqual(cap["maxBytes"], 5 * 1024 * 1024)
 
     def test_parse_txt(self):
         status, payload = handle_attachment_parse({"filename": "课程通知.txt", "content": "周五前交实验报告"})
@@ -91,9 +94,54 @@ class TestAttachments(Base):
         self.assertEqual(payload["text"], content)
 
     def test_unsupported_type(self):
-        status, payload = handle_attachment_parse({"filename": "a.pdf", "content": "x"})
+        status, payload = handle_attachment_parse({"filename": "a.exe", "content": "x"})
         self.assertEqual(status, 415)
         self.assertEqual(payload["error"]["code"], "ATTACHMENT_UNSUPPORTED")
+
+    def test_docx_text(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                "<w:document><w:body><w:p><w:r><w:t>周五前交实验报告</w:t></w:r></w:p></w:body></w:document>",
+            )
+        status, payload = handle_attachment_parse(
+            {"filename": "通知.docx", "content_base64": base64.b64encode(buffer.getvalue()).decode()}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["type"], "docx")
+        self.assertEqual(payload["parse_status"], "parsed")
+        self.assertIn("实验报告", payload["text"])
+
+    def test_pdf_text(self):
+        body = b"%PDF-1.4\n1 0 obj<<>>stream\nBT (Hello PDF report) Tj ET\nendstream\nendobj\n%%EOF"
+        status, payload = handle_attachment_parse(
+            {"filename": "a.pdf", "content_base64": base64.b64encode(body).decode()}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["type"], "pdf")
+        self.assertIn("Hello PDF", payload["text"])
+
+    def test_image_metadata(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (320).to_bytes(4, "big") + (200).to_bytes(4, "big")
+        status, payload = handle_attachment_parse(
+            {"filename": "截图.png", "content_base64": base64.b64encode(png).decode()}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["parse_status"], "metadata_only")
+        self.assertEqual(payload["meta"]["width"], 320)
+
+    def test_binary_requires_base64(self):
+        status, payload = handle_attachment_parse({"filename": "a.pdf", "content": "not base64"})
+        self.assertEqual(status, 400)
+        self.assertEqual(payload["error"]["code"], "ATTACHMENT_BINARY_REQUIRED")
+
+    def test_corrupt_binary_returns_422(self):
+        status, payload = handle_attachment_parse(
+            {"filename": "a.pdf", "content_base64": base64.b64encode(b"not a pdf").decode()}
+        )
+        self.assertEqual(status, 422)
+        self.assertEqual(payload["error"]["code"], "ATTACHMENT_TYPE_MISMATCH")
 
     def test_too_large(self):
         status, payload = handle_attachment_parse({"filename": "a.txt", "content": "x" * (65 * 1024)})

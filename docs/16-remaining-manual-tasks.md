@@ -2,21 +2,22 @@
 
 > 团队：Ycubed
 > 说明：本文件只保留团队级待手动事项，不再记录个人专属任务。
-> 当前代码：后端 232 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；commit 以 `git log` 为准。
+> 当前代码：后端 243 个测试 + 桥 10 个测试全部通过；本地 E2E 13/13；20 条边界场景 20/20；commit 以 `git log` 为准。
 
 ## 1. 已完成的工程节点
 
 | 日期 | 任务 | 状态 | 证据 |
 |---|---|---|---|
 | 11/2 | snake_case ↔ camelCase 适配层；复核 `/v1/schedule`、`/v1/validate` | 完成 | `backend/weavetime/adapter.py`、`docs/18` |
-| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、232 个测试 |
+| 11/3 | `/api/plan` 编排入口和本地代理模式 | 完成 | `docs/13`、243 个测试 |
 | 11/4 | fingerprint、部署环境变量和代理接口说明 | 完成 | `docs/17`、`docs/18`、`docs/logs/2026-11-04.md` |
 | 11/4 | 20 条边界场景和回归测试 | 完成 | `docs/22-boundary-scenarios.md`、`docs/23-verification-report-1104.md` |
 | 11/5 | 可部署后端、启动、健康检查和依赖说明 | 完成 | `deploy/`、`backend/requirements.txt` |
 | 11/6 | 本地完整适配链路和错误返回 | 完成 | `backend/tools/local_e2e.py`，13/13 |
 | 11/10 | 日历读取、任务状态和计划提交 | 提前完成 | `docs/14` |
 | 11/17 | SessionStore、四种对话返回、proposal 版本/确认、错误码 | 完成 | `docs/34`、`docs/logs/2026-11-17-backend.md` |
-| 11/18 | 队长 7 条验收 smoke test | 完成 | `backend/tools/smoke_chat.py`（17/17）、`docs/33` 第 7 节 |
+| 11/18 | 队长 7 条验收 smoke test | 完成 | `backend/tools/smoke_chat.py`（24/24）、`docs/33` 第 7 节 |
+| 11/18 | 新建对话保任务、重新生成、任务接口、解释、附件 | 完成 | `docs/40`–`docs/42`、`docs/logs/2026-11-18-backend.md` |
 | 11/3 | MCP 托管能力确认 | 完成 | 平台开发配置不支持导入 MCP；采用 HTTP 工具 |
 | 11/4 | 本地 Git 提交和推送 | 完成 | `5b6271e` |
 | 11/4 | Agent Trace 前端源码和依赖清理 | 完成 | `src/components/AgentTrace.tsx`、`package-lock.json` |

@@ -12,6 +12,18 @@ interface AttachmentButtonProps {
   onText: (text: string) => void;
 }
 
+const TEXT_TYPES = new Set(['txt', 'md', 'markdown', 'csv']);
+
+function toBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunk = 0x8000;
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return window.btoa(binary);
+}
+
 /**
  * 首页与工作台共用的附件入口，保证文件选择、格式校验、上传接口和
  * Tooltip 文案完全一致。
@@ -47,7 +59,7 @@ export default function AttachmentButton({
 
   const tooltip = `支持 ${types.join(
     ' / ',
-  )} 文本附件（≤ ${Math.round(maxBytes / 1024)} KB）`;
+  )} 附件（≤ ${Math.round(maxBytes / 1024)} KB）`;
 
   const handleChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -70,15 +82,17 @@ export default function AttachmentButton({
 
     setUploading(true);
     try {
-      const content = await file.text();
+      const isText = TEXT_TYPES.has(ext);
       const parsed = await parseAttachment({
         filename: file.name,
-        content,
+        ...(isText
+          ? { content: await file.text() }
+          : { content_base64: toBase64(await file.arrayBuffer()) }),
       });
-      onText(parsed.text);
-      antdMessage.success(
-        `已解析附件 ${parsed.filename}（${parsed.chars} 字），可编辑后发送`,
-      );
+      if (parsed.text) {
+        onText(parsed.text);
+      }
+      antdMessage.success(parsed.message);
     } catch (error) {
       antdMessage.error(
         error instanceof RealPlanApiError

@@ -103,10 +103,12 @@ def _update_draft(session: dict, analysis: MessageAnalysis) -> None:
     draft["pending"] = [q["id"] for q in analysis.questions]
 
 
-def _task_from_analysis(session: dict, analysis: MessageAnalysis, week_start: str | None) -> None:
+def _task_from_analysis(session: dict, analysis: MessageAnalysis, week_start: str | None, replace: bool = False) -> None:
     existing = session.setdefault("tasks", [])
-    if (analysis.intent == "amend_duration" or analysis.note == "date_only_with_draft") and existing:
+    if (replace or analysis.intent == "amend_duration" or analysis.note == "date_only_with_draft") and existing:
         task = existing[-1]
+        if analysis.title:
+            task["title"] = analysis.title
         if analysis.duration_minutes is not None:
             task["estimated_minutes"] = analysis.duration_minutes
         if analysis.deadline:
@@ -116,6 +118,10 @@ def _task_from_analysis(session: dict, analysis: MessageAnalysis, week_start: st
             task["date"] = start.date().isoformat()
             task["start_time"] = start.strftime("%H:%M")
             task["end_time"] = (start + timedelta(minutes=analysis.duration_minutes or 60)).strftime("%H:%M")
+        else:
+            task.pop("date", None)
+            task.pop("start_time", None)
+            task.pop("end_time", None)
         return
     contract = analysis_to_contract(analysis, existing_tasks=existing, week_start=week_start)
     task = contract["tasks"][-1]
@@ -364,6 +370,72 @@ def _revalidate(session: dict, proposal: dict, now: datetime) -> dict:
             409,
         )
     return response
+
+
+def _week_from_tasks(tasks: list[dict], fallback: str | None = None) -> str | None:
+    if fallback:
+        return fallback
+    dates = []
+    for task in tasks:
+        deadline = task.get("deadline")
+        if isinstance(deadline, str) and len(deadline) >= 10:
+            try:
+                dates.append(datetime.fromisoformat(deadline[:10]).date())
+            except ValueError:
+                continue
+    if not dates:
+        return None
+    return monday_of(datetime.combine(min(dates), datetime.min.time(), tzinfo=TZ)).date().isoformat()
+
+
+def regenerate_proposal(
+    session_id: str,
+    mode: str = "reschedule",
+    text: str | None = None,
+    week_start: str | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """重新生成：复用当前会话任务，返回新的 proposal，不新增任务。
+
+    mode=reschedule：只重排当前任务；
+    mode=reask：用新文本更新当前任务后再重排（用于“重新询问”）。
+    """
+    now = (now or datetime.now(TZ)).astimezone(TZ)
+    if mode not in ("reschedule", "reask"):
+        raise ChatFlowError("mode 只能是 reschedule 或 reask", "BAD_INPUT", 400)
+    session = sessions.get(session_id)
+    if session is None:
+        raise ChatFlowError("会话不存在或已过期", "SESSION_NOT_FOUND", 404)
+    analysis = MessageAnalysis(intent="task", text=text or "重新生成", note="regenerate")
+    if mode == "reask":
+        if not isinstance(text, str) or not text.strip():
+            raise ChatFlowError("重新询问需要 text", "BAD_INPUT", 400)
+        analysis = analyze_message(text, now=now, draft=session.get("draft"))
+        if not analysis.complete:
+            _update_draft(session, analysis)
+            session["proposal"] = None
+            session["last_type"] = "clarification"
+            sessions.save(session, now)
+            return _question_payload(analysis, session, week_start)
+        _update_draft(session, analysis)
+        _task_from_analysis(session, analysis, week_start, replace=True)
+
+    tasks = session.get("tasks") or []
+    if not tasks:
+        raise ChatFlowError("当前会话还没有任务，先描述一次安排", "NEED_CLARIFICATION", 409)
+    effective_week = _week_from_tasks(tasks, week_start or (session.get("proposal") or {}).get("week_start"))
+    try:
+        response = _schedule_session(session, effective_week, now)
+    except (ContractError, ValueError) as exc:
+        raise ChatFlowError(str(exc), "SCHEDULE_CONFLICT", 422) from exc
+
+    validation = response.get("validation_result") or {}
+    if response.get("unscheduled") or validation.get("status") == "fail":
+        session["last_type"] = "negotiation"
+        session["proposal"] = None
+        sessions.save(session, now)
+        return _negotiation(session, response, analysis, effective_week)
+    return _proposal(session, response, analysis, effective_week, now)
 
 
 def confirm_proposal(

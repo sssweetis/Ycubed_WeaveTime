@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from weavetime import service, sessions, store
-from weavetime.chat_flow import ChatFlowError, chat_turn, confirm_proposal
+from weavetime.chat_flow import ChatFlowError, chat_turn, confirm_proposal, regenerate_proposal
 from weavetime.nlp import analyze_message
 from weavetime.timeutil import TZ, fingerprint, parse_dt
 from weavetime.week import week_context
@@ -214,6 +214,34 @@ class TestProposalAndConfirm(Base):
             results,
         )
 
+    def test_regenerate_keeps_task_count_and_returns_new_version(self):
+        proposal = self.propose()
+        before = len(proposal["tasks_preview"])
+        regenerated = regenerate_proposal(proposal["session_id"], now=NOW)
+        self.assertEqual(regenerated["type"], "proposal")
+        self.assertGreater(regenerated["version"], proposal["version"])
+        self.assertEqual(len(regenerated["tasks_preview"]), before)
+        self.assertTrue(regenerated["schedule_draft"])
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
+        confirmed = self.confirm(regenerated)
+        self.assertEqual(confirmed["type"], "confirmed")
+        self.assertEqual(len(store.get_calendar(confirmed["week_start"], proposal["session_id"])["tasks"]), before)
+
+    def test_regenerate_reask_updates_instead_of_adding(self):
+        proposal = self.propose()
+        regenerated = regenerate_proposal(
+            proposal["session_id"], mode="reask", text="周五前交实验报告，2小时", now=NOW
+        )
+        self.assertEqual(regenerated["type"], "proposal")
+        self.assertEqual(len(regenerated["tasks_preview"]), 1)
+        self.assertEqual(regenerated["tasks_preview"][0]["estimated_minutes"], 120)
+        self.assertGreater(regenerated["version"], proposal["version"])
+
+    def test_regenerate_without_session_fails(self):
+        with self.assertRaises(ChatFlowError) as ctx:
+            regenerate_proposal("s_missing_session", now=NOW)
+        self.assertEqual(ctx.exception.code, "SESSION_NOT_FOUND")
+
 
 class TestNegotiationAndIsolation(Base):
     def test_20h_is_negotiation_not_error(self):
@@ -248,6 +276,17 @@ class TestNegotiationAndIsolation(Base):
         task = store.get_calendar(confirmed["week_start"], proposal["session_id"])["tasks"][0]
         store.update_task(confirmed["week_start"], task["task_id"], {"title": "改名后的报告"})
         self.assertTrue(store.get_plan(confirmed["week_start"], proposal["session_id"])["plan_stale"])
+
+    def test_same_session_keeps_old_tasks_after_confirm(self):
+        proposal = self.propose()
+        confirmed = self.confirm(proposal)
+        sid = proposal["session_id"]
+        next_turn = self.turn("周六开会，2小时", sid)
+        self.assertEqual(next_turn["type"], "proposal")
+        titles = {task.get("title") for task in next_turn["tasks_preview"]}
+        self.assertIn("实验报告", titles)
+        self.assertEqual(len(next_turn["tasks_preview"]), 2)
+        self.assertEqual(len(store.get_calendar(confirmed["week_start"], sid)["tasks"]), 1)
 
     def test_no_proposal_confirm_needs_clarification(self):
         session = sessions.get_or_create(None, NOW)
@@ -329,6 +368,51 @@ class TestHttpChat(Base):
         self.assertEqual(status, 200)
         self.assertEqual(payload["type"], "clarification")
         self.assertEqual(payload["tasks_preview"], [])
+
+    def _get(self, path):
+        with urllib.request.urlopen(f"{self.base}{path}", timeout=10) as response:
+            return response.status, json.loads(response.read().decode("utf-8"))
+
+    def test_task_list_and_complete_over_http(self):
+        status, proposal = self._post("/api/chat", {"text": "周五前交实验报告，4小时"})
+        self.assertEqual(status, 200)
+        status, confirmed = self._post(
+            "/api/chat/confirm",
+            {
+                "session_id": proposal["session_id"],
+                "proposal_id": proposal["proposal_id"],
+                "version": proposal["version"],
+            },
+        )
+        self.assertEqual(status, 200)
+
+        week = confirmed["week_start"]
+        status, tasks = self._get(f"/api/tasks?week_start={week}&session_id={proposal['session_id']}")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(tasks["tasks"]), 1)
+        task_id = tasks["tasks"][0]["task_id"]
+
+        status, completed = self._post(
+            f"/api/tasks/{task_id}/complete?week_start={week}&session_id={proposal['session_id']}",
+            {},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(completed["completed"])
+        self.assertEqual(completed["task"]["status"], "done")
+        self.assertTrue(completed["plan_stale"])
+
+    def test_regenerate_over_http_returns_new_proposal(self):
+        status, proposal = self._post("/api/chat", {"text": "周五前交实验报告，4小时"})
+        self.assertEqual(status, 200)
+        status, regenerated = self._post(
+            "/api/chat/regenerate",
+            {"session_id": proposal["session_id"], "mode": "reschedule"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(regenerated["type"], "proposal")
+        self.assertGreater(regenerated["version"], proposal["version"])
+        self.assertEqual(len(regenerated["tasks_preview"]), len(proposal["tasks_preview"]))
+        self.assertFalse(regenerated["written"])
 
 
 class _EchoHandler(BaseHTTPRequestHandler):

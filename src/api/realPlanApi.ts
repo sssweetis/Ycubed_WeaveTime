@@ -192,6 +192,46 @@ export async function requestChat(
   }
 }
 
+export async function regenerateChat(
+  sessionId: string,
+  mode: 'reschedule' | 'reask' = 'reschedule',
+  text?: string,
+): Promise<ChatTurnResult> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch('/api/chat/regenerate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        session_id: sessionId,
+        mode,
+        ...(text ? { text } : {}),
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw await readApiError(response, '重新生成失败');
+    }
+    return normalizeChatPayload(await response.json());
+  } catch (error) {
+    if (error instanceof RealPlanApiError) {
+      throw error;
+    }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new RealPlanApiError('重新生成超时（20 秒），请稍后重试。');
+    }
+    throw new RealPlanApiError(
+      '重新生成失败：无法连接 /api/chat/regenerate，请确认后端已启动。',
+    );
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 /**
  * POST /api/chat/confirm
  *
@@ -387,9 +427,13 @@ export async function fetchPlanState(
 
 export interface ParsedAttachment {
   filename: string;
+  type: string;
+  size: number;
+  parseStatus: 'parsed' | 'metadata_only' | 'no_text';
   chars: number;
   text: string;
   preview: string;
+  message: string;
 }
 
 async function readApiError(
@@ -496,7 +540,8 @@ export async function deleteCalendarTask(
  */
 export async function parseAttachment(input: {
   filename: string;
-  content: string;
+  content?: string;
+  content_base64?: string;
 }): Promise<ParsedAttachment> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 15000);
@@ -542,6 +587,16 @@ export async function parseAttachment(input: {
     }
     return {
       filename: data.filename,
+      type: typeof data.type === 'string' ? data.type : '',
+      size: typeof data.size === 'number' ? data.size : 0,
+      parseStatus:
+        data.parse_status === 'parsed' ||
+        data.parse_status === 'metadata_only' ||
+        data.parse_status === 'no_text'
+          ? data.parse_status
+          : data.text
+            ? 'parsed'
+            : 'no_text',
       chars:
         typeof data.chars === 'number' ? data.chars : data.text.length,
       text: data.text,
@@ -549,6 +604,10 @@ export async function parseAttachment(input: {
         typeof data.preview === 'string'
           ? data.preview
           : data.text.slice(0, 200),
+      message:
+        typeof data.message === 'string'
+          ? data.message
+          : '附件已解析，可编辑后发送',
     };
   } catch (error) {
     if (error instanceof RealPlanApiError) {

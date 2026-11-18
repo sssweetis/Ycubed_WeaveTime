@@ -14,17 +14,24 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hmac
+import io
 import json
 import os
 import re
+import struct
+import zipfile
+import zlib
+from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import sessions, store
 from .models import SCHEMA_VERSION, TOOL_VERSION, ScheduleRequest, SchemaError
 from .adapter import ContractError, validate_contract
-from .chat_flow import ChatFlowError, PROPOSAL_TYPES, chat_turn, confirm_proposal
+from .chat_flow import ChatFlowError, PROPOSAL_TYPES, chat_turn, confirm_proposal, regenerate_proposal
 from .knowledge import search as knowledge_search, stats as knowledge_stats
 from .orchestrator import current_mode, local_plan, plan_from_contract
 from .scheduler import schedule
@@ -33,7 +40,7 @@ from .timeutil import canonical_json, dumps_pretty, fingerprint
 from .validator import validate
 from .week import WeekRuleError, week_context
 
-MAX_BODY_BYTES = 512 * 1024  # 512KB，足够 20 个任务的请求
+MAX_BODY_BYTES = 12 * 1024 * 1024  # 12MB：附件 base64 后仍有余量，普通 JSON 远小于此
 TOOL_TOKEN = (os.environ.get("WEAVETIME_TOOL_TOKEN") or "").strip()
 
 
@@ -127,12 +134,217 @@ def handle_chat_confirm(body: dict) -> tuple[int, dict]:
     return 200, confirm_proposal(session_id, proposal_id, version)
 
 
-ATTACHMENT_TYPES = ("txt", "md", "markdown", "csv")
-ATTACHMENT_MAX_BYTES = 64 * 1024
+def handle_chat_regenerate(body: dict) -> tuple[int, dict]:
+    session_id = body.get("session_id")
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ContractError("session_id 必填", "$.session_id")
+    mode = body.get("mode", "reschedule")
+    if mode not in ("reschedule", "reask"):
+        raise ContractError("mode 只能是 reschedule 或 reask", "$.mode")
+    text = body.get("text")
+    if text is not None and not isinstance(text, str):
+        raise ContractError("text 必须是字符串或省略", "$.text")
+    week = body.get("week_start")
+    if week is not None and not isinstance(week, str):
+        raise ContractError("week_start 必须是字符串或省略", "$.week_start")
+    return 200, regenerate_proposal(session_id, mode=mode, text=text, week_start=week)
+
+
+ATTACHMENT_LIMITS = {
+    "txt": 64 * 1024,
+    "md": 64 * 1024,
+    "markdown": 64 * 1024,
+    "csv": 64 * 1024,
+    "docx": 5 * 1024 * 1024,
+    "pdf": 5 * 1024 * 1024,
+    "png": 5 * 1024 * 1024,
+    "jpg": 5 * 1024 * 1024,
+    "jpeg": 5 * 1024 * 1024,
+}
+ATTACHMENT_TYPES = tuple(ATTACHMENT_LIMITS)
+TEXT_TYPES = {"txt", "md", "markdown", "csv"}
+IMAGE_TYPES = {"png", "jpg", "jpeg"}
+
+
+class AttachmentParseError(ValueError):
+    def __init__(self, message: str, code: str = "ATTACHMENT_PARSE_FAILED"):
+        super().__init__(message)
+        self.message = message
+        self.code = code
 
 
 def attachment_capability() -> dict:
-    return {"enabled": True, "types": list(ATTACHMENT_TYPES), "maxBytes": ATTACHMENT_MAX_BYTES}
+    return {
+        "enabled": True,
+        "types": list(ATTACHMENT_TYPES),
+        "maxBytes": max(ATTACHMENT_LIMITS.values()),
+        "maxBytesByType": dict(ATTACHMENT_LIMITS),
+        "upload": "json-base64",
+        "parseStatus": ["parsed", "metadata_only", "no_text"],
+    }
+
+
+def _decode_text(data: bytes) -> str:
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise AttachmentParseError("文本编码无法识别（支持 UTF-8 / GB18030）", "ATTACHMENT_ENCODING")
+
+
+def _docx_text(data: bytes) -> str:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            raw = archive.read("word/document.xml")
+    except (zipfile.BadZipFile, KeyError) as exc:
+        raise AttachmentParseError("Word 文件损坏或不是 .docx", "ATTACHMENT_CORRUPT") from exc
+    xml = raw.decode("utf-8", errors="replace")
+    xml = re.sub(r"</w:p>", "\n", xml)
+    runs = re.findall(r"<w:t[^>]*>(.*?)</w:t>", xml, flags=re.S)
+    return unescape("".join(runs)).strip()
+
+
+def _pdf_unescape(value: bytes) -> str:
+    value = value.replace(rb"\(", b"(").replace(rb"\)", b")").replace(rb"\\", b"\\")
+    if value.startswith(b"\xfe\xff"):
+        return value[2:].decode("utf-16-be", errors="ignore")
+    return value.decode("latin-1", errors="ignore")
+
+
+def _pdf_text(data: bytes) -> str:
+    chunks: list[str] = []
+    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", data, flags=re.S):
+        raw = match.group(1)
+        try:
+            raw = zlib.decompress(raw)
+        except zlib.error:
+            pass
+        for item in re.finditer(rb"\((?:[^()\\]|\\.)*\)\s*Tj", raw):
+            chunks.append(_pdf_unescape(item.group(0)[1 : item.group(0).rfind(b")")]))
+        for array in re.finditer(rb"\[(.*?)\]\s*TJ", raw, flags=re.S):
+            for item in re.finditer(rb"\((?:[^()\\]|\\.)*\)", array.group(1)):
+                chunks.append(_pdf_unescape(item.group(0)[1:-1]))
+    return "\n".join(part for part in chunks if part).strip()
+
+
+def _image_meta(data: bytes, ext: str) -> dict:
+    if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) >= 24:
+        width, height = struct.unpack(">II", data[16:24])
+        return {"format": "png", "width": width, "height": height}
+    if data.startswith(b"\xff\xd8"):
+        index = 2
+        while index + 9 < len(data):
+            if data[index] != 0xFF:
+                index += 1
+                continue
+            marker = data[index + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3):
+                height, width = struct.unpack(">HH", data[index + 5 : index + 9])
+                return {"format": ext, "width": width, "height": height}
+            if marker in (0xD8, 0xD9):
+                index += 2
+                continue
+            length = struct.unpack(">H", data[index + 2 : index + 4])[0]
+            index += 2 + length
+    raise AttachmentParseError("图片文件损坏或格式与扩展名不符", "ATTACHMENT_CORRUPT")
+
+
+def _parse_attachment_bytes(ext: str, data: bytes) -> dict:
+    if ext in TEXT_TYPES:
+        text = _decode_text(data)
+        return {"parse_status": "parsed" if text.strip() else "no_text", "text": text, "meta": {}}
+    if ext == "docx":
+        if not data.startswith(b"PK\x03\x04"):
+            raise AttachmentParseError("文件内容不是 .docx（缺少 ZIP 头）", "ATTACHMENT_TYPE_MISMATCH")
+        text = _docx_text(data)
+        return {"parse_status": "parsed" if text else "no_text", "text": text, "meta": {}}
+    if ext == "pdf":
+        if not data.startswith(b"%PDF"):
+            raise AttachmentParseError("文件内容不是 PDF（缺少 %PDF 头）", "ATTACHMENT_TYPE_MISMATCH")
+        text = _pdf_text(data)
+        return {
+            "parse_status": "parsed" if text else "no_text",
+            "text": text,
+            "meta": {"pages_detected": data.count(b"/Type /Page") or data.count(b"/Type/Page")},
+        }
+    if ext in IMAGE_TYPES:
+        meta = _image_meta(data, ext)
+        note = f"[图片附件] {meta['format'].upper()} {meta['width']}×{meta['height']}，当前只解析元数据，请补充图片中的文字。"
+        return {"parse_status": "metadata_only", "text": note, "meta": meta}
+    raise AttachmentParseError(f"暂不支持 .{ext}", "ATTACHMENT_UNSUPPORTED")
+
+
+def handle_attachment_parse(body: dict) -> tuple[int, dict]:
+    filename = str(body.get("filename") or "").strip()
+    if not filename:
+        raise ContractError("缺少 filename", "$.filename")
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in ATTACHMENT_LIMITS:
+        return 415, {
+            "error": {
+                "code": "ATTACHMENT_UNSUPPORTED",
+                "message": f"暂不支持 .{ext or '未知'} 文件；当前支持 {', '.join(ATTACHMENT_TYPES)}",
+                "supported": list(ATTACHMENT_TYPES),
+            }
+        }
+
+    if body.get("content_base64") is not None:
+        encoded = body.get("content_base64")
+        if not isinstance(encoded, str) or not encoded.strip():
+            raise ContractError("content_base64 必须是非空字符串", "$.content_base64")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError):
+            return 400, {"error": {"code": "ATTACHMENT_ENCODING", "message": "附件 base64 编码不合法"}}
+    else:
+        content = body.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ContractError("缺少 content 或 content_base64", "$.content")
+        if ext not in TEXT_TYPES:
+            return 400, {
+                "error": {
+                    "code": "ATTACHMENT_BINARY_REQUIRED",
+                    "message": f".{ext} 是二进制文件，请用 content_base64 上传",
+                }
+            }
+        data = content.encode("utf-8")
+
+    limit = ATTACHMENT_LIMITS[ext]
+    if len(data) > limit:
+        return 413, {
+            "error": {
+                "code": "ATTACHMENT_TOO_LARGE",
+                "message": f".{ext} 文件不能超过 {limit // 1024} KB",
+                "maxBytes": limit,
+            }
+        }
+
+    try:
+        parsed = _parse_attachment_bytes(ext, data)
+    except AttachmentParseError as exc:
+        return 422, {"error": {"code": exc.code, "message": exc.message}}
+
+    text = parsed["text"]
+    return 200, {
+        "supported": True,
+        "filename": filename,
+        "type": ext,
+        "size": len(data),
+        "parse_status": parsed["parse_status"],
+        "chars": len(text),
+        "text": text,
+        "preview": text[:200],
+        "meta": parsed["meta"],
+        "message": (
+            "解析完成，可以编辑后发送"
+            if parsed["parse_status"] == "parsed"
+            else "文件已接收，但未提取到文字内容"
+            if parsed["parse_status"] == "no_text"
+            else "已读取图片元数据；图片文字暂不能自动识别"
+        ),
+        "note": "仅解析附件内容，不会自动创建任务；请走 /api/chat 澄清后确认",
+    }
 
 
 def service_capabilities() -> dict:
@@ -165,46 +377,6 @@ def service_capabilities() -> dict:
             "PROPOSAL_EXPIRED",
             "PROPOSAL_VERSION_CONFLICT",
         ],
-    }
-
-
-def handle_attachment_parse(body: dict) -> tuple[int, dict]:
-    filename = str(body.get("filename") or "").strip()
-    if not filename:
-        raise ContractError("缺少 filename", "$.filename")
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if ext not in ATTACHMENT_TYPES:
-        return 415, {
-            "error": {
-                "code": "ATTACHMENT_UNSUPPORTED",
-                "message": f"暂不支持 .{ext or '未知'} 文件；当前仅支持 {', '.join(ATTACHMENT_TYPES)}",
-                "supported": list(ATTACHMENT_TYPES),
-            }
-        }
-    content = body.get("content")
-    if content is None and body.get("content_base64"):
-        import base64
-
-        try:
-            content = base64.b64decode(body["content_base64"]).decode("utf-8")
-        except Exception as exc:  # noqa: BLE001
-            raise ContractError("content_base64 不是合法的 UTF-8 文本", "$.content_base64") from exc
-    if not isinstance(content, str) or not content.strip():
-        raise ContractError("缺少 content（文本内容）", "$.content")
-    if len(content.encode("utf-8")) > ATTACHMENT_MAX_BYTES:
-        return 413, {
-            "error": {
-                "code": "ATTACHMENT_TOO_LARGE",
-                "message": f"文件超过 {ATTACHMENT_MAX_BYTES // 1024} KB",
-            }
-        }
-    return 200, {
-        "supported": True,
-        "filename": filename,
-        "chars": len(content),
-        "text": content,
-        "preview": content[:200],
-        "note": "仅解析文本内容，不会自动创建任务；请走 /api/chat 澄清后确认",
     }
 
 
@@ -354,6 +526,32 @@ def handle_task_create(body: dict) -> tuple[int, dict]:
         raise ContractError("week_start 必须是 YYYY-MM-DD 或省略", "$.week_start")
     payload = {k: v for k, v in body.items() if k != "week_start"}
     return 201, {"task": store.add_task(week, payload)}
+
+
+def handle_tasks_get(query: dict) -> tuple[int, dict]:
+    calendar = store.get_calendar(_week_from(query), _session_from(query))
+    return 200, {
+        "week_start": calendar["week_start"],
+        "week_start_source": calendar["week_start_source"],
+        "tasks": calendar["tasks"],
+        "plan_stale": calendar["plan_stale"],
+        "planStale": calendar["planStale"],
+    }
+
+
+def handle_task_complete(path: str, query: dict) -> tuple[int, dict]:
+    parts = [part for part in path.split("/") if part]
+    if not parts or parts[-1] != "complete" or len(parts) < 2:
+        raise ContractError("完成接口路径应为 /api/tasks/{task_id}/complete", "$.task_id")
+    task_id = parts[-2]
+    week = _week_from(query)
+    task = store.update_task(week, task_id, {"status": "done"})
+    plan = store.get_plan(week, _session_from(query))
+    return 200, {
+        "task": task,
+        "completed": True,
+        "plan_stale": plan["plan_stale"],
+    }
 
 
 def handle_task_update(path: str, query: dict, body: dict) -> tuple[int, dict]:
@@ -689,6 +887,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/calendar":
                 status, payload = handle_calendar_get(query)
+            elif path in ("/api/tasks", "/api/calendar/tasks"):
+                status, payload = handle_tasks_get(query)
             elif path == "/api/plan":
                 status, payload = handle_plan_get(query)
             else:
@@ -773,6 +973,12 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_chat(body)
             elif path == "/api/chat/confirm":
                 status, payload = handle_chat_confirm(body)
+            elif path == "/api/chat/regenerate":
+                status, payload = handle_chat_regenerate(body)
+            elif path.startswith("/api/tasks/") and path.endswith("/complete"):
+                status, payload = handle_task_complete(path, query)
+            elif path.startswith("/api/calendar/tasks/") and path.endswith("/complete"):
+                status, payload = handle_task_complete(path, query)
             elif path == "/api/attachments/parse":
                 status, payload = handle_attachment_parse(body)
             else:

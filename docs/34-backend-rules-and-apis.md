@@ -57,10 +57,13 @@ POST /api/plan
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/calendar` | 读本周事件与任务（可省略 `week_start`） |
+| GET | `/api/tasks` | 只读任务清单，返回 `{week_start, tasks, plan_stale}`；支持 `session_id` |
 | POST | `/api/calendar/tasks` | 新建任务 |
 | PATCH | `/api/calendar/tasks/{id}` | 改标题、截止、优先级、时长、依赖、状态 |
+| POST | `/api/tasks/{id}/complete` | 标记完成，返回 `{task, completed, plan_stale}` |
 | DELETE | `/api/calendar/tasks/{id}` | 删除任务 |
 | POST | `/api/calendar/tasks/merge` | 合并多个任务，并重新校验已提交计划 |
+| POST | `/api/chat/regenerate` | 重新生成：复用当前会话任务，返回新 proposal，不新增任务 |
 | POST | `/api/plan/regenerate` | 按当前任务重新生成计划（不写入） |
 | POST | `/api/plan/reschedule` | 重新排程并返回与当前草案的差异（不写入） |
 | POST | `/api/plan/commit` | 用户确认写入（会再校验一次） |
@@ -185,16 +188,18 @@ POST /api/plan
 
 ---
 
-## 5. 附件：真正解析，或明确拒绝
+## 5. 附件：Word / PDF / 图片 / 文本
 
 | 接口 | 行为 |
 |---|---|
-| GET `/api/capabilities` | 返回支持的附件类型与大小上限，前端据此决定是否显示入口 |
-| POST `/api/attachments/parse` | 解析 `.txt/.md/.csv` 文本，返回内容与预览 |
+| GET `/api/capabilities` | 返回 `attachments.types`、`maxBytes`、`maxBytesByType`、`parseStatus` |
+| POST `/api/attachments/parse` | 解析文本、DOCX、PDF、PNG/JPG；二进制用 `content_base64` |
 
-- 支持：`txt / md / markdown / csv`，≤ 64 KB；
-- 不支持的类型 → **415** `ATTACHMENT_UNSUPPORTED`，并返回支持列表；
-- 超大 → **413** `ATTACHMENT_TOO_LARGE`；
+- 文本（txt/md/markdown/csv）≤ 64 KB；DOCX/PDF/图片 ≤ 5 MB；
+- 返回 `{filename, type, size, parse_status, chars, text, preview, meta, message}`；
+- `parse_status`：`parsed`（提取到文字）、`metadata_only`（图片只读尺寸）、`no_text`（文件正常但没有文字）；
+- 失败：415 `ATTACHMENT_UNSUPPORTED`、413 `ATTACHMENT_TOO_LARGE`、400 `ATTACHMENT_ENCODING` / `ATTACHMENT_BINARY_REQUIRED`、422 `ATTACHMENT_CORRUPT` / `ATTACHMENT_TYPE_MISMATCH`；
+- 图片暂不做 OCR，返回尺寸和“请补充图片中的文字”的提示，不伪造文字；
 - 解析结果**不会自动创建任务**，必须走 `/api/chat` 澄清 + 用户确认。
 
 前端要求：根据 `/api/capabilities` 显示或隐藏附件按钮；隐藏时标注“附件解析待接入”，不要留一个点了没反应的入口。

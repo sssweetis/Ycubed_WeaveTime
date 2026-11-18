@@ -42,6 +42,12 @@ class TestPlanApi(unittest.TestCase):
         self.assertEqual(payload["validation_result"]["status"], "pass")
         self.assertTrue(payload["schedule_draft"])
         self.assertIn("plan_fingerprint", payload)
+        message = payload["assistant_message"]
+        self.assertNotIn("时间块", message)
+        self.assertNotIn("硬约束", message)
+        self.assertIn("件事", message)
+        self.assertIn("段时间", message)
+        self.assertNotIn("硬约束", payload["validation_result"]["reason"])
 
     def test_local_plan_is_deterministic(self):
         with mock.patch.dict(os.environ, {"PLAN_UPSTREAM_MODE": "local"}):

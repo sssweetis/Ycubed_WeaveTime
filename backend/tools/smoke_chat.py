@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 import sys
@@ -17,6 +19,7 @@ import tempfile
 import threading
 import urllib.error
 import urllib.request
+import zipfile
 from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -109,6 +112,30 @@ def main() -> int:
         )
         proposal = merged
 
+        # 3.1) 重新生成：复用会话，返回新版本，任务数不变
+        status, regenerated = post(
+            base,
+            "/api/chat/regenerate",
+            {"session_id": proposal.get("session_id"), "mode": "reschedule"},
+        )
+        regen_tasks = regenerated.get("tasks_preview") or []
+        check(
+            "重新生成返回新方案且不重复任务",
+            status == 200
+            and regenerated.get("type") == "proposal"
+            and int(regenerated.get("version") or 0) > int(proposal.get("version") or 0)
+            and len(regen_tasks) == 1
+            and not regenerated.get("written"),
+            f"v={regenerated.get('version')} tasks={len(regen_tasks)}",
+        )
+        message = str(regenerated.get("assistant_message") or "")
+        check(
+            "解释不含工程术语",
+            "时间块" not in message and "硬约束" not in message,
+            message[:50],
+        )
+        proposal = regenerated
+
         # 4) 20 小时 -> negotiation options，不直接生成
         status, negotiation = post(base, "/api/chat", {"text": "明天前完成课程设计，20小时"})
         check(
@@ -185,6 +212,67 @@ def main() -> int:
         )
         check("confirm -> confirmed", status == 200 and confirmed.get("type") == "confirmed" and confirmed.get("written"))
         check("confirm 只写一条任务", len(store.get_calendar(None)["tasks"]) == 1)
+
+        # 7.1) 任务清单读取 + 完成状态
+        status, task_list = get(
+            base,
+            f"/api/tasks?week_start={confirmed.get('week_start')}&session_id={proposal.get('session_id')}",
+        )
+        task_id = (task_list.get("tasks") or [{}])[0].get("task_id")
+        check(
+            "任务清单读取",
+            status == 200 and len(task_list.get("tasks") or []) == 1 and bool(task_id),
+            f"tasks={len(task_list.get('tasks') or [])}",
+        )
+        status, completed = post(
+            base,
+            f"/api/tasks/{task_id}/complete?week_start={confirmed.get('week_start')}&session_id={proposal.get('session_id')}",
+            {},
+        )
+        check(
+            "任务完成状态写回",
+            status == 200 and completed.get("completed") and completed.get("task", {}).get("status") == "done",
+            str(completed.get("task", {}).get("status")),
+        )
+
+        # 7.2) Word / 图片 / 不支持类型
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                "<w:document><w:body><w:p><w:r><w:t>周五前交实验报告</w:t></w:r></w:p></w:body></w:document>",
+            )
+        status, docx = post(
+            base,
+            "/api/attachments/parse",
+            {"filename": "通知.docx", "content_base64": base64.b64encode(buffer.getvalue()).decode()},
+        )
+        check(
+            "Word 附件解析",
+            status == 200 and docx.get("type") == "docx" and "实验报告" in (docx.get("text") or ""),
+            docx.get("parse_status", status),
+        )
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (320).to_bytes(4, "big") + (200).to_bytes(4, "big")
+        status, image = post(
+            base,
+            "/api/attachments/parse",
+            {"filename": "课表.png", "content_base64": base64.b64encode(png).decode()},
+        )
+        check(
+            "图片附件解析",
+            status == 200 and image.get("parse_status") == "metadata_only" and image.get("meta", {}).get("width") == 320,
+            image.get("parse_status", status),
+        )
+        status, unsupported = post(
+            base,
+            "/api/attachments/parse",
+            {"filename": "a.exe", "content": "x"},
+        )
+        check(
+            "不支持类型明确失败",
+            status == 415 and unsupported.get("error", {}).get("code") == "ATTACHMENT_UNSUPPORTED",
+            str(status),
+        )
 
         status, other = post(base, "/api/chat", {"text": "周六开会，2小时"})
         other_sid = other.get("session_id")

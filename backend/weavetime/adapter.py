@@ -224,13 +224,13 @@ def to_contract_response(plan: Plan, request: ScheduleRequest, *, echo_tasks: li
 
     if plan.unscheduled:
         status = "fail"
-        reason = f"{len(plan.unscheduled)} 个任务无法在约束内完成"
+        reason = f"有 {len(plan.unscheduled)} 件事当前放不下"
     elif errors:
         status = "fail"
-        reason = errors[0]["message"]
+        reason = "这版安排还有冲突，需要调整"
     else:
         status = "pass"
-        reason = "所有硬约束通过"
+        reason = "所有要求都满足了"
 
     need_confirmation = status == "fail" or bool(plan.unscheduled)
 
@@ -311,16 +311,17 @@ def _task_echo(task) -> dict:
 
 
 def _message(plan: Plan, blocks: list[dict], unscheduled, status: str) -> str:
+    task_count = len({b["task_id"] for b in blocks})
     total = len(blocks)
     if status == "pass":
-        return f"已生成 {total} 个时间块，覆盖 {len({b['task_id'] for b in blocks})} 个任务，硬约束全部通过。"
+        return f"我把 {task_count} 件事排成了 {total} 段时间，所有要求都满足了。确认后我再写入日历。"
     first = unscheduled[0] if unscheduled else None
     if first is not None:
         return (
-            f"已生成 {total} 个时间块，但有 {len(unscheduled)} 个任务排不下："
-            f"{first.task_title}（{first.reason}）。需要你确认是否延期或减少工作量。"
+            f"我排好了 {total} 段时间，但有 {len(unscheduled)} 件事当前放不下："
+            f"{first.task_title}（{first.reason}）。可以延长截止时间、减少工作量，或者拆到更多天。"
         )
-    return f"已生成 {total} 个时间块，但存在硬约束冲突，请查看校验结果。"
+    return "这版安排还有冲突，暂时不能写入。请调整时间或重新生成。"
 
 
 def _questions_from(request: ScheduleRequest) -> list[dict]:

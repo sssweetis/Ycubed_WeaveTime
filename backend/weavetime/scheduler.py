@@ -288,7 +288,7 @@ def schedule(request: ScheduleRequest) -> Plan:
                         options=[
                             "延长截止时间",
                             "减少预计时长",
-                            f"提高优先级（当前为{task.priority}）",
+                            "把这件事的优先级调高",
                         ],
                     )
                 )
