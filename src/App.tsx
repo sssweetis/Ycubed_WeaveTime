@@ -242,6 +242,9 @@ export default function App() {
   useEffect(() => {
     if (response.tasks.length > 0) {
       window.localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(response));
+    } else {
+      // 空计划必须删除旧缓存，否则删除最后一个任务后刷新会复活。
+      window.localStorage.removeItem(PLAN_STORAGE_KEY);
     }
   }, [response]);
 
@@ -447,6 +450,91 @@ export default function App() {
       );
       saveConversations(next);
       return next;
+    });
+  };
+
+  /**
+   * 删除任务时同步清理全局计划缓存和所有会话中的残留数据，
+   * 避免新建对话或刷新后从旧缓存里复活“幽灵任务”。
+   */
+  const purgeTaskFromStoredData = (taskId: string) => {
+    try {
+      const raw = window.localStorage.getItem(PLAN_STORAGE_KEY);
+      if (raw) {
+        const plan = JSON.parse(raw) as PlanResponse;
+        const hasTask =
+          plan.tasks?.some((task) => task.task_id === taskId) ||
+          plan.schedule_draft?.some((block) => block.task_id === taskId) ||
+          plan.unscheduled?.some((item) => item.task_id === taskId);
+        if (hasTask) {
+          const nextPlan: PlanResponse = {
+            ...plan,
+            tasks: (plan.tasks ?? []).filter(
+              (task) => task.task_id !== taskId,
+            ),
+            schedule_draft: (plan.schedule_draft ?? []).filter(
+              (block) => block.task_id !== taskId,
+            ),
+            unscheduled: (plan.unscheduled ?? []).filter(
+              (item) => item.task_id !== taskId,
+            ),
+          };
+          if (nextPlan.tasks.length > 0) {
+            window.localStorage.setItem(
+              PLAN_STORAGE_KEY,
+              JSON.stringify(nextPlan),
+            );
+          } else {
+            window.localStorage.removeItem(PLAN_STORAGE_KEY);
+          }
+        }
+      }
+    } catch {
+      // 缓存损坏时直接忽略，当前 State 仍会继续清理。
+    }
+
+    setStoredConversations((previous) => {
+      let changed = false;
+      const next = previous.map((conversation) => {
+        if (!conversation.response) {
+          return conversation;
+        }
+        const hasTask =
+          conversation.response.tasks.some(
+            (task) => task.task_id === taskId,
+          ) ||
+          conversation.response.schedule_draft.some(
+            (block) => block.task_id === taskId,
+          ) ||
+          conversation.response.unscheduled.some(
+            (item) => item.task_id === taskId,
+          );
+        if (!hasTask) {
+          return conversation;
+        }
+        changed = true;
+        return {
+          ...conversation,
+          response: {
+            ...conversation.response,
+            tasks: conversation.response.tasks.filter(
+              (task) => task.task_id !== taskId,
+            ),
+            schedule_draft: conversation.response.schedule_draft.filter(
+              (block) => block.task_id !== taskId,
+            ),
+            unscheduled: conversation.response.unscheduled.filter(
+              (item) => item.task_id !== taskId,
+            ),
+          },
+          updatedAt: Date.now(),
+        };
+      });
+      if (changed) {
+        saveConversations(next);
+        return next;
+      }
+      return previous;
     });
   };
 
@@ -747,7 +835,7 @@ export default function App() {
     } else {
       setSelectedKey(adaptPlanResponse(response, blockOverrides).selectedDefaultKey);
     }
-    setConfirmedKeys(keepPlan ? confirmedKeys : []);
+    setConfirmedKeys([]);
     setTraceStep(-1);
     setTraceRunning(false);
     setTraceError(false);
@@ -761,13 +849,12 @@ export default function App() {
     setPlanDrawerOpen(false);
     setMobileNavOpen(false);
     setJumpTarget(null);
-    if (!keepPlan) {
-      setPlanStale(false);
-      setChatSessionId(null);
-      setProposalId(null);
-      setProposalVersion(null);
-      setServerPhase(null);
-    }
+    setPlanStale(false);
+    // 新对话必须开启全新的后端 session，避免沿用旧会话里的任务。
+    setChatSessionId(null);
+    setProposalId(null);
+    setProposalVersion(null);
+    setServerPhase(null);
     setConfirming(false);
     staleToastRef.current = false;
   };
@@ -1296,6 +1383,7 @@ export default function App() {
       persistConversation(activeConversationId, messages, nextResponse);
     }
     persistConfirmation([]);
+    purgeTaskFromStoredData(taskId);
     setLastSyncedAt(Date.now());
     setPlanStale(true);
     setNotice(`已删除任务「${taskTitle}」及其全部计划块。`);
