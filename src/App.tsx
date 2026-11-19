@@ -323,6 +323,10 @@ export default function App() {
   const [traceRunning, setTraceRunning] = useState(false);
   const [traceError, setTraceError] = useState(false);
   const traceTimers = useRef<number[]>([]);
+  /** 新建对话时递增，用于丢弃上一轮仍在途中的请求结果。 */
+  const requestEpoch = useRef(0);
+  /** 新建对话时递增，用于重置输入框与附件状态。 */
+  const [composerResetKey, setComposerResetKey] = useState(0);
 
   useEffect(() => {
     const timers = traceTimers.current;
@@ -617,6 +621,7 @@ export default function App() {
 
     const requestText = trimmed;
     const displayText = trimmed;
+    const requestEpochAtSend = requestEpoch.current;
 
     const conversationId = activeConversationId ?? `conv-${Date.now()}`;
     if (!activeConversationId) {
@@ -667,6 +672,11 @@ export default function App() {
           current: options?.freshPlan ? emptyPlanResponse : currentResponse,
           bypassError: options?.bypassError,
         });
+      }
+
+      if (requestEpochAtSend !== requestEpoch.current) {
+        // 请求期间用户已点击“新建对话”，丢弃这一轮结果。
+        return;
       }
 
       const hasClarify = nextResponse.clarifying_questions.length > 0;
@@ -824,6 +834,9 @@ export default function App() {
         setTraceRunning(false);
       }
     } catch (error) {
+      if (requestEpochAtSend !== requestEpoch.current) {
+        return;
+      }
       traceTimers.current.forEach((timer) => window.clearTimeout(timer));
       traceTimers.current = [];
       setTraceRunning(false);
@@ -933,12 +946,18 @@ export default function App() {
   };
 
   const handleNewChat = () => {
+    // 让上一轮未返回的请求失效，避免旧会话内容在清空后又写回界面。
+    requestEpoch.current += 1;
     resetConversationState(mode, false);
     setResponse(emptyPlanResponse);
     setBlockOverrides({});
     setSelectedKey(null);
     setMessages([]);
     setActiveConversationId(null);
+    setPending(false);
+    setLastFailedText(null);
+    setNotice('');
+    setComposerResetKey((previous) => previous + 1);
     navigate('home');
   };
 
@@ -1905,6 +1924,7 @@ export default function App() {
         <div className={`chat-stage ${chatStarted ? 'is-chat' : 'is-welcome'}`}>
           {!chatStarted ? (
             <WelcomeScreen
+              key={`welcome-${composerResetKey}`}
               onSend={handleWelcomeSend}
               isReal={mode === 'real'}
               attachmentTypes={attachmentCapability?.types ?? []}
@@ -1975,6 +1995,7 @@ export default function App() {
               )}
 
               <ChatPanel
+                key={`chat-${composerResetKey}`}
                 messages={messages}
                 questions={response.clarifying_questions}
                 pending={pending}
