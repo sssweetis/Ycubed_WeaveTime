@@ -11,6 +11,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import type { ChatMessage, ClarifyingQuestion, ConversationPhase } from '../types';
+import { humanizeAgentText } from '../data/chatCopy';
 import AttachmentButton, { AttachmentDropZone } from './AttachmentButton';
 
 export interface ChatPlanSummary {
@@ -151,6 +152,10 @@ export default function ChatPanel({
       <div className="chat-list" ref={listRef}>
         {messages.map((message, index) => {
           const isLast = index === messages.length - 1;
+          const displayText =
+            message.role === 'agent'
+              ? humanizeAgentText(message.text)
+              : message.text;
           return (
             <div
               className={`chat-row ${message.role === 'user' ? 'is-user' : 'is-agent'}`}
@@ -166,7 +171,7 @@ export default function ChatPanel({
                       <WarningOutlined /> 这次没有生成成功
                     </span>
                   )}
-                  {message.text}
+                  {displayText}
                   {message.isError && (
                     <span className="chat-error-hint">
                       可以直接重试，或继续输入新的安排，对话不会中断。
@@ -182,7 +187,7 @@ export default function ChatPanel({
                   <button
                     type="button"
                     className="chat-copy"
-                    onClick={() => void copyMessage(message.text)}
+                    onClick={() => void copyMessage(displayText)}
                     aria-label="复制消息"
                     title="复制"
                   >
@@ -242,17 +247,17 @@ export default function ChatPanel({
                     : phase === 'confirmed'
                       ? '已确认：'
                       : ''}
-                {planSummary.taskCount} 个任务 · {planSummary.blockCount} 个计划块 ·{' '}
+                {planSummary.taskCount} 件事 · {planSummary.blockCount} 段安排 ·{' '}
                 {planSummary.validationText}
                 {planSummary.unscheduledCount > 0 && (
-                  <b> · {planSummary.unscheduledCount} 个未排</b>
+                  <b> · {planSummary.unscheduledCount} 件还没排下</b>
                 )}
               </p>
               {phase === 'proposal' && !planSummary.stale && (
                 <p className="chat-plan-hint">
                   {canConfirm
-                    ? '确认后才会创建任务并写入日历。'
-                    : '当前方案存在冲突或未排任务，请先调整后再确认。'}
+                    ? '确认后我就写进日历。'
+                    : '这版还有冲突或没排下的任务，我们先调整一下再确认吧。'}
                 </p>
               )}
             </div>

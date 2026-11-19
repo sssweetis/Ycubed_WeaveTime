@@ -230,7 +230,7 @@ export default function WeekPlanBoard({
       {outsideBlocks.length > 0 && nearestOutside && (
         <div className="week-outside-hint" role="status">
           <span>
-            另有 {outsideBlocks.length} 个计划块在显示范围外（最近{' '}
+            另有 {outsideBlocks.length} 段安排在显示范围外（最近{' '}
             {shortDate(nearestOutside.date)}）
           </span>
           <Button
@@ -247,7 +247,7 @@ export default function WeekPlanBoard({
         <div className="plan-conflict-banner" role="alert">
           <WarningFilled />
           <span>
-            检测到 {conflictBlocks.length} 个计划块冲突：
+            有 {conflictBlocks.length} 段时间撞在一起了：
             {conflictBlocks
               .map(
                 (block) =>
@@ -412,8 +412,8 @@ export default function WeekPlanBoard({
 
       <p className="plan-footnote">
         {isReal
-          ? '状态、依赖和冲突均来自后端返回字段，前端不重复计算。'
-          : '状态、依赖和冲突均来自 Mock 数据，前端不重复计算。'}
+          ? '时间安排有冲突时会在卡片上标出来，点一下就能调整。'
+          : '这是演示数据，时间冲突同样会标在卡片上，点一下就能调整。'}
       </p>
     </section>
   );

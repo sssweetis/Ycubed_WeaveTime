@@ -222,7 +222,7 @@ function nextTaskId(tasks: Task[]): string {
 function questionForMissingTask(): ClarifyingQuestion {
   return {
     id: 'q-task',
-    question: '请补充具体要做什么？',
+    question: '你想安排的是什么事呢？',
     options: [
       { id: 'q-task-a', label: '开会' },
       { id: 'q-task-b', label: '交报告' },
@@ -246,7 +246,7 @@ function hasSubstantiveTask(text: string): boolean {
 function questionForMissingDate(): ClarifyingQuestion {
   return {
     id: 'q1',
-    question: '这件事放在周几？',
+    question: '这件事想安排在哪一天？',
     options: [
       { id: 'q1a', label: '周五' },
       { id: 'q1b', label: '周六' },
@@ -272,18 +272,18 @@ function unchangedMessage(current: PlanResponse, text: string): PlanResponse {
   if (/每天|上限|最多|别.*排|太满/.test(text)) {
     return baseResponse(
       current,
-      '收到，我会把它记为软偏好：每天任务总量尽量不超过 4 小时，超限时先提示，不擅自排到凌晨。',
+      '好呀，我记下啦：每天尽量不超过 4 小时，超了我会先提醒你，不会硬把任务塞到凌晨。',
     );
   }
   if (/^(你好|您好|hi|hello|谢谢|在吗)/i.test(text.trim())) {
     return baseResponse(
       current,
-      '你好，我是织时。告诉我“周几 + 做什么 + 大概多久”，我就能生成任务和计划。',
+      '你好呀，我是织时。告诉我「哪天、做什么、大概多久」，我就能帮你把日程安排明白。',
     );
   }
   return baseResponse(
     current,
-    '告诉我具体的时间和任务即可，例如“周五交报告，大概 2 小时”。',
+    '你可以告诉我具体想安排什么，比如「周五交报告，大概 2 小时」，我来帮你排。',
   );
 }
 
@@ -305,7 +305,7 @@ function addUnscheduledTask(current: PlanResponse, text: string): PlanResponse {
 
   return {
     ...current,
-    assistant_message: `「${title}」预计耗时超出每日负荷上限，无法排入本周计划，已放入未排项。请确认继续，或调整计划。`,
+    assistant_message: `「${title}」这周可能排不下啦，每天的时间毕竟有限。我先把它放进「还没排下」里，你可以缩短一点，或者换到下周。`,
     clarifying_questions: [],
     tasks: [...current.tasks, task],
     unscheduled: [
@@ -343,7 +343,7 @@ function addTask(
 ): PlanResponse {
   const title = parseTitle(text);
   if (!title) {
-    return baseResponse(current, '时间我记下了，但还没听出要做什么。', [
+    return baseResponse(current, '时间我记下啦，不过还没听清你想安排什么事，可以再具体说一点吗？', [
       {
         id: 'q1',
         question: '这件事具体是什么？',
@@ -360,7 +360,7 @@ function addTask(
   if (duplicate) {
     return baseResponse(
       current,
-      `计划里已经有「${title}」对应的任务（${duplicate.task_id}），不重复创建。`,
+      `这件事已经在计划里啦，我就不重复添加了。`,
     );
   }
 
@@ -369,10 +369,10 @@ function addTask(
   const slot = findFreeSlot(current.schedule_draft, date, preferred, minutes);
 
   if (!slot) {
-    return baseResponse(current, `${date} 当天已没有可用空档。`, [
+    return baseResponse(current, `${date} 这天的时间已经排满了。要换一天，还是把它缩短一点？`, [
       {
         id: 'q1',
-        question: '要换一天，还是缩短任务？',
+        question: '你想怎么调整呢？',
         options: [
           { id: 'q1a', label: '换到周六' },
           { id: 'q1b', label: '缩短为 1 小时' },
@@ -390,8 +390,8 @@ function addTask(
   const constraintType = /截止|ddl|交|考试/.test(text) ? 'hard' : 'soft';
   const deadline = `${date}T${/交|截止/.test(text) ? '18:00' : '23:59'}:00+08:00`;
   const conflictText = slot.conflict
-    ? `原定 ${toClock(preferred)} 与已有安排冲突，已顺延到 ${start}。`
-    : `已避开已有安排。`;
+    ? `原定 ${toClock(preferred)} 和你已有的安排撞上了，我帮你挪到了 ${start}。`
+    : `我特意避开了你已有的安排。`;
 
   const task: Task = {
     task_id: nextTaskId(current.tasks),
@@ -414,15 +414,17 @@ function addTask(
     confidence: estimated || slot.conflict ? 'medium' : 'high',
   };
 
+  const friendlyDate = `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+
   return {
     ...current,
-    assistant_message: `已新增任务「${title}」：${date} ${start}–${end}。${conflictText} 当前计划尚未校验，请确认后继续。`,
+    assistant_message: `我给你安排上「${title}」啦：${friendlyDate} ${start}–${end}。${conflictText} 你看这样可以吗？确认后我就写进日历。`,
     clarifying_questions: [],
     tasks: [...current.tasks, task],
     schedule_draft: [...current.schedule_draft, block],
     validation_result: {
       status: 'not_run',
-      reason: '计划已变更，尚未重新调用 validate_schedule。',
+      reason: '计划刚调整过，我还没再检查一遍。',
       errors: [],
       warnings: [],
     },
@@ -465,7 +467,7 @@ export async function generatePlan(request: PlanRequest): Promise<PlanResponse> 
   if (/^(4|四)\s*小时|^(6|六)\s*小时|不确定|帮我估|按\s*5\s*小时/.test(text)) {
     return baseResponse(
       current,
-      '收到。我会按这个时长重新评估计划；当前仍使用 Mock 计划，未调用真实排程工具。',
+      '收到，我按这个时长重新想了想。当前是演示模式，暂时不会改动真实日历。',
     );
   }
 
@@ -480,7 +482,7 @@ export async function generatePlan(request: PlanRequest): Promise<PlanResponse> 
   if (!hasSubstantiveTask(text)) {
     return baseResponse(
       current,
-      '没有识别到具体任务。请补充“做什么”，例如“周五下午3点开会1小时”。',
+      '没有识别到具体任务。你可以告诉我想做什么，比如「周五下午 3 点开会 1 小时」。',
       [questionForMissingTask()],
     );
   }
@@ -489,7 +491,7 @@ export async function generatePlan(request: PlanRequest): Promise<PlanResponse> 
   if (!date) {
     return baseResponse(
       current,
-      '我还差一个时间锚点：这件事放在周几？',
+      '我还差一个时间信息：这件事想安排在哪一天？',
       [questionForMissingDate()],
     );
   }

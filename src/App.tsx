@@ -50,6 +50,12 @@ import {
   savePinnedConversationIds,
 } from './data/conversationStore';
 import { mockBlockState } from './data/mockCardState';
+import {
+  friendlyClarification,
+  friendlyPlanCopy,
+  humanizeAgentText,
+  needsFriendlyCopy,
+} from './data/chatCopy';
 import type {
   BlockOverride,
   ChatMessage,
@@ -67,9 +73,9 @@ import type {
 import './App.css';
 
 const validationLabel: Record<ValidationStatus, string> = {
-  not_run: '未校验',
-  pass: '校验通过',
-  fail: '校验未通过',
+  not_run: '还没检查',
+  pass: '时间没有冲突',
+  fail: '还有冲突要调整',
 };
 
 const phaseLabel: Record<ConversationPhase, string> = {
@@ -746,13 +752,16 @@ export default function App() {
         text: '',
       };
       let agentText = nextResponse.assistant_message;
-      if (!hasClarify && /^已生成\s*\d+\s*个时间块/.test(agentText)) {
-        agentText = `我整理了一版方案：${nextPlan.stats.taskCount} 个任务、${nextPlan.stats.blockCount} 个时间块。确认后我再写入日历，你也可以继续调整。`;
-      } else if (!hasClarify && /^已新增任务/.test(agentText)) {
-        agentText = agentText.replace(/^已新增任务/, '我建议新增任务');
-      }
-      if (!hasClarify && hasOverlap) {
-        agentText += '\n\n检测到时间块重叠，请调整时间或重新生成。';
+      if (hasClarify) {
+        agentText = friendlyClarification(nextResponse.clarifying_questions);
+      } else {
+        agentText = needsFriendlyCopy(agentText)
+          ? friendlyPlanCopy(appliedResponse, { hasOverlap })
+          : humanizeAgentText(agentText);
+        if (hasOverlap && !agentText.includes('撞在一起')) {
+          agentText +=
+            '\n\n另外我注意到有两段时间重叠了，你可以调整一下时间，或者让我重新排一遍。';
+        }
       }
       agentMessage.text = agentText;
       const ownerMessageId =
@@ -781,7 +790,7 @@ export default function App() {
         } else if (confirmedKeys.length > 0) {
           persistConfirmation(confirmedKeys);
         }
-        setNotice('已收到追问：回答后才会创建任务，当前不会写入计划。');
+        setNotice('好的，我先记下啦。你回答下面的问题后，我就开始安排。');
       } else {
         setConfirmedKeys([]);
         staleToastRef.current = false;
@@ -1462,7 +1471,7 @@ export default function App() {
     purgeTaskFromStoredData(taskId);
     setLastSyncedAt(Date.now());
     setPlanStale(true);
-    setNotice(`已删除任务「${taskTitle}」及其全部计划块。`);
+    setNotice(`已删除「${taskTitle}」，相关日程也一起清掉啦。`);
   };
 
   const handleOpenAdjust = (item?: UnscheduledTask) => {
@@ -1821,8 +1830,8 @@ export default function App() {
     setTraceStep(4);
     setTraceRunning(false);
     setNotice(
-      `已确认计划：${plan.stats.taskCount} 个任务 / ${plan.stats.blockCount} 个计划块${
-        unplacedCount > 0 ? `，仍有 ${unplacedCount} 个未排任务` : ''
+      `已经确认好啦：这周有 ${plan.stats.taskCount} 件事、${plan.stats.blockCount} 段安排${
+        unplacedCount > 0 ? `，另外还有 ${unplacedCount} 件没排下` : ''
       }。前端未写入真实日历。`,
     );
   };
@@ -1948,8 +1957,8 @@ export default function App() {
                 <div className="confirm-bar" role="status">
                   <WarningOutlined />
                   <span>
-                    计划中有 {unplacedCount} 个未排任务（{unplacedTitles}）。
-                    可以调整任务时长重新排入，或先保留未排项继续。
+                    还有 {unplacedCount} 件事没排下（{unplacedTitles}）。
+                    可以缩短一点时长重新排，或者先留到下周。
                   </span>
                   <div className="confirm-actions">
                     <Button
@@ -2421,7 +2430,7 @@ export default function App() {
         okButtonProps={{ danger: true, disabled: taskMutationPending }}
       >
         <p className="delete-confirm-text">
-          确定删除任务「{deleteTarget?.taskTitle}」吗？该任务的全部计划块会一起移除。
+          确定删除「{deleteTarget?.taskTitle}」吗？它占用的时间也会一起空出来。
         </p>
       </Modal>
 

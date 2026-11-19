@@ -1,4 +1,5 @@
 import demoResponse from '../../examples/demo-response-1031.json';
+import { friendlyPlanCopy } from './chatCopy';
 import type {
   ChatMessage,
   ConversationPhase,
@@ -19,7 +20,7 @@ export const initialMessages: ChatMessage[] = [
   {
     id: 'm-2',
     role: 'agent',
-    text: demoPlanResponse.assistant_message,
+    text: friendlyPlanCopy(demoPlanResponse),
   },
 ];
 
@@ -52,14 +53,14 @@ export const mockConversations: MockConversation[] = [
   {
     id: 'c1',
     title: '本周计划生成',
-    preview: '周五交报告，已生成计划',
+    preview: '周五交报告，计划排好啦',
     time: '今天',
     messages: initialMessages,
   },
   {
     id: 'c2',
     title: '比赛材料冲突检查',
-    preview: '发现 1 个计划块冲突',
+    preview: '华为比赛材料有两段时间撞上了',
     time: '昨天',
     messages: [
       {
@@ -70,7 +71,7 @@ export const mockConversations: MockConversation[] = [
       {
         id: 'h2-2',
         role: 'agent',
-        text: '已检查：华为比赛材料与已有安排在 11/05 19:00 附近存在冲突，请在周计划中查看红色提示。',
+        text: '我帮你看过啦：华为比赛材料和 11/05 19:00 的安排撞上了。可以点开周计划看看，红色那段就是冲突，需要我帮你挪一下吗？',
       },
     ],
   },
@@ -88,7 +89,7 @@ export const mockConversations: MockConversation[] = [
       {
         id: 'h3-2',
         role: 'agent',
-        text: '已把任务缩短为 5 小时并重新排入计划，未排项已清空。',
+        text: '我把学习任务缩短到 5 小时，重新排进这周啦，现在所有任务都安排得下。',
       },
     ],
   },

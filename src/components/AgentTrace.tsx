@@ -19,11 +19,11 @@ interface AgentTraceProps {
 type TraceState = 'pending' | 'active' | 'done' | 'failed';
 
 const steps = [
-  { label: '理解需求', short: '理解', hint: '解析需求与约束' },
-  { label: '抽取任务', short: '抽取', hint: '抽取任务与估时' },
-  { label: '调用 schedule_week', short: '排程', hint: '调用排程工具' },
-  { label: '校验', short: '校验', hint: '检查冲突与负荷' },
-  { label: '等待确认', short: '确认', hint: '等待用户确认' },
+  { label: '理解需求', short: '理解', hint: '听懂你的时间和要求' },
+  { label: '抽取任务', short: '抽取', hint: '整理要做的事和预计用时' },
+  { label: '安排日程', short: '安排', hint: '根据你的空闲时间排入日程' },
+  { label: '检查安排', short: '检查', hint: '检查时间冲突与负荷' },
+  { label: '等待确认', short: '确认', hint: '等你点头后再写入' },
 ];
 
 export default function AgentTrace({
@@ -58,15 +58,15 @@ export default function AgentTrace({
   const hintFor = (index: number): string => {
     if (index === 3) {
       if (hasError || validationStatus === 'fail') {
-        return '校验失败';
+        return '还有冲突要调整';
       }
       if (planStale) {
-        return '需要重新校验';
+        return '需要再检查一次';
       }
       if (validationStatus === 'not_run') {
-        return '尚未校验';
+        return '还没检查';
       }
-      return '校验通过';
+      return '时间没有冲突';
     }
     if (index === 4) {
       if (phase === 'clarification') {
@@ -96,7 +96,7 @@ export default function AgentTrace({
         : phase === 'clarification'
           ? '等待补充信息'
           : validationStatus === 'fail'
-            ? '校验失败'
+            ? '还有冲突要调整'
             : phase === 'proposal'
               ? '方案待确认'
               : phase === 'negotiation'

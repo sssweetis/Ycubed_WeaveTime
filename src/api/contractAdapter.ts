@@ -207,7 +207,7 @@ export function adaptPlanResponse(
     ...response.validation_result,
     status: hasOverlap ? 'fail' : response.validation_result.status,
     reason: hasOverlap
-      ? '前端检测到时间块重叠，请调整时间或重新生成。'
+      ? '有两段时间重叠了，调整一下时间会更合适。'
       : response.validation_result.reason,
     errors: validationErrors,
   };
