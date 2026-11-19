@@ -79,7 +79,8 @@ const phaseLabel: Record<ConversationPhase, string> = {
   confirmed: '已确认',
 };
 
-const PLAN_STORAGE_KEY = 'weavetime.userPlan.v1';
+const GLOBAL_PLAN_STORAGE_KEY = 'weavetime.globalTasks.v1';
+const LEGACY_PLAN_STORAGE_KEY = 'weavetime.userPlan.v1';
 
 function conversationTitle(text: string): string {
   let value = text.replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
@@ -115,6 +116,101 @@ const emptyPlanResponse: PlanResponse = {
   need_confirmation: false,
 };
 
+function emptyGlobalPlan(): PlanResponse {
+  return {
+    ...emptyPlanResponse,
+    tasks: [],
+    schedule_draft: [],
+    unscheduled: [],
+    clarifying_questions: [],
+  };
+}
+
+/** 把已确认方案 upsert 到全局任务清单，按 task_id / block key 去重。 */
+function mergeIntoGlobalPlan(
+  base: PlanResponse,
+  incoming: PlanResponse,
+): PlanResponse {
+  const taskMap = new Map(base.tasks.map((task) => [task.task_id, task]));
+  incoming.tasks.forEach((task) => taskMap.set(task.task_id, task));
+
+  const blockMap = new Map(
+    base.schedule_draft.map((block) => [getBlockKey(block), block]),
+  );
+  incoming.schedule_draft.forEach((block) =>
+    blockMap.set(getBlockKey(block), block),
+  );
+
+  const unscheduledMap = new Map(
+    base.unscheduled.map((item) => [item.task_id, item]),
+  );
+  incoming.unscheduled.forEach((item) =>
+    unscheduledMap.set(item.task_id, item),
+  );
+
+  return {
+    ...base,
+    tasks: [...taskMap.values()],
+    schedule_draft: [...blockMap.values()],
+    unscheduled: [...unscheduledMap.values()],
+    need_confirmation: false,
+  };
+}
+
+function removeTaskFromPlan(plan: PlanResponse, taskId: string): PlanResponse {
+  return {
+    ...plan,
+    tasks: plan.tasks.filter((task) => task.task_id !== taskId),
+    schedule_draft: plan.schedule_draft.filter(
+      (block) => block.task_id !== taskId,
+    ),
+    unscheduled: plan.unscheduled.filter((item) => item.task_id !== taskId),
+  };
+}
+
+function loadGlobalPlan(): PlanResponse {
+  if (typeof window === 'undefined') {
+    return emptyGlobalPlan();
+  }
+  try {
+    const raw = window.localStorage.getItem(GLOBAL_PLAN_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PlanResponse;
+      if (Array.isArray(parsed.tasks) && Array.isArray(parsed.schedule_draft)) {
+        window.localStorage.removeItem(LEGACY_PLAN_STORAGE_KEY);
+        return {
+          ...emptyGlobalPlan(),
+          ...parsed,
+          tasks: parsed.tasks,
+          schedule_draft: parsed.schedule_draft,
+          unscheduled: Array.isArray(parsed.unscheduled)
+            ? parsed.unscheduled
+            : [],
+        };
+      }
+    }
+  } catch {
+    // 缓存损坏时从已确认会话重建。
+  }
+
+  // 从已确认会话迁移，忽略未确认草案。
+  let merged = emptyGlobalPlan();
+  try {
+    const conversations = loadConversations();
+    conversations
+      .filter((conversation) => conversation.confirmed && conversation.response)
+      .forEach((conversation) => {
+        if (conversation.response) {
+          merged = mergeIntoGlobalPlan(merged, conversation.response);
+        }
+      });
+    window.localStorage.removeItem(LEGACY_PLAN_STORAGE_KEY);
+  } catch {
+    // 忽略迁移失败。
+  }
+  return merged;
+}
+
 /** 与 Mock API 的模拟错误触发词保持一致，用于区分“真实请求”和“模拟报错”。 */
 const simulatedErrorPattern = /模拟报错|网络错误|断网|error|fail|超时|timeout/i;
 
@@ -146,18 +242,10 @@ function makeTimeRange(start: string): { start: string; end: string } {
 
 export default function App() {
   const [view, setView] = useState<View>('home');
-  const [response, setResponse] = useState<PlanResponse>(() => {
-    try {
-      const raw = window.localStorage.getItem(PLAN_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as PlanResponse;
-        if (Array.isArray(parsed.tasks) && Array.isArray(parsed.schedule_draft)) return parsed;
-      }
-    } catch {
-      // fall through to demo
-    }
-    return demoPlanResponse;
-  });
+  const [response, setResponse] = useState<PlanResponse>(emptyPlanResponse);
+  const [globalPlan, setGlobalPlan] = useState<PlanResponse>(() =>
+    loadGlobalPlan(),
+  );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
@@ -178,9 +266,7 @@ export default function App() {
   const [profileDraftAvatar, setProfileDraftAvatar] = useState<string | null>(
     null,
   );
-  const [selectedKey, setSelectedKey] = useState<string | null>(
-    () => adaptPlanResponse(demoPlanResponse, mockBlockState).selectedDefaultKey,
-  );
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmedKeys, setConfirmedKeys] = useState<string[]>([]);
@@ -213,7 +299,7 @@ export default function App() {
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [blockOverrides, setBlockOverrides] = useState<Record<string, BlockOverride>>(
-    () => ({ ...mockBlockState }),
+    () => ({}),
   );
   const [addTaskOpen, setAddTaskOpen] = useState(false);
   const [taskName, setTaskName] = useState('');
@@ -240,13 +326,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (response.tasks.length > 0) {
-      window.localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(response));
+    if (globalPlan.tasks.length > 0) {
+      window.localStorage.setItem(
+        GLOBAL_PLAN_STORAGE_KEY,
+        JSON.stringify(globalPlan),
+      );
     } else {
-      // 空计划必须删除旧缓存，否则删除最后一个任务后刷新会复活。
-      window.localStorage.removeItem(PLAN_STORAGE_KEY);
+      window.localStorage.removeItem(GLOBAL_PLAN_STORAGE_KEY);
     }
-  }, [response]);
+  }, [globalPlan]);
 
   // 初次加载和重新聚焦都同步 /api/capabilities（含服务端 now）。
   useEffect(() => {
@@ -273,6 +361,10 @@ export default function App() {
   const plan = useMemo(
     () => adaptPlanResponse(response, blockOverrides),
     [response, blockOverrides],
+  );
+  const globalPlanView = useMemo(
+    () => adaptPlanResponse(globalPlan, {}),
+    [globalPlan],
   );
 
   // 页面重新获得焦点时刷新计划过期状态，避免使用旧缓存。
@@ -458,41 +550,6 @@ export default function App() {
    * 避免新建对话或刷新后从旧缓存里复活“幽灵任务”。
    */
   const purgeTaskFromStoredData = (taskId: string) => {
-    try {
-      const raw = window.localStorage.getItem(PLAN_STORAGE_KEY);
-      if (raw) {
-        const plan = JSON.parse(raw) as PlanResponse;
-        const hasTask =
-          plan.tasks?.some((task) => task.task_id === taskId) ||
-          plan.schedule_draft?.some((block) => block.task_id === taskId) ||
-          plan.unscheduled?.some((item) => item.task_id === taskId);
-        if (hasTask) {
-          const nextPlan: PlanResponse = {
-            ...plan,
-            tasks: (plan.tasks ?? []).filter(
-              (task) => task.task_id !== taskId,
-            ),
-            schedule_draft: (plan.schedule_draft ?? []).filter(
-              (block) => block.task_id !== taskId,
-            ),
-            unscheduled: (plan.unscheduled ?? []).filter(
-              (item) => item.task_id !== taskId,
-            ),
-          };
-          if (nextPlan.tasks.length > 0) {
-            window.localStorage.setItem(
-              PLAN_STORAGE_KEY,
-              JSON.stringify(nextPlan),
-            );
-          } else {
-            window.localStorage.removeItem(PLAN_STORAGE_KEY);
-          }
-        }
-      }
-    } catch {
-      // 缓存损坏时直接忽略，当前 State 仍会继续清理。
-    }
-
     setStoredConversations((previous) => {
       let changed = false;
       const next = previous.map((conversation) => {
@@ -860,7 +917,10 @@ export default function App() {
   };
 
   const handleNewChat = () => {
-    resetConversationState(mode, true);
+    resetConversationState(mode, false);
+    setResponse(emptyPlanResponse);
+    setBlockOverrides({});
+    setSelectedKey(null);
     setMessages([]);
     setActiveConversationId(null);
     navigate('home');
@@ -1134,14 +1194,14 @@ export default function App() {
   };
 
   const handleWelcomeSend = (text: string) => {
-    resetConversationState(mode, true);
+    resetConversationState(mode, false);
+    setResponse(emptyPlanResponse);
+    setBlockOverrides({});
+    setSelectedKey(null);
     setMessages([]);
     setActiveConversationId(null);
     navigate('workspace');
-    const baseResponse = response.tasks.length > 0
-      ? response
-      : mode === 'real' ? emptyPlanResponse : demoPlanResponse;
-    void send(text, { baseResponse });
+    void send(text, { baseResponse: emptyPlanResponse });
   };
 
   const handleModeChange = (next: PlanMode) => {
@@ -1300,6 +1360,14 @@ export default function App() {
       },
     }));
     setResponse(nextResponse);
+    setGlobalPlan((previous) => ({
+      ...previous,
+      schedule_draft: previous.schedule_draft.map((item) =>
+        getBlockKey(item) === block.key
+          ? { ...item, status: nextStatus }
+          : item,
+      ),
+    }));
     setConfirmedKeys([]);
     if (activeConversationId) {
       persistConversation(activeConversationId, messages, nextResponse);
@@ -1366,6 +1434,7 @@ export default function App() {
       need_confirmation: true,
     };
     setResponse(nextResponse);
+    setGlobalPlan((previous) => removeTaskFromPlan(previous, taskId));
     setBlockOverrides((previous) => {
       const next = { ...previous };
       removedKeys.forEach((key) => {
@@ -1591,6 +1660,14 @@ export default function App() {
       need_confirmation: true,
     };
     setResponse(nextResponse);
+    setGlobalPlan((previous) => ({
+      ...previous,
+      tasks: previous.tasks.map((task) =>
+        task.task_id === editTarget.task_id
+          ? { ...task, title, deadline, priority: editPriority }
+          : task,
+      ),
+    }));
     setConfirmedKeys([]);
     if (activeConversationId) {
       persistConversation(activeConversationId, messages, nextResponse);
@@ -1680,6 +1757,9 @@ export default function App() {
         const keys = confirmedPlan.blocks.map((block) => block.key);
 
         setResponse(result.plan);
+        setGlobalPlan((previous) =>
+          mergeIntoGlobalPlan(previous, result.plan),
+        );
         setBlockOverrides({});
         setSelectedKey(confirmedPlan.selectedDefaultKey);
         setConfirmedKeys(keys);
@@ -1725,6 +1805,7 @@ export default function App() {
     }
 
     const keys = plan.blocks.map((block) => block.key);
+    setGlobalPlan((previous) => mergeIntoGlobalPlan(previous, response));
     setConfirmedKeys(keys);
     setServerPhase('confirmed');
     persistConfirmation(keys);
@@ -1747,8 +1828,11 @@ export default function App() {
         mode={mode}
         profile={profile}
         pinnedIds={pinnedConversationIds}
+        taskCount={globalPlan.tasks.length}
+        unscheduledCount={globalPlan.unscheduled.length}
         onModeChange={handleModeChange}
         onNewChat={handleNewChat}
+        onOpenTaskList={() => setTaskListOpen(true)}
         onSelect={handleSelectConversation}
         onDeleteConversation={handleDeleteConversation}
         onTogglePin={handleTogglePin}
@@ -1796,7 +1880,7 @@ export default function App() {
                 onClick={() => setTaskListOpen(true)}
                 aria-label="查看任务列表"
               >
-                任务 ({plan.tasks.length})
+                任务 ({globalPlan.tasks.length})
               </Button>
             </div>
           )}
@@ -1957,7 +2041,7 @@ export default function App() {
               icon={<UnorderedListOutlined />}
               onClick={() => setTaskListOpen(true)}
             >
-              任务列表 ({plan.tasks.length})
+              任务列表 ({globalPlan.tasks.length})
             </Button>
             <Button
               icon={<ReloadOutlined />}
@@ -2104,8 +2188,14 @@ export default function App() {
           mode={mode}
           profile={profile}
           pinnedIds={pinnedConversationIds}
+          taskCount={globalPlan.tasks.length}
+          unscheduledCount={globalPlan.unscheduled.length}
           onModeChange={handleModeChange}
           onNewChat={handleNewChat}
+          onOpenTaskList={() => {
+            setTaskListOpen(true);
+            setMobileNavOpen(false);
+          }}
           onSelect={(conversation) => {
             handleSelectConversation(conversation);
             setMobileNavOpen(false);
@@ -2126,9 +2216,9 @@ export default function App() {
       <TaskListDrawer
         open={taskListOpen}
         onClose={() => setTaskListOpen(false)}
-        tasks={plan.tasks}
-        unscheduledTasks={plan.unscheduledTasks}
-        blocks={plan.blocks}
+        tasks={globalPlan.tasks}
+        unscheduledTasks={globalPlan.unscheduled}
+        blocks={globalPlanView.blocks}
         pending={pending}
         lastSyncedAt={lastSyncedAt}
         onLocateTask={handleLocateTask}

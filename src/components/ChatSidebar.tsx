@@ -6,6 +6,7 @@ import {
   PushpinFilled,
   PushpinOutlined,
   SettingOutlined,
+  UnorderedListOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import type { MockConversation } from '../data/mockData';
@@ -18,9 +19,12 @@ interface ChatSidebarProps {
   mode: PlanMode;
   profile: UserProfile;
   pinnedIds: string[];
+  taskCount: number;
+  unscheduledCount?: number;
   variant?: 'desktop' | 'mobile';
   onModeChange: (mode: PlanMode) => void;
   onNewChat: () => void;
+  onOpenTaskList: () => void;
   onSelect: (conversation: MockConversation) => void;
   onDeleteConversation?: (conversation: MockConversation) => void;
   onTogglePin: (conversation: MockConversation) => void;
@@ -112,9 +116,12 @@ export default function ChatSidebar({
   mode,
   profile,
   pinnedIds,
+  taskCount,
+  unscheduledCount = 0,
   variant = 'desktop',
   onModeChange,
   onNewChat,
+  onOpenTaskList,
   onSelect,
   onDeleteConversation,
   onTogglePin,
@@ -236,6 +243,19 @@ export default function ChatSidebar({
         onClick={onNewChat}
       >
         新建对话
+      </Button>
+
+      <Button
+        icon={<UnorderedListOutlined />}
+        className="sidebar-task-button"
+        onClick={onOpenTaskList}
+        aria-label={`任务清单，共 ${taskCount} 个任务`}
+      >
+        <span>任务清单</span>
+        <span className="sidebar-task-count">{taskCount}</span>
+        {unscheduledCount > 0 && (
+          <span className="sidebar-task-warn">{unscheduledCount} 未排</span>
+        )}
       </Button>
 
       {conversations.length === 0 ? (

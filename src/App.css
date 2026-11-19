@@ -5116,3 +5116,50 @@ body {
   box-shadow: none;
   color: #b7b1a3;
 }
+
+/* ---------------- sidebar task list entry ---------------- */
+.sidebar-task-button.ant-btn {
+  display: flex;
+  width: 100%;
+  height: 38px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  margin: -8px 0 16px;
+  padding: 0 10px;
+  border: 1px solid #cfded7;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  box-shadow: 0 2px 8px rgba(53, 93, 84, 0.06);
+}
+
+.sidebar-task-button.ant-btn:hover {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent-strong) !important;
+}
+
+.sidebar-task-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 9.5px;
+}
+
+.sidebar-task-warn {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #fbeeeb;
+  color: #a14a40;
+  font-size: 8.5px;
+  white-space: nowrap;
+}
