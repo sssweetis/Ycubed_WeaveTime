@@ -2,7 +2,7 @@
 import { Button, Input } from 'antd';
 import { ArrowUpOutlined, CompassOutlined } from '@ant-design/icons';
 import { samplePrompts } from '../data/mockData';
-import AttachmentButton from './AttachmentButton';
+import AttachmentButton, { AttachmentDropZone } from './AttachmentButton';
 
 interface WelcomeScreenProps {
   onSend: (text: string) => void;
@@ -43,49 +43,48 @@ export default function WelcomeScreen({
           安排你的日程？
         </h1>
 
-        <div className="welcome-composer" ref={composerRef}>
-          <Input.TextArea
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="把课程、DDL、会议直接告诉我…"
-            autoSize={{ minRows: 2, maxRows: 6 }}
-            onPressEnter={(event) => {
-              if (!event.shiftKey) {
-                event.preventDefault();
-                submit(draft);
-              }
-            }}
-            aria-label="输入你的日程需求"
-          />
-          <div className="welcome-compose-actions">
-            <span>Enter 发送 · Shift + Enter 换行</span>
-            <div className="welcome-compose-buttons">
-              <AttachmentButton
-                types={attachmentTypes}
-                maxBytes={attachmentMaxBytes}
-                className="welcome-attach-button"
-                onText={(text) => {
-                  setDraft((previous) =>
-                    [previous.trim(), text].filter(Boolean).join('\n\n'),
-                  );
-                  window.requestAnimationFrame(() => {
-                    composerRef.current
-                      ?.querySelector('textarea')
-                      ?.focus();
-                  });
-                }}
-              />
-              <Button
-                type="primary"
-                shape="circle"
-                icon={<ArrowUpOutlined />}
-                disabled={!draft.trim()}
-                onClick={() => submit(draft)}
-                aria-label="开始规划"
-              />
+        <AttachmentDropZone
+          types={attachmentTypes}
+          maxBytes={attachmentMaxBytes}
+          onText={(text) => {
+            setDraft((previous) =>
+              [previous.trim(), text].filter(Boolean).join('\n\n'),
+            );
+            window.requestAnimationFrame(() => {
+              composerRef.current?.querySelector('textarea')?.focus();
+            });
+          }}
+        >
+          <div className="welcome-composer" ref={composerRef}>
+            <Input.TextArea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="把课程、DDL、会议直接告诉我…"
+              autoSize={{ minRows: 2, maxRows: 6 }}
+              onPressEnter={(event) => {
+                if (!event.shiftKey) {
+                  event.preventDefault();
+                  submit(draft);
+                }
+              }}
+              aria-label="输入你的日程需求"
+            />
+            <div className="welcome-compose-actions">
+              <span>Enter 发送 · Shift + Enter 换行</span>
+              <div className="welcome-compose-buttons">
+                <AttachmentButton className="welcome-attach-button" />
+                <Button
+                  type="primary"
+                  shape="circle"
+                  icon={<ArrowUpOutlined />}
+                  disabled={!draft.trim()}
+                  onClick={() => submit(draft)}
+                  aria-label="开始规划"
+                />
+              </div>
             </div>
           </div>
-        </div>
+        </AttachmentDropZone>
 
         <div className="welcome-suggestions">
           <p>点一下示例，直接生成计划</p>

@@ -538,11 +538,67 @@ export async function deleteCalendarTask(
  * 后端只解析文本内容，不自动创建任务；解析结果由前端放入输入框，
  * 用户确认后再走正常的计划生成流程。
  */
-export async function parseAttachment(input: {
+export interface ParseAttachmentInput {
   filename: string;
   content?: string;
   content_base64?: string;
-}): Promise<ParsedAttachment> {
+}
+
+export interface ParseAttachmentHandlers {
+  /** 上传进度 0-100，用于展示“上传中”。 */
+  onProgress?: (percent: number) => void;
+  /** 请求体已发送完毕，开始等待后端解析。 */
+  onParsing?: () => void;
+}
+
+function attachmentErrorMessage(data: unknown): string {
+  if (isRecord(data)) {
+    if (isRecord(data.error) && typeof data.error.message === 'string') {
+      return data.error.message;
+    }
+    if (typeof data.message === 'string') {
+      return data.message;
+    }
+  }
+  return '';
+}
+
+function normalizeParsedAttachment(data: unknown): ParsedAttachment {
+  if (
+    !isRecord(data) ||
+    typeof data.text !== 'string' ||
+    typeof data.filename !== 'string'
+  ) {
+    throw new RealPlanApiError('附件解析返回的数据格式不正确。');
+  }
+  return {
+    filename: data.filename,
+    type: typeof data.type === 'string' ? data.type : '',
+    size: typeof data.size === 'number' ? data.size : 0,
+    parseStatus:
+      data.parse_status === 'parsed' ||
+      data.parse_status === 'metadata_only' ||
+      data.parse_status === 'no_text'
+        ? data.parse_status
+        : data.text
+          ? 'parsed'
+          : 'no_text',
+    chars: typeof data.chars === 'number' ? data.chars : data.text.length,
+    text: data.text,
+    preview:
+      typeof data.preview === 'string'
+        ? data.preview
+        : data.text.slice(0, 200),
+    message:
+      typeof data.message === 'string'
+        ? data.message
+        : '附件已解析，可编辑后发送',
+  };
+}
+
+export async function parseAttachment(
+  input: ParseAttachmentInput,
+): Promise<ParsedAttachment> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 15000);
 
@@ -560,14 +616,7 @@ export async function parseAttachment(input: {
     if (!response.ok) {
       let detail = '';
       try {
-        const data: unknown = await response.json();
-        if (isRecord(data)) {
-          if (isRecord(data.error) && typeof data.error.message === 'string') {
-            detail = data.error.message;
-          } else if (typeof data.message === 'string') {
-            detail = data.message;
-          }
-        }
+        detail = attachmentErrorMessage(await response.json());
       } catch {
         detail = '';
       }
@@ -577,38 +626,7 @@ export async function parseAttachment(input: {
       );
     }
 
-    const data: unknown = await response.json();
-    if (
-      !isRecord(data) ||
-      typeof data.text !== 'string' ||
-      typeof data.filename !== 'string'
-    ) {
-      throw new RealPlanApiError('附件解析返回的数据格式不正确。');
-    }
-    return {
-      filename: data.filename,
-      type: typeof data.type === 'string' ? data.type : '',
-      size: typeof data.size === 'number' ? data.size : 0,
-      parseStatus:
-        data.parse_status === 'parsed' ||
-        data.parse_status === 'metadata_only' ||
-        data.parse_status === 'no_text'
-          ? data.parse_status
-          : data.text
-            ? 'parsed'
-            : 'no_text',
-      chars:
-        typeof data.chars === 'number' ? data.chars : data.text.length,
-      text: data.text,
-      preview:
-        typeof data.preview === 'string'
-          ? data.preview
-          : data.text.slice(0, 200),
-      message:
-        typeof data.message === 'string'
-          ? data.message
-          : '附件已解析，可编辑后发送',
-    };
+    return normalizeParsedAttachment(await response.json());
   } catch (error) {
     if (error instanceof RealPlanApiError) {
       throw error;
@@ -622,4 +640,64 @@ export async function parseAttachment(input: {
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+/**
+ * 与 parseAttachment 相同的接口，改用 XMLHttpRequest 以获取真实上传进度，
+ * 并在请求体发送完毕后回调“解析中”状态。
+ */
+export function parseAttachmentWithProgress(
+  input: ParseAttachmentInput,
+  handlers: ParseAttachmentHandlers = {},
+): Promise<ParsedAttachment> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/attachments/parse');
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.timeout = 15000;
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        handlers.onProgress?.(
+          Math.min(99, Math.round((event.loaded / event.total) * 100)),
+        );
+      }
+    };
+    xhr.upload.onload = () => {
+      handlers.onParsing?.();
+    };
+
+    xhr.onload = () => {
+      let data: unknown;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        data = null;
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(
+          new RealPlanApiError(
+            attachmentErrorMessage(data) ||
+              `附件解析失败（HTTP ${xhr.status}）`,
+            xhr.status,
+          ),
+        );
+        return;
+      }
+      try {
+        resolve(normalizeParsedAttachment(data));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    xhr.onerror = () => {
+      reject(new RealPlanApiError('网络连接失败，请检查网络后重试。'));
+    };
+    xhr.ontimeout = () => {
+      reject(new RealPlanApiError('解析超时（15 秒），请稍后重试。'));
+    };
+
+    xhr.send(JSON.stringify(input));
+  });
 }

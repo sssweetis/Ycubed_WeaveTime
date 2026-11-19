@@ -11,7 +11,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import type { ChatMessage, ClarifyingQuestion, ConversationPhase } from '../types';
-import AttachmentButton from './AttachmentButton';
+import AttachmentButton, { AttachmentDropZone } from './AttachmentButton';
 
 export interface ChatPlanSummary {
   rangeLabel: string;
@@ -339,54 +339,56 @@ export default function ChatPanel({
       </div>
 
       <div className="chat-compose">
-        <div className="compose-box">
-          <Input.TextArea
-            ref={inputRef}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="例：周五交报告，大概 2 小时…"
-            autoSize={{ minRows: 1, maxRows: 4 }}
-            onPressEnter={(event) => {
-              if (!event.shiftKey) {
-                event.preventDefault();
-                submit();
-              }
-            }}
-            aria-label="输入你的日程需求"
-          />
-          <div className="compose-actions">
-            {!isReal && (
-              <Tooltip title="模拟一次网络错误">
-                <Button
-                  type="text"
-                  icon={<BugOutlined />}
-                  aria-label="模拟网络错误"
-                  onClick={() => onSend('模拟报错')}
-                  disabled={pending}
-                />
-              </Tooltip>
-            )}
-            <AttachmentButton
-              types={attachmentTypes}
-              maxBytes={attachmentMaxBytes}
-              disabled={pending}
-              onText={(text) => {
-                setDraft((previous) =>
-                  [previous.trim(), text].filter(Boolean).join('\n\n'),
-                );
-                focusComposer();
+        <AttachmentDropZone
+          types={attachmentTypes}
+          maxBytes={attachmentMaxBytes}
+          disabled={pending}
+          onText={(text) => {
+            setDraft((previous) =>
+              [previous.trim(), text].filter(Boolean).join('\n\n'),
+            );
+            focusComposer();
+          }}
+        >
+          <div className="compose-box">
+            <Input.TextArea
+              ref={inputRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="例：周五交报告，大概 2 小时…"
+              autoSize={{ minRows: 1, maxRows: 4 }}
+              onPressEnter={(event) => {
+                if (!event.shiftKey) {
+                  event.preventDefault();
+                  submit();
+                }
               }}
+              aria-label="输入你的日程需求"
             />
-            <Button
-              type="primary"
-              icon={<SendOutlined />}
-              onClick={submit}
-              disabled={!draft.trim() || pending}
-              loading={pending}
-              aria-label="发送"
-            />
+            <div className="compose-actions">
+              {!isReal && (
+                <Tooltip title="模拟一次网络错误">
+                  <Button
+                    type="text"
+                    icon={<BugOutlined />}
+                    aria-label="模拟网络错误"
+                    onClick={() => onSend('模拟报错')}
+                    disabled={pending}
+                  />
+                </Tooltip>
+              )}
+              <AttachmentButton />
+              <Button
+                type="primary"
+                icon={<SendOutlined />}
+                onClick={submit}
+                disabled={!draft.trim() || pending}
+                loading={pending}
+                aria-label="发送"
+              />
+            </div>
           </div>
-        </div>
+        </AttachmentDropZone>
         <p className="compose-hint">
           {isReal
             ? 'Enter 发送 · Shift + Enter 换行'
