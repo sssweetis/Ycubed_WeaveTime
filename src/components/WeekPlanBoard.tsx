@@ -265,7 +265,12 @@ export default function WeekPlanBoard({
             </Button>
           )}
           {onRegenerate && (
-            <Button size="small" onClick={onRegenerate}>
+            <Button
+              size="small"
+              loading={pending}
+              disabled={pending}
+              onClick={onRegenerate}
+            >
               重新生成
             </Button>
           )}

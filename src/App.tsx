@@ -791,6 +791,9 @@ export default function App() {
             ? '计划已重新生成，旧计划已被替换。'
             : '',
         );
+        if (options?.freshPlan) {
+          antdMessage.success('计划已重新生成');
+        }
       }
       setLastFailedText(null);
       setLastSyncedAt(hasClarify ? lastSyncedAt : Date.now());
@@ -822,6 +825,10 @@ export default function App() {
           ? error.message
           : '网络开小差了：请求没有成功，请稍后重试。';
       setLastFailedText(trimmed);
+      if (options?.freshPlan) {
+        antdMessage.error('重新生成失败，请重试');
+        setNotice('重新生成失败，请重试');
+      }
       // 错误态只展示错误本身，不保留上一轮追问。
       setResponse((previous) => ({
         ...previous,
