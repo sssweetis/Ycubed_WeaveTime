@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from weavetime.nlp import natural_language_to_contract, validate_natural_language
+from weavetime.nlp import analyze_message, natural_language_to_contract, validate_natural_language
 from weavetime.orchestrator import local_plan
 from weavetime.timeutil import TZ
 
@@ -32,11 +32,18 @@ class NaturalLanguageAdapterTest(unittest.TestCase):
         self.assertEqual(task["priority"], "high")
 
     def test_local_plan_accepts_message(self):
-        response = local_plan({"message": "11.21晚上7点去西安交通大学观光，预计2小时"})
+        target = (datetime.now(TZ) + timedelta(days=1)).date()
+        response = local_plan({"message": f"{target.month}.{target.day}晚上7点去西安交通大学观光，预计2小时"})
         self.assertEqual(response["mode"], "local")
         self.assertEqual(response["validation_result"]["status"], "pass")
-        self.assertEqual(response["schedule_draft"][0]["date"], "2026-11-21")
+        self.assertEqual(response["schedule_draft"][0]["date"], target.isoformat())
         self.assertEqual(response["schedule_draft"][0]["start_time"], "19:00")
+
+    def test_review_subject_keeps_context(self):
+        analysis = analyze_message("明天下午3点复习高数，预计1小时")
+        self.assertTrue(analysis.complete)
+        self.assertEqual(analysis.title, "复习高数")
+        self.assertEqual(analysis.duration_minutes, 60)
 
     def test_obvious_non_task_is_rejected(self):
         for text in ("1", "周五", "可以", "??"):
@@ -57,9 +64,11 @@ class NaturalLanguageAdapterTest(unittest.TestCase):
         self.assertIn("开会", payload["tasks"][0]["title"])
 
     def test_existing_tasks_are_merged(self):
-        first = local_plan({"message": "11.21晚上7点去西安交通大学观光，预计2小时"})
+        first_day = (datetime.now(TZ) + timedelta(days=1)).date()
+        second_day = first_day + timedelta(days=1)
+        first = local_plan({"message": f"{first_day.month}.{first_day.day}晚上7点去西安交通大学观光，预计2小时"})
         second = local_plan({
-            "message": "11.22上午9点开会，预计1小时",
+            "message": f"{second_day.month}.{second_day.day}上午9点开会，预计1小时",
             "existing_tasks": first["tasks"],
         })
         self.assertEqual(len(second["tasks"]), 2)

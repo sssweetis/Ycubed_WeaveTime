@@ -165,7 +165,10 @@ def _parse_title(text: str) -> str:
         return "虚构示例"
     keyword_match = re.search(r"西安交通大学观光|比赛材料|竞赛申报|实验报告|课程报告|会议|开会|报告|作业|复习|观光|旅行|项目|计划|活动", cleaned)
     if keyword_match:
-        return keyword_match.group(0)[:18]
+        keyword = keyword_match.group(0)
+        if keyword in ("复习", "学习") and len(cleaned) > len(keyword):
+            return cleaned[:18]
+        return keyword[:18]
     return cleaned[:18] or "安排任务"
 
 
