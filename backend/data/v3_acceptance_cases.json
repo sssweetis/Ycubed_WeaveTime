@@ -1,0 +1,364 @@
+{
+  "version": "3.0-draft",
+  "timezone": "Asia/Shanghai",
+  "notes": [
+    "所有相对日期均以服务端当前日期为基准。",
+    "written=false 表示当天日历任务数和计划版本均不得变化。",
+    "任何未通过项由对应 owner 继续修复并复测。"
+  ],
+  "cases": [
+    {
+      "id": "help_how_to_use",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "message": "这个系统怎么用",
+      "expect": {
+        "type": "clarification",
+        "intent": "HELP",
+        "written": false,
+        "task_count": 0,
+        "block_count": 0
+      }
+    },
+    {
+      "id": "invalid_number",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "message": "1",
+      "expect": {
+        "type": "clarification",
+        "written": false,
+        "task_count": 0,
+        "block_count": 0
+      }
+    },
+    {
+      "id": "weekday_only",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "message": "周五",
+      "expect": {
+        "type": "clarification",
+        "written": false,
+        "task_count": 0,
+        "block_count": 0
+      }
+    },
+    {
+      "id": "affirm_without_proposal",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "proposal": null
+      },
+      "message": "可以",
+      "expect": {
+        "type": "clarification",
+        "written": false,
+        "task_count": 0,
+        "block_count": 0
+      }
+    },
+    {
+      "id": "missing_duration",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "message": "安排周五报告",
+      "expect": {
+        "type": "clarification",
+        "missing_contains": ["duration"],
+        "written": false,
+        "task_count": 0,
+        "block_count": 0
+      }
+    },
+    {
+      "id": "multi_task",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "message": "先健身再训练，各1小时，明天晚上",
+      "expect": {
+        "type": "proposal",
+        "task_count": 2,
+        "titles_contain": ["健身", "训练"],
+        "duration_minutes": [60, 60],
+        "written": false,
+        "need_confirmation": true
+      }
+    },
+    {
+      "id": "update_by_natural_language",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "existing_task": {
+          "task_id": "T1",
+          "title": "复习",
+          "estimated_minutes": 120
+        }
+      },
+      "message": "把复习改到明天1小时",
+      "expect": {
+        "type": "proposal",
+        "operation": "update",
+        "target_task_id": "T1",
+        "estimated_minutes": 60,
+        "written": false,
+        "old_task_unchanged_before_confirm": true
+      }
+    },
+    {
+      "id": "twenty_hours_negotiation_or_clarification",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "message": "学习20小时怎么排",
+      "expect": {
+        "type_one_of": ["negotiation", "clarification"],
+        "engineering_error": false,
+        "written": false,
+        "task_count": 0
+      }
+    },
+    {
+      "id": "past_date_blocked",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "message": "2026-11-01 上午9点开会，预计1小时",
+      "expect": {
+        "type": "clarification",
+        "past_date_detected": true,
+        "written": false,
+        "task_count": 0,
+        "block_count": 0
+      }
+    },
+    {
+      "id": "delete_block_requires_scope_confirmation",
+      "priority": "P0",
+      "owner": "任俊瑶",
+      "setup": {
+        "existing_task": {
+          "task_id": "T1",
+          "title": "实验报告",
+          "estimated_minutes": 240,
+          "blocks": 3
+        }
+      },
+      "action": "点击某个时间段的删除按钮",
+      "expect": {
+        "confirmation_visible": true,
+        "choices_contain": ["只删除这个时间段", "删除整个任务"],
+        "adjust_estimate_option": true,
+        "written_before_confirmation": false
+      }
+    },
+    {
+      "id": "delete_one_block_keeps_task",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "existing_task": {
+          "task_id": "T1",
+          "title": "实验报告",
+          "estimated_minutes": 240,
+          "blocks": 3
+        }
+      },
+      "request": {
+        "delete_scope": "block",
+        "adjust_estimate": false
+      },
+      "expect": {
+        "task_retained": true,
+        "removed_block_count": 1,
+        "remaining_minutes": 150,
+        "plan_stale": true
+      }
+    },
+    {
+      "id": "delete_block_and_shrink_task",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "existing_task": {
+          "task_id": "T1",
+          "title": "实验报告",
+          "estimated_minutes": 240,
+          "blocks": 3
+        }
+      },
+      "request": {
+        "delete_scope": "block",
+        "adjust_estimate": true
+      },
+      "expect": {
+        "task_retained": true,
+        "removed_block_count": 1,
+        "estimated_minutes_after": 150,
+        "plan_stale": true
+      }
+    },
+    {
+      "id": "delete_entire_task",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "existing_task": {
+          "task_id": "T1",
+          "title": "实验报告",
+          "estimated_minutes": 240,
+          "blocks": 3
+        }
+      },
+      "request": {
+        "delete_scope": "task",
+        "adjust_estimate": false
+      },
+      "expect": {
+        "task_deleted": true,
+        "removed_block_count": 3,
+        "other_tasks_unchanged": true,
+        "plan_stale": true
+      }
+    },
+    {
+      "id": "cross_session_delete_forbidden",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "same_task_id_in_two_sessions": true
+      },
+      "request": {
+        "delete_scope": "task"
+      },
+      "expect": {
+        "status": 404,
+        "error_code_one_of": ["TASK_NOT_FOUND", "SESSION_NOT_FOUND"],
+        "other_session_task_unchanged": true
+      }
+    },
+    {
+      "id": "revise_latest_message",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "last_user_message": "明天下午3点复习高数，预计1小时",
+        "last_message_generated_tasks": ["T1"]
+      },
+      "action": "修改最后一条用户消息为“把复习改到后天1小时”",
+      "expect": {
+        "type_one_of": ["proposal", "clarification"],
+        "old_proposal_invalidated": true,
+        "written": false,
+        "old_unconfirmed_task_removed": true
+      }
+    },
+    {
+      "id": "revise_non_latest_message_rejected",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "has_later_messages": true
+      },
+      "action": "修改较早的用户消息",
+      "expect": {
+        "status": 409,
+        "error_code": "MESSAGE_NOT_LATEST"
+      }
+    },
+    {
+      "id": "session_delete_detach_tasks",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "session_has_confirmed_tasks": true
+      },
+      "request": {
+        "cascade": "detach"
+      },
+      "expect": {
+        "session_deleted": true,
+        "confirmed_tasks_retained": true
+      }
+    },
+    {
+      "id": "session_delete_with_tasks",
+      "priority": "P0",
+      "owner": "李丹阳",
+      "setup": {
+        "session_has_confirmed_tasks": true
+      },
+      "request": {
+        "cascade": "delete_tasks"
+      },
+      "expect": {
+        "session_deleted": true,
+        "confirmed_tasks_deleted": true,
+        "requires_second_confirmation": true
+      }
+    },
+    {
+      "id": "document_no_duration",
+      "priority": "P0",
+      "owner": "李丹阳/任俊瑶",
+      "file": "docs/fixtures/document-extraction/case-04-social-practice-no-duration.pdf",
+      "expect": {
+        "candidate_count": 1,
+        "estimated_minutes": null,
+        "missing_contains": ["duration"],
+        "written": false,
+        "requires_confirmation": true
+      }
+    },
+    {
+      "id": "document_ocr_required",
+      "priority": "P0",
+      "owner": "李丹阳/任俊瑶",
+      "file": "docs/fixtures/document-extraction/case-03-scanned-competition-notice.png",
+      "expect": {
+        "parse_status_one_of": ["ocr_required", "parsed"],
+        "if_ocr_unavailable_then_message_visible": true,
+        "written": false
+      }
+    },
+    {
+      "id": "mobile_view_and_return",
+      "priority": "P0",
+      "owner": "任俊瑶",
+      "viewport": "390x844",
+      "action": "点击查看方案后返回聊天",
+      "expect": {
+        "button_not_overlapping": true,
+        "input_visible": true,
+        "draft_preserved": true
+      }
+    },
+    {
+      "id": "locate_task_to_calendar",
+      "priority": "P0",
+      "owner": "任俊瑶",
+      "setup": {
+        "existing_task_with_block": true
+      },
+      "action": "点击任务清单中的定位到日历",
+      "expect": {
+        "week_switched": true,
+        "target_block_highlighted": true,
+        "scroll_position_matches": true
+      }
+    },
+    {
+      "id": "plan_stale_warning_dismiss",
+      "priority": "P1",
+      "owner": "任俊瑶",
+      "setup": {
+        "plan_stale": true
+      },
+      "action": "点击黄色警告的关闭按钮",
+      "expect": {
+        "warning_hidden": true,
+        "plan_stale_state_unchanged": true
+      }
+    }
+  ]
+}

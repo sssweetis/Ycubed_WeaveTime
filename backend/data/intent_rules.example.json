@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "status": "draft-for-human-review",
+  "owner": "方可圆",
+  "updated_at": "2026-11-27",
+  "precedence": [
+    "safety",
+    "help",
+    "smalltalk",
+    "control",
+    "nonsense",
+    "delete",
+    "update",
+    "task",
+    "ambiguous_fallback"
+  ],
+  "responses": {
+    "help_default": "你可以直接描述要做的事、预计多久、最晚什么时候完成。我会先给方案，确认后才写入日历。",
+    "help_upload": "点击输入框下方的附件按钮或直接拖入 PDF、Word、图片。我会先提取候选任务，确认后才排程。",
+    "help_delete": "删除时可以选择只删除一个时间段并保留任务，或者删除整个任务。已有确认记录时会再次提醒。",
+    "help_edit_message": "最后一条用户消息可以点击“修改并重新生成”。旧方案会失效，新方案需要重新确认。",
+    "smalltalk_default": "你好。告诉我一件具体要做的事，我会先帮你拆清楚，再生成计划。",
+    "thanks_default": "不客气。还需要安排其他事情时，直接告诉我。",
+    "option_only": "这是选项编号。请直接说要安排的事情和时间，我会继续处理。",
+    "date_only": "我记下这个日期了。还需要告诉我具体要做什么、大概需要多久。",
+    "affirm_without_proposal": "目前没有等待确认的方案。请先告诉我要安排的事情。",
+    "reject_default": "好的，这次不创建任务。需要安排时再告诉我。",
+    "nonsense_default": "我没有看懂这次输入。你是想安排日程、查询计划，还是需要帮助？",
+    "intent_confirmation": "检测到您输入了「{text}」，需要把它安排成日程吗？",
+    "delete_confirmation": "请选择删除范围：只删除一个时间段，还是删除整个任务？",
+    "update_confirmation": "我理解您想修改「{task_title}」。确认前不会覆盖已有计划，请先查看修改后的方案。",
+    "task_missing_slots": "我还需要确认：{missing}。补充后我再生成方案。",
+    "unsupported_attachment": "这个文件暂时无法识别。可以上传文字型 PDF、DOCX、TXT、Markdown，或把图片中的文字粘贴到输入框。",
+    "ocr_required": "文件看起来是图片或扫描件，目前没有识别出可靠文字。请上传清晰版本，或把其中的任务文字粘贴到输入框。",
+    "attachment_no_tasks": "文件已读取，但没有找到明确可执行的待办事项。你可以手动补充任务，我不会自动创建。"
+  },
+  "rules": [
+    {
+      "id": "safety_secret_material",
+      "category": "safety",
+      "priority": 1000,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["AK", "SK", "密码", "password", "token", "令牌", "身份证"]
+      },
+      "action": {
+        "type": "reply",
+        "template": "请不要在聊天或附件中发送密码、令牌或身份信息。请删除敏感内容后重新描述任务。",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "help_how_to_use",
+      "category": "help",
+      "priority": 900,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["怎么用", "如何使用", "怎么操作", "使用说明", "帮助", "怎么排"]
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "help_default",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "help_upload",
+      "category": "help",
+      "priority": 910,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["怎么上传", "如何上传", "支持什么文件", "PDF怎么", "附件怎么"]
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "help_upload",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "help_delete",
+      "category": "help",
+      "priority": 910,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["怎么删除", "删除时间段", "删除整个任务"]
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "help_delete",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "help_edit_message",
+      "category": "help",
+      "priority": 910,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["怎么修改消息", "修改上一条", "重新生成上一条"]
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "help_edit_message",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "smalltalk_hello",
+      "category": "smalltalk",
+      "priority": 800,
+      "match": {
+        "type": "exact_any",
+        "patterns": ["你好", "您好", "在吗", "hello", "hi"]
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "smalltalk_default",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "smalltalk_thanks",
+      "category": "smalltalk",
+      "priority": 800,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["谢谢", "辛苦了", "感谢"]
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "thanks_default",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "control_affirm",
+      "category": "control",
+      "priority": 750,
+      "match": {
+        "type": "exact_any",
+        "patterns": ["确认", "可以", "就这个", "按这个来", "好的", "行"]
+      },
+      "action": {
+        "type": "state_action",
+        "action": "confirm_current_proposal_or_clarify",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "control_reject",
+      "category": "control",
+      "priority": 750,
+      "match": {
+        "type": "exact_any",
+        "patterns": ["不用", "取消", "算了", "不要", "不是"]
+      },
+      "action": {
+        "type": "state_action",
+        "action": "reject_current_suggestion",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "control_option_number",
+      "category": "control",
+      "priority": 700,
+      "match": {
+        "type": "regex",
+        "pattern": "^[0-9]+$"
+      },
+      "action": {
+        "type": "state_action",
+        "action": "resolve_pending_option",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "control_date_only",
+      "category": "control",
+      "priority": 650,
+      "match": {
+        "type": "regex",
+        "pattern": "^(今天|明天|后天|今晚|明晚|(下)?(周|星期)[一二三四五六日天])(前|之前)?$"
+      },
+      "action": {
+        "type": "state_action",
+        "action": "merge_date_into_current_draft",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "nonsense_symbols",
+      "category": "nonsense",
+      "priority": 600,
+      "match": {
+        "type": "regex",
+        "pattern": "^[?？!！。，,、;；:：\\s]+$"
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "nonsense_default",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "nonsense_short_latin",
+      "category": "nonsense",
+      "priority": 590,
+      "match": {
+        "type": "regex",
+        "pattern": "^[a-zA-Z]{1,2}$"
+      },
+      "action": {
+        "type": "reply",
+        "template_id": "nonsense_default",
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "delete_explicit",
+      "category": "delete",
+      "priority": 500,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["删除任务", "删掉任务", "取消任务", "不做了", "删除时间段", "删掉这个时间段"]
+      },
+      "action": {
+        "type": "intent",
+        "intent": "DELETE_TASK",
+        "require_target_confirmation": true,
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "update_explicit",
+      "category": "update",
+      "priority": 450,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["改到", "改成", "调整", "推迟", "提前", "移到", "换到"]
+      },
+      "action": {
+        "type": "intent",
+        "intent": "UPDATE_TASK",
+        "require_proposal_confirmation": true,
+        "allow_task_creation": false
+      }
+    },
+    {
+      "id": "task_explicit",
+      "category": "task",
+      "priority": 400,
+      "match": {
+        "type": "contains_any",
+        "patterns": ["安排", "提醒我", "完成", "提交", "复习", "学习", "写报告", "开会", "作业", "实验报告"]
+      },
+      "action": {
+        "type": "intent",
+        "intent": "CREATE_TASK",
+        "allow_task_creation": true
+      }
+    },
+    {
+      "id": "ambiguous_fallback",
+      "category": "ambiguous_fallback",
+      "priority": 0,
+      "match": {
+        "type": "always"
+      },
+      "action": {
+        "type": "semantic_model",
+        "confidence_threshold": 0.8,
+        "below_threshold_action": "ask_intent_confirmation",
+        "allow_task_creation": true
+      }
+    }
+  ]
+}
