@@ -24,6 +24,8 @@ interface WeekPlanBoardProps {
   jumpDate?: string | null;
   jumpKey?: string | null;
   jumpNonce?: number;
+  emptyTitle?: string;
+  emptyDescription?: string;
   onSelect: (block: PlanBlockView) => void;
   onAddTask: () => void;
   onToggleComplete: (block: PlanBlockView) => void;
@@ -94,6 +96,8 @@ export default function WeekPlanBoard({
   jumpDate = null,
   jumpKey = null,
   jumpNonce = 0,
+  emptyTitle = '还没有生成计划',
+  emptyDescription = '在对话里描述你的安排，计划会自动出现在这里；也可以先手动新增一个任务。',
   onSelect,
   onAddTask,
   onToggleComplete,
@@ -116,17 +120,37 @@ export default function WeekPlanBoard({
   );
 
   useEffect(() => {
+    if (!jumpDate) {
+      return;
+    }
+    // 定位前先切到任务所在周，确保目标块会被渲染出来。
+    const timer = window.setTimeout(
+      () => setWeekStart(addDays(jumpDate, -3)),
+      0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [jumpDate, jumpNonce]);
+
+  useEffect(() => {
     if (!jumpKey) {
       return;
     }
-    const timer = window.setTimeout(() => {
+    const scrollToTarget = () => {
       const node = document.querySelector(
         `[data-block-key="${jumpKey}"]`,
       ) as HTMLElement | null;
-      node?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [jumpKey, jumpNonce]);
+      node?.scrollIntoView({
+        block: 'center',
+        inline: 'center',
+        behavior: 'smooth',
+      });
+    };
+    // Drawer 打开动画结束后再滚动一次，避免首次查询时目标块还未挂载。
+    const timers = [120, 360, 700].map((delay) =>
+      window.setTimeout(scrollToTarget, delay),
+    );
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [jumpKey, jumpNonce, weekStart]);
 
   const weekDays: PlanDayView[] = Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekStart, index);
@@ -282,8 +306,8 @@ export default function WeekPlanBoard({
           <span className="week-empty-icon" aria-hidden="true">
             <CheckCircleOutlined />
           </span>
-          <h3>还没有生成计划</h3>
-          <p>在对话里描述你的安排，计划会自动出现在这里；也可以先手动新增一个任务。</p>
+          <h3>{emptyTitle}</h3>
+          <p>{emptyDescription}</p>
           <Button type="primary" icon={<PlusOutlined />} onClick={onAddTask}>
             新增任务
           </Button>

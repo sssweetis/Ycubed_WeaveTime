@@ -147,7 +147,19 @@ def handle_chat_regenerate(body: dict) -> tuple[int, dict]:
     week = body.get("week_start")
     if week is not None and not isinstance(week, str):
         raise ContractError("week_start 必须是字符串或省略", "$.week_start")
-    return 200, regenerate_proposal(session_id, mode=mode, text=text, week_start=week)
+    tasks = body.get("tasks")
+    if tasks is not None:
+        if not isinstance(tasks, list) or any(
+            not isinstance(item, dict) for item in tasks
+        ):
+            raise ContractError("tasks 必须是对象数组或省略", "$.tasks")
+    return 200, regenerate_proposal(
+        session_id,
+        mode=mode,
+        text=text,
+        week_start=week,
+        tasks=tasks,
+    )
 
 
 ATTACHMENT_LIMITS = {
@@ -565,8 +577,27 @@ def handle_task_delete(path: str, query: dict) -> tuple[int, dict]:
     task_id = path.rsplit("/", 1)[-1]
     if not task_id:
         raise ContractError("缺少 task_id", "$.task_id")
-    store.delete_task(_week_from(query), task_id)
-    return 200, {"deleted": True, "task_id": task_id}
+    week = _week_from(query)
+    removed = False
+    try:
+        store.delete_task(week, task_id)
+        removed = True
+    except StoreError as exc:
+        if exc.status != 404:
+            raise
+        # 前端可能把任务所在周传错；兜底在所有周中查找并删除。
+        removed = store.delete_task_anywhere(task_id)
+
+    # 同步清理所有会话里的同一任务，避免重新生成时复活已删除的任务。
+    purged = sessions.purge_task(task_id)
+    if not removed and purged == 0:
+        raise StoreError(f"没有 task_id={task_id} 的任务", "NOT_FOUND", 404)
+    return 200, {
+        "success": True,
+        "deleted": True,
+        "task_id": task_id,
+        "purged_sessions": purged,
+    }
 
 
 def handle_plan_get(query: dict) -> tuple[int, dict]:

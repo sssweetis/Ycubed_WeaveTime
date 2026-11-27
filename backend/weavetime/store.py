@@ -319,6 +319,25 @@ def delete_task(week_start: str | None, task_id: str) -> bool:
         return True
 
 
+def delete_task_anywhere(task_id: str) -> bool:
+    """在所有周里删除任务，兼容前端传错 week_start 的情况。"""
+    with _LOCK:
+        data = _read(_path())
+        removed = False
+        for week in data.get("weeks", {}).values():
+            tasks = week.get("tasks") or []
+            kept = [t for t in tasks if t.get("task_id") != task_id]
+            if len(kept) == len(tasks):
+                continue
+            week["tasks"] = kept
+            removed = True
+            if week.get("plan") or week.get("session_plans"):
+                _mark_stale(week)
+        if removed:
+            _write(_path(), data)
+        return removed
+
+
 def merge_tasks(week_start: str | None, task_ids: list[str], title: str | None = None) -> dict:
     ids = [str(x) for x in task_ids]
     if len(ids) < 2:

@@ -394,11 +394,13 @@ def regenerate_proposal(
     text: str | None = None,
     week_start: str | None = None,
     now: datetime | None = None,
+    tasks: list[dict] | None = None,
 ) -> dict:
     """重新生成：复用当前会话任务，返回新的 proposal，不新增任务。
 
     mode=reschedule：只重排当前任务；
     mode=reask：用新文本更新当前任务后再重排（用于“重新询问”）。
+    tasks：前端传入的最新任务列表；传入时以它为准，过滤已删除任务。
     """
     now = (now or datetime.now(TZ)).astimezone(TZ)
     if mode not in ("reschedule", "reask"):
@@ -406,6 +408,10 @@ def regenerate_proposal(
     session = sessions.get(session_id)
     if session is None:
         raise ChatFlowError("会话不存在或已过期", "SESSION_NOT_FOUND", 404)
+    if tasks is not None:
+        session["tasks"] = deepcopy(tasks)
+        session["proposal"] = None
+        sessions.save(session, now)
     analysis = MessageAnalysis(intent="task", text=text or "重新生成", note="regenerate")
     if mode == "reask":
         if not isinstance(text, str) or not text.strip():

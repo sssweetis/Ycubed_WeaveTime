@@ -168,6 +168,65 @@ def reset() -> None:
         _write(_path(), _empty())
 
 
+def purge_task(task_id: str, now: datetime | None = None) -> int:
+    """从所有会话的草稿、提案中移除指定任务。
+
+    删除日历任务后调用，避免旧会话再次生成方案时把已删除任务带回。
+    返回被清理的会话数量。
+    """
+    if not task_id:
+        return 0
+    now = now or datetime.now(TZ)
+    with _LOCK:
+        data = _read(_path())
+        changed = 0
+        for session in data["sessions"].values():
+            touched = False
+            tasks = session.get("tasks")
+            if isinstance(tasks, list):
+                kept = [
+                    task
+                    for task in tasks
+                    if str(task.get("task_id")) != task_id
+                ]
+                if len(kept) != len(tasks):
+                    session["tasks"] = kept
+                    touched = True
+
+            proposal = session.get("proposal")
+            if isinstance(proposal, dict):
+                proposal_tasks = proposal.get("tasks")
+                if isinstance(proposal_tasks, list):
+                    kept = [
+                        task
+                        for task in proposal_tasks
+                        if str(task.get("task_id")) != task_id
+                    ]
+                    if len(kept) != len(proposal_tasks):
+                        proposal["tasks"] = kept
+                        blocks = proposal.get("schedule_draft")
+                        if isinstance(blocks, list):
+                            proposal["schedule_draft"] = [
+                                block
+                                for block in blocks
+                                if str(block.get("task_id")) != task_id
+                            ]
+                        touched = True
+                if not proposal.get("tasks") and not proposal.get(
+                    "schedule_draft"
+                ):
+                    session["proposal"] = None
+                    touched = True
+
+            if touched:
+                session["updated_at"] = iso(now)
+                changed += 1
+
+        if changed:
+            _write(_path(), data)
+        return changed
+
+
 def info() -> dict:
     path = _path()
     with _LOCK:
