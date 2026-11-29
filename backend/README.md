@@ -14,7 +14,7 @@ cd backend
 # 1) 跑全部测试样例，看摘要
 python -m weavetime.cli data/cases.json
 
-# 2) 跑单元测试（266 个）
+# 2) 跑单元测试（267 个）
 python -m unittest discover -s tests -t .
 
 # 3) 稳定性检查：每个样例跑 3 次，比对指纹
@@ -59,7 +59,7 @@ backend/
 ├── tools/smoke_chat.py    对话/排程 smoke test（队长 7 条清单）
 ├── tools/import_corpus.py  官方语料导入（强制来源/更新时间）
 ├── tools/knowledge_audit.py 语料核验审计（未核验退出码 1）
-├── tests/              266 个单元测试 + 黄金快照
+├── tests/              267 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 

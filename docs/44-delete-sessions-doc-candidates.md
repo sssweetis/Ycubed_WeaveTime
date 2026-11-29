@@ -118,7 +118,7 @@ DELETE /api/calendar/tasks/{task_id}?session_id=s_xxx&confirmed=true&plan_versio
 ```bash
 cd backend
 python -m unittest discover -s tests -t .
-# Ran 266 tests ... OK
+# Ran 267 tests ... OK
 python tools/smoke_chat.py
 # 24/24 passed
 ```
