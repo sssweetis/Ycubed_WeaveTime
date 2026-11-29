@@ -1,6 +1,6 @@
 # 最终回归报告
 
-> 时间：2026-11-27 18:24　分支：`feat/backend-delete-doc-extraction`　commit：`dd925ccf43cb3ba58944e1c302f2d9edcc700006`
+> 时间：2026-11-29 21:10　分支：`feat/backend-delete-doc-extraction`　commit：`b07f1a28b8aef30f66388571e1ac347b11b53800`
 > 工作区：干净
 > 结论：**全部通过**
 
@@ -8,7 +8,7 @@
 
 | 检查 | 结果 | 说明 | 原始日志 |
 |---|---|---|---|
-| 后端单元测试 | PASS | 266 个用例 | `backend-tests.log` |
+| 后端单元测试 | PASS | 267 个用例 | `backend-tests.log` |
 | 桥单元测试 | PASS | 10 个用例 | `bridge-tests.log` |
 | 本地全链路 | PASS | 13 项通过 / 0 项失败 | `local-e2e.log` |
 | 边界场景 | PASS | 20/20 通过 | `boundary.log` |
@@ -17,10 +17,10 @@
 
 ## 冻结记录（候选）
 
-- 代码提交：`dd925ccf43cb3ba58944e1c302f2d9edcc700006`
-- 后端测试：266 个用例
+- 代码提交：`b07f1a28b8aef30f66388571e1ac347b11b53800`
+- 后端测试：267 个用例
 - 桥测试：10 个用例
-- 备份包：`dist/regression-20261127-dd925cc.tar.gz`
+- 备份包：`dist/regression-20261129-b07f1a2.tar.gz`
 
 > 11/15 功能冻结时只需重新运行本脚本，用新的 commit 覆盖此记录；不再新增功能。
 
