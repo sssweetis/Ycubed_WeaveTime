@@ -203,7 +203,7 @@ class TestAttachments(Base):
             handle_attachment_parse({"filename": "a.txt"})
 
 
-def test_docx_table_does_not_leak_xml(self):
+    def test_docx_table_does_not_leak_xml(self):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
             archive.writestr(
@@ -224,7 +224,7 @@ def test_docx_table_does_not_leak_xml(self):
         self.assertNotIn("<w:", payload["text"])
 
 
-def test_docx_table_candidate_keeps_row_fields(self):
+    def test_docx_table_candidate_keeps_row_fields(self):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
             archive.writestr(
@@ -246,6 +246,39 @@ def test_docx_table_candidate_keeps_row_fields(self):
         self.assertEqual(candidate["title"], "实验报告")
         self.assertEqual(candidate["resolved_deadline"], "2026-12-08T23:59:00+08:00")
         self.assertEqual(candidate["estimated_minutes"], 240)
+
+
+    def test_numbered_text_tasks_get_clean_titles(self):
+        text = (
+            "课程作业通知\n"
+            "1. 第三章习题：请在11月28日23:59前提交，预计需要2小时。\n"
+            "2. 英语听力训练：请在12月1日前完成，预计1小时。\n"
+            "请同学们按时完成。"
+        )
+        status, payload = handle_attachment_parse({"filename": "通知.txt", "content": text})
+        self.assertEqual(status, 200)
+        self.assertEqual([item["title"] for item in payload["candidates"]], ["第三章习题", "英语听力训练"])
+        self.assertEqual(payload["candidates"][0]["resolved_deadline"], "2026-11-28T23:59:00+08:00")
+
+    def test_metadata_row_is_not_task(self):
+        status, payload = handle_attachment_parse(
+            {"filename": "通知.txt", "content": "提交方式：课程平台。"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["candidates"], [])
+
+    def test_relative_document_deadline_uses_document_date(self):
+        status, payload = handle_attachment_parse(
+            {
+                "filename": "项目通知.txt",
+                "content": "请在下周五前提交创新项目中期报告，预计需要3小时。",
+                "document_date": "2026-11-20",
+            }
+        )
+        self.assertEqual(status, 200)
+        candidate = payload["candidates"][0]
+        self.assertEqual(candidate["title"], "创新项目中期报告")
+        self.assertEqual(candidate["resolved_deadline"], "2026-11-27T23:59:00+08:00")
 
 
 class TestReschedule(Base):

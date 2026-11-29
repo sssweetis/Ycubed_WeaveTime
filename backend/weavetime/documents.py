@@ -14,13 +14,14 @@ from .nlp import analyze_message, _parse_duration_exact
 from .timeutil import TZ
 
 TASK_WORDS = re.compile(
-    r"提交|完成|交(?:作业|报告|材料|论文)|报名|考试|会议|开会|作业|实验报告|课程论文|答辩|DDL|deadline",
+    r"提交|上传|完成|交(?:作业|报告|材料|论文)|报名|考试|会议|开会|作业|实验报告|课程论文|答辩|视频|DDL|deadline",
     re.I,
 )
 HEADER_ROW = re.compile(
     r"^(?:考核项|提交内容|任务|事项)\s*\|\s*(?:截止时间|截止日期|日期)",
     re.I,
 )
+LIST_PREFIX = re.compile(r"^\s*(?:\d+[.、)]|[一二三四五六七八九十]+[.、)])\s*")
 DEADLINE_EXPRESSION = re.compile(
     r"20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}|\d{1,2}\s*月\s*\d{1,2}\s*[日号]?|"
     r"今天|明天|后天|(?:下)?(?:周|星期)[一二三四五六日天]"
@@ -110,8 +111,11 @@ def extract_candidates(
 
     candidates: list[dict] = []
     seen: set[str] = set()
-    for sentence in _sentences(text):
+    for raw_sentence in _sentences(text):
+        sentence = LIST_PREFIX.sub("", raw_sentence).strip()
         if HEADER_ROW.search(sentence):
+            continue
+        if re.match(r"^(?:提交方式|提交地点|提交平台|提交时间|发布日期|截止时间|考核项|说明|地点|备注)[：:]", sentence):
             continue
         if "按截止时间完成" in sentence and not re.search(
             r"提交|交(?:作业|报告|材料|论文)|报名|考试|作业|实验报告|答辩",
@@ -121,9 +125,43 @@ def extract_candidates(
         if not TASK_WORDS.search(sentence):
             continue
 
+        duration = _parse_duration_exact(sentence)
+        has_deadline_expression = bool(DEADLINE_EXPRESSION.search(sentence))
+        if "每周" in sentence or "每月" in sentence:
+            has_deadline_expression = False
+        has_action = bool(
+            re.search(
+                r"提交|上传|完成|报名|考试|答辩|开会|会议|作业|实验报告|课程论文|每周",
+                sentence,
+            )
+        )
+        if not has_deadline_expression and duration is None and not has_action:
+            continue
+        if (
+            not has_deadline_expression
+            and duration is None
+            and re.search(r"(通知|大纲|纪要|说明|安排)$", sentence)
+        ):
+            continue
+        if (
+            not has_deadline_expression
+            and duration is None
+            and re.match(r"^请(?:同学们|大家|各)", sentence)
+        ):
+            continue
+
         cells = [part.strip() for part in sentence.split("|")] if "|" in sentence else []
+        title = cells[0] if cells and cells[0] else ""
+        submit_match = re.search(r"(?:提交|上传|报名)\s*([^，。；;\n]{2,30})", sentence)
+        if not title and submit_match:
+            title = submit_match.group(1).strip()
+        if not title and re.search(r"：|:(?!\d)", sentence):
+            prefix = re.split(r"：|:(?!\d)", sentence, maxsplit=1)[0].strip()
+            if prefix and not re.search(r"(通知|大纲|纪要|说明|安排)$", prefix):
+                title = prefix
         analysis = analyze_message(sentence, now=now)
-        title = cells[0] if cells and cells[0] else (analysis.title or "").strip()
+        if not title:
+            title = (analysis.title or "").strip()
         if not title:
             cleaned = re.sub(r"^(请|关于|通知|各位|同学)[：:\s]*", "", sentence)
             analysis = analyze_message(cleaned, now=now)
@@ -132,10 +170,6 @@ def extract_candidates(
             continue
         seen.add(title)
 
-        duration = _parse_duration_exact(sentence)
-        has_deadline_expression = bool(DEADLINE_EXPRESSION.search(sentence))
-        if "每周" in sentence or "每月" in sentence:
-            has_deadline_expression = False
         deadline = _explicit_deadline(sentence, now)
         if not deadline and has_deadline_expression:
             deadline = analysis.deadline if analysis.deadline else None
@@ -150,12 +184,12 @@ def extract_candidates(
             {
                 "candidate_id": f"c{len(candidates) + 1}",
                 "title": title,
-                "deadline_text": sentence,
+                "deadline_text": raw_sentence,
                 "resolved_deadline": deadline,
                 "estimated_minutes": duration,
                 "confidence": confidence,
                 "source_page": 1,
-                "source_quote": sentence[:300],
+                "source_quote": raw_sentence[:300],
                 "missing": missing,
             }
         )
