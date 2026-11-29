@@ -516,10 +516,17 @@ export async function updateCalendarTask(
 export async function deleteCalendarTask(
   taskId: string,
   weekStart?: string,
+  sessionId?: string,
 ): Promise<void> {
-  const query = weekStart
-    ? `?week_start=${encodeURIComponent(weekStart)}`
-    : '';
+  const params = new URLSearchParams();
+  if (weekStart) {
+    params.set('week_start', weekStart);
+  }
+  if (sessionId) {
+    params.set('session_id', sessionId);
+  }
+  params.set('confirmed', 'true');
+  const query = `?${params.toString()}`;
   const response = await fetch(
     `/api/calendar/tasks/${encodeURIComponent(taskId)}${query}`,
     {

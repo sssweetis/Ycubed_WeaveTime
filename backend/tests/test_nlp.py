@@ -75,6 +75,15 @@ class NaturalLanguageAdapterTest(unittest.TestCase):
         self.assertEqual({task["task_id"] for task in second["tasks"]}, {"T1", "T2"})
         self.assertEqual(len(second["schedule_draft"]), 2)
 
+    def test_intent_rules_intercept_and_preserve_title(self):
+        from weavetime.nlp import analyze_message, classify_intent
+
+        self.assertEqual(classify_intent("谢谢"), "chitchat")
+        self.assertEqual(classify_intent("???"), "garbage")
+        analysis = analyze_message("周五前复习高数，2小时", now=NOW)
+        self.assertEqual(analysis.title, "复习高数")
+        self.assertIn("复习高数", analysis.title)
+
 
 if __name__ == "__main__":
     unittest.main()

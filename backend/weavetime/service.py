@@ -29,9 +29,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import sessions, store
+from .sessions import SessionError
 from .models import SCHEMA_VERSION, TOOL_VERSION, ScheduleRequest, SchemaError
 from .adapter import ContractError, validate_contract
 from .chat_flow import ChatFlowError, PROPOSAL_TYPES, chat_turn, confirm_proposal, regenerate_proposal
+from .documents import extract_candidates
 from .knowledge import search as knowledge_search, stats as knowledge_stats
 from .orchestrator import current_mode, local_plan, plan_from_contract
 from .scheduler import schedule
@@ -118,7 +120,12 @@ def handle_chat(body: dict) -> tuple[int, dict]:
     week = body.get("week_start")
     if week is not None and not isinstance(week, str):
         raise ContractError("week_start 必须是字符串或省略", "$.week_start")
-    return 200, chat_turn(text, session_id=session_id, week_start=week)
+    session_version = body.get("session_version")
+    if session_version is not None and (
+        isinstance(session_version, bool) or not isinstance(session_version, int)
+    ):
+        raise ContractError("session_version 必须是整数", "$.session_version")
+    return 200, chat_turn(text, session_id=session_id, week_start=week, session_version=session_version)
 
 
 def handle_chat_confirm(body: dict) -> tuple[int, dict]:
@@ -131,7 +138,14 @@ def handle_chat_confirm(body: dict) -> tuple[int, dict]:
     version = body.get("version")
     if isinstance(version, bool) or not isinstance(version, int):
         raise ContractError("version 必须是整数", "$.version")
-    return 200, confirm_proposal(session_id, proposal_id, version)
+    session_version = body.get("session_version")
+    if session_version is not None and (
+        isinstance(session_version, bool) or not isinstance(session_version, int)
+    ):
+        raise ContractError("session_version 必须是整数", "$.session_version")
+    return 200, confirm_proposal(
+        session_id, proposal_id, version, session_version=session_version
+    )
 
 
 def handle_chat_regenerate(body: dict) -> tuple[int, dict]:
@@ -147,7 +161,146 @@ def handle_chat_regenerate(body: dict) -> tuple[int, dict]:
     week = body.get("week_start")
     if week is not None and not isinstance(week, str):
         raise ContractError("week_start 必须是字符串或省略", "$.week_start")
-    return 200, regenerate_proposal(session_id, mode=mode, text=text, week_start=week)
+    session_version = body.get("session_version")
+    if session_version is not None and (
+        isinstance(session_version, bool) or not isinstance(session_version, int)
+    ):
+        raise ContractError("session_version 必须是整数", "$.session_version")
+    return 200, regenerate_proposal(
+        session_id, mode=mode, text=text, week_start=week, session_version=session_version
+    )
+
+
+def handle_sessions_get(query: dict) -> tuple[int, dict]:
+    return 200, {"sessions": sessions.list_sessions()}
+
+
+def handle_session_patch(path: str, body: dict) -> tuple[int, dict]:
+    session_id = path.rsplit("/", 1)[-1]
+    if not session_id:
+        raise ContractError("缺少 session_id", "$.session_id")
+    pinned = body.get("pinned")
+    if not isinstance(pinned, bool):
+        raise ContractError("pinned 必须是布尔值", "$.pinned")
+    version = body.get("session_version")
+    if version is not None and (isinstance(version, bool) or not isinstance(version, int)):
+        raise ContractError("session_version 必须是整数", "$.session_version")
+    return 200, sessions.set_pinned(session_id, pinned, expected_version=version)
+
+
+def handle_session_delete(path: str, query: dict) -> tuple[int, dict]:
+    session_id = path.rsplit("/", 1)[-1]
+    if not session_id:
+        raise ContractError("缺少 session_id", "$.session_id")
+    values = query.get("session_version") or []
+    version = int(values[0]) if values and values[0] else None
+    sessions.delete_session(session_id, expected_version=version)
+    return 200, {"deleted": True, "session_id": session_id}
+
+
+def handle_message_delete(path: str, query: dict) -> tuple[int, dict]:
+    parts = [part for part in path.split("/") if part]
+    if len(parts) < 4:
+        raise ContractError("路径应为 /api/sessions/{id}/messages/{message_id}", "$.message_id")
+    session_id, message_id = parts[-3], parts[-1]
+    delete_tasks = str((query.get("delete_tasks") or ["false"])[0]).lower() in ("1", "true", "yes")
+    values = query.get("session_version") or []
+    version = int(values[0]) if values and values[0] else None
+    return 200, sessions.delete_message(
+        session_id, message_id, delete_tasks=delete_tasks, expected_version=version
+    )
+
+
+def handle_message_edit(path: str, body: dict) -> tuple[int, dict]:
+    parts = [part for part in path.split("/") if part]
+    if len(parts) < 4:
+        raise ContractError("路径应为 /api/sessions/{id}/messages/last/edit", "$.message_id")
+    session_id = parts[-4]
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise ContractError("text 必须是非空字符串", "$.text")
+    version = body.get("session_version")
+    if version is not None and (isinstance(version, bool) or not isinstance(version, int)):
+        raise ContractError("session_version 必须是整数", "$.session_version")
+    edit = sessions.edit_last_user_message(session_id, text, expected_version=version)
+    week = body.get("week_start") if isinstance(body.get("week_start"), str) else None
+    result = chat_turn(text, session_id=session_id, week_start=week)
+    return 200, {
+        **result,
+        "edited_message_id": edit["message_id"],
+        "removed_message_ids": edit["removed_message_ids"],
+    }
+
+
+def _sync_session_task(session_id: str, week: str | None, task_id: str) -> None:
+    session = sessions.get(session_id)
+    if not session:
+        return
+    current = next(
+        (task for task in store.get_calendar(week, session_id)["tasks"] if task.get("task_id") == task_id),
+        None,
+    )
+    tasks = session.get("tasks") or []
+    if current is None:
+        session["tasks"] = [task for task in tasks if task.get("task_id") != task_id]
+    else:
+        for index, task in enumerate(tasks):
+            if task.get("task_id") == task_id:
+                tasks[index] = {**task, **current}
+                break
+        session["tasks"] = tasks
+    session["proposal"] = None
+    sessions.save(session)
+
+
+def handle_block_delete(path: str, body: dict) -> tuple[int, dict]:
+    parts = [part for part in path.split("/") if part]
+    # 支持 /api/tasks/{task_id}/blocks/delete（body.block_id）
+    # 以及 /api/tasks/{task_id}/blocks/{block_id}/delete（block_id 不能含 #）
+    if len(parts) >= 4 and parts[-1] == "delete" and parts[-2] == "blocks":
+        task_id = parts[-3]
+        block_id = body.get("block_id")
+    elif len(parts) >= 5 and parts[-1] == "delete" and parts[-3] == "blocks":
+        task_id, block_id = parts[-4], parts[-2]
+    else:
+        raise ContractError("路径应为 /api/tasks/{task_id}/blocks/delete", "$.block_id")
+    if not isinstance(block_id, str) or not block_id.strip():
+        raise ContractError("block_id 必填", "$.block_id")
+    session_id = body.get("session_id")
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ContractError("session_id 必填", "$.session_id")
+    week = body.get("week_start")
+    if week is not None and not isinstance(week, str):
+        raise ContractError("week_start 必须是字符串或省略", "$.week_start")
+    shrink = body.get("shrink_task", False)
+    if not isinstance(shrink, bool):
+        raise ContractError("shrink_task 必须是布尔值", "$.shrink_task")
+    version = body.get("plan_version")
+    if version is not None and (isinstance(version, bool) or not isinstance(version, int)):
+        raise ContractError("plan_version 必须是整数", "$.plan_version")
+    result = store.delete_plan_block(
+        week, session_id, task_id, block_id, shrink_task=shrink, expected_version=version
+    )
+    _sync_session_task(session_id, week, task_id)
+    return 200, result
+
+
+def handle_task_delete_scoped(path: str, query: dict) -> tuple[int, dict]:
+    task_id = path.rsplit("/", 1)[-1]
+    if not task_id:
+        raise ContractError("缺少 task_id", "$.task_id")
+    session_id = (query.get("session_id") or [""])[0]
+    if not session_id:
+        raise ContractError("session_id 必填", "$.session_id")
+    confirmed = str((query.get("confirmed") or ["false"])[0]).lower() in ("1", "true", "yes")
+    values = query.get("plan_version") or []
+    version = int(values[0]) if values and values[0] else None
+    week = _week_from(query)
+    result = store.delete_task_scoped(
+        week, session_id, task_id, confirmed=confirmed, expected_version=version
+    )
+    _sync_session_task(session_id, week, task_id)
+    return 200, result
 
 
 ATTACHMENT_LIMITS = {
@@ -326,6 +479,12 @@ def handle_attachment_parse(body: dict) -> tuple[int, dict]:
         return 422, {"error": {"code": exc.code, "message": exc.message}}
 
     text = parsed["text"]
+    ocr_required = parsed["parse_status"] in ("metadata_only", "no_text")
+    extracted = extract_candidates(
+        "" if ocr_required else text,
+        filename,
+        document_date=body.get("document_date") if isinstance(body.get("document_date"), str) else None,
+    )
     return 200, {
         "supported": True,
         "filename": filename,
@@ -336,14 +495,17 @@ def handle_attachment_parse(body: dict) -> tuple[int, dict]:
         "text": text,
         "preview": text[:200],
         "meta": parsed["meta"],
+        "document_type": extracted["document_type"],
+        "candidates": extracted["candidates"],
+        "ocr_required": ocr_required,
         "message": (
-            "解析完成，可以编辑后发送"
-            if parsed["parse_status"] == "parsed"
-            else "文件已接收，但未提取到文字内容"
-            if parsed["parse_status"] == "no_text"
-            else "已读取图片元数据；图片文字暂不能自动识别"
+            "解析完成，已生成候选任务，确认后才会写入"
+            if extracted["candidates"]
+            else "文件已接收，但没有可确认的任务；请补充文字或手动输入"
+            if ocr_required
+            else "解析完成，未识别到明确任务"
         ),
-        "note": "仅解析附件内容，不会自动创建任务；请走 /api/chat 澄清后确认",
+        "note": "候选任务不会自动排程或写入日历；请走 /api/chat 澄清后确认",
     }
 
 
@@ -562,11 +724,21 @@ def handle_task_update(path: str, query: dict, body: dict) -> tuple[int, dict]:
 
 
 def handle_task_delete(path: str, query: dict) -> tuple[int, dict]:
+    session_id = (query.get("session_id") or [""])[0]
+    if not session_id:
+        raise ContractError("session_id 必填", "$.session_id")
     task_id = path.rsplit("/", 1)[-1]
     if not task_id:
         raise ContractError("缺少 task_id", "$.task_id")
-    store.delete_task(_week_from(query), task_id)
-    return 200, {"deleted": True, "task_id": task_id}
+    confirmed = str((query.get("confirmed") or ["false"])[0]).lower() in ("1", "true", "yes")
+    values = query.get("plan_version") or []
+    version = int(values[0]) if values and values[0] else None
+    week = _week_from(query)
+    result = store.delete_task_scoped(
+        week, session_id, task_id, confirmed=confirmed, expected_version=version
+    )
+    _sync_session_task(session_id, week, task_id)
+    return 200, result
 
 
 def handle_plan_get(query: dict) -> tuple[int, dict]:
@@ -807,14 +979,14 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     def _fail(self, exc) -> None:
-        if isinstance(exc, ChatFlowError):
+        if isinstance(exc, (ChatFlowError, SessionError)):
             self._send(
                 exc.status,
                 {
                     "error": {
                         "code": exc.code,
                         "message": exc.message,
-                        "details": exc.details,
+                        "details": getattr(exc, "details", []),
                     }
                 },
             )
@@ -889,6 +1061,8 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_calendar_get(query)
             elif path in ("/api/tasks", "/api/calendar/tasks"):
                 status, payload = handle_tasks_get(query)
+            elif path == "/api/sessions":
+                status, payload = handle_sessions_get(query)
             elif path == "/api/plan":
                 status, payload = handle_plan_get(query)
             else:
@@ -906,6 +1080,12 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_event_delete(path, query)
             elif path.startswith("/api/calendar/tasks/"):
                 status, payload = handle_task_delete(path, query)
+            elif path.startswith("/api/sessions/") and "/messages/" in path:
+                status, payload = handle_message_delete(path, query)
+            elif path.startswith("/api/sessions/"):
+                status, payload = handle_session_delete(path, query)
+            elif path.startswith("/api/tasks/"):
+                status, payload = handle_task_delete_scoped(path, query)
             else:
                 self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
                 return
@@ -922,6 +1102,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path.startswith("/api/calendar/tasks/"):
                 status, payload = handle_task_update(path, query, body)
+            elif path.startswith("/api/sessions/"):
+                status, payload = handle_session_patch(path, body)
             else:
                 self._send(404, {"error": {"code": "NOT_FOUND", "message": f"未知路径 {self.path}"}})
                 return
@@ -975,6 +1157,10 @@ class Handler(BaseHTTPRequestHandler):
                 status, payload = handle_chat_confirm(body)
             elif path == "/api/chat/regenerate":
                 status, payload = handle_chat_regenerate(body)
+            elif path.endswith("/messages/last/edit") and path.startswith("/api/sessions/"):
+                status, payload = handle_message_edit(path, body)
+            elif path.startswith("/api/tasks/") and "/blocks/" in path and path.endswith("/delete"):
+                status, payload = handle_block_delete(path, body)
             elif path.startswith("/api/tasks/") and path.endswith("/complete"):
                 status, payload = handle_task_complete(path, query)
             elif path.startswith("/api/calendar/tasks/") and path.endswith("/complete"):
