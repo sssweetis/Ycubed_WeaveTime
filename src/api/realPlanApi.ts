@@ -427,6 +427,18 @@ export async function fetchPlanState(
   }
 }
 
+export interface ParsedAttachmentCandidate {
+  candidate_id?: string;
+  title: string;
+  deadline_text?: string;
+  resolved_deadline?: string | null;
+  estimated_minutes?: number | null;
+  confidence?: number;
+  source_page?: number;
+  source_quote?: string;
+  missing?: string[];
+}
+
 export interface ParsedAttachment {
   filename: string;
   type: string;
@@ -436,6 +448,9 @@ export interface ParsedAttachment {
   text: string;
   preview: string;
   message: string;
+  ocrRequired?: boolean;
+  documentType?: string;
+  candidates?: ParsedAttachmentCandidate[];
   meta?: {
     pages_detected?: number;
     [key: string]: unknown;
@@ -656,6 +671,41 @@ function normalizeParsedAttachment(data: unknown): ParsedAttachment {
       typeof data.message === 'string'
         ? data.message
         : '附件已解析，可编辑后发送',
+    ocrRequired: data.ocr_required === true,
+    documentType:
+      typeof data.document_type === 'string' ? data.document_type : '',
+    candidates: Array.isArray(data.candidates)
+      ? data.candidates.filter(isRecord).map((item) => ({
+          candidate_id:
+            typeof item.candidate_id === 'string'
+              ? item.candidate_id
+              : undefined,
+          title: typeof item.title === 'string' ? item.title : '',
+          deadline_text:
+            typeof item.deadline_text === 'string'
+              ? item.deadline_text
+              : undefined,
+          resolved_deadline:
+            typeof item.resolved_deadline === 'string'
+              ? item.resolved_deadline
+              : null,
+          estimated_minutes:
+            typeof item.estimated_minutes === 'number'
+              ? item.estimated_minutes
+              : null,
+          confidence:
+            typeof item.confidence === 'number' ? item.confidence : undefined,
+          source_page:
+            typeof item.source_page === 'number' ? item.source_page : undefined,
+          source_quote:
+            typeof item.source_quote === 'string'
+              ? item.source_quote
+              : undefined,
+          missing: Array.isArray(item.missing)
+            ? item.missing.filter((x): x is string => typeof x === 'string')
+            : [],
+        }))
+      : undefined,
     meta: isRecord(data.meta)
       ? (data.meta as ParsedAttachment['meta'])
       : undefined,

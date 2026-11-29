@@ -419,12 +419,64 @@ export function AttachmentDropZone({
         return;
       }
 
-      const extracted = extractTaskCandidates(
-        parsed.text,
-        typeof parsed.meta?.pages_detected === 'number'
-          ? parsed.meta.pages_detected
-          : undefined,
-      );
+      if (
+        parsed.ocrRequired ||
+        (parsed.candidates && parsed.candidates.length === 0 && parsed.parseStatus !== 'parsed')
+      ) {
+        setCandidates([]);
+        setCandidateStage('unreadable');
+        setCandidateMessage(
+          '文档需要 OCR 或视觉模型才能识别，当前无法自动提取文字。请上传文本版，或手动补充任务。',
+        );
+        patchStatus(id, {
+          phase: 'failed',
+          progress: 100,
+          message: '扫描件无法识别，请手动补充',
+        });
+        antdMessage.warning('扫描件无法自动识别，未生成候选任务，请手动补充。');
+        return;
+      }
+
+      const backendCandidates: AttachmentTaskCandidate[] = (parsed.candidates ?? [])
+        .filter((item) => item.title)
+        .map((item, index) => {
+          const warnings = (item.missing ?? []).map((field) =>
+            field === 'deadline'
+              ? '未识别截止日期，请确认'
+              : field === 'estimated_minutes'
+                ? '未识别时长，请确认'
+                : `缺少 ${field}`,
+          );
+          if (
+            typeof item.confidence === 'number' &&
+            item.confidence < 0.8 &&
+            warnings.length === 0
+          ) {
+            warnings.push('置信度较低，请确认');
+          }
+          return {
+            id: item.candidate_id ?? `candidate-${index}`,
+            title: item.title.slice(0, 40),
+            durationMinutes:
+              typeof item.estimated_minutes === 'number'
+                ? item.estimated_minutes
+                : 0,
+            deadline: item.resolved_deadline ?? '',
+            sourcePage: item.source_page,
+            snippet: item.source_quote ?? item.deadline_text ?? '',
+            lowConfidence: warnings.length > 0,
+            warnings,
+            selected: true,
+          };
+        });
+      const extracted = backendCandidates.length > 0
+        ? backendCandidates
+        : extractTaskCandidates(
+            parsed.text,
+            typeof parsed.meta?.pages_detected === 'number'
+              ? parsed.meta.pages_detected
+              : undefined,
+          );
       if (extracted.length === 0) {
         setCandidates([]);
         setCandidateStage('no_tasks');
@@ -545,6 +597,14 @@ export function AttachmentDropZone({
     const selected = candidates.filter((item) => item.selected);
     if (selected.length === 0) {
       antdMessage.warning('请至少勾选一件事。');
+      return;
+    }
+    if (selected.some((task) => task.durationMinutes <= 0)) {
+      antdMessage.warning('还有候选任务没有时长，请填写“待确认”的分钟数。');
+      return;
+    }
+    if (selected.some((task) => !task.deadline)) {
+      antdMessage.warning('还有候选任务没有截止时间，请补全后再确认。');
       return;
     }
     const promptText = selected
@@ -730,7 +790,8 @@ export function AttachmentDropZone({
                       <input
                         type="number"
                         min={1}
-                        value={candidate.durationMinutes}
+                        value={candidate.durationMinutes > 0 ? candidate.durationMinutes : ''}
+                        placeholder="待确认"
                         aria-label="预计分钟数"
                         onChange={(event) =>
                           updateCandidate(candidate.id, {
