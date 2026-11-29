@@ -17,6 +17,7 @@
 | `docs/50-demo-shot-list-v3.md` | 25 个逐镜头分镜、讲稿重点和失败备用；任俊瑶录屏时拉取参考 | 方可圆/任俊瑶 | 待参考 |
 | `docs/51-natural-language-acceptance-cases.md` | 自然语言、删除、消息、文档和前端验收输入 | 方可圆 | 可执行 |
 | `docs/52-acceptance-issue-tracker.md` | 问题记录、严重程度和复测规则 | 方可圆 | 可执行 |
+| docs/53-team-self-check-and-evidence.md | 队员上网站自检、截图命名和群消息模板 | 方可圆/李丹阳/任俊瑶 | 可执行 |
 | `docs/acceptance-issue-tracker.csv` | 可直接填写的问题跟踪表 | 方可圆 | 可执行 |
 | `backend/data/v3_acceptance_cases.json` | 机器可读验收用例 | 方可圆 | 可执行 |
 | `backend/data/intent_rules.example.json` | 人工规则库机器可读草案 | 方可圆/李丹阳 | 待转正式实现 |
@@ -53,7 +54,7 @@ sources/
 4. `docs/46-intent-rules-human-review.md`：审核高频输入规则。
 5. `docs/47-demo-script-v3.md` 和 `docs/50-demo-shot-list-v3.md`：验收通过后安排录屏。
 6. `docs/51-natural-language-acceptance-cases.md`：逐项执行自然语言验收。
-7. `docs/52-acceptance-issue-tracker.md`：记录未通过项并跟踪复测。
+7. `docs/52-acceptance-issue-tracker.md`：记录未通过项并跟踪复测。`n8. `docs/53-team-self-check-and-evidence.md`：队员按步骤自检并截图到群。
 
 ## 4. 冻结状态说明
 
