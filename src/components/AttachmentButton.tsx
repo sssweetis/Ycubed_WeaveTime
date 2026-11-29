@@ -623,6 +623,7 @@ export function AttachmentDropZone({
 
         {candidateStage && (
           <section
+            className="attachment-candidates"
             aria-live="polite"
             style={{
               marginBottom: 8,

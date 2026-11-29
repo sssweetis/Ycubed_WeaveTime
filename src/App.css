@@ -5528,3 +5528,88 @@ body {
     height: 38px;
   }
 }
+
+/* ---------------- mobile attachment / tooltip containment ---------------- */
+.attachment-dropzone,
+.attachment-status-list,
+.attachment-status,
+.attachment-status-body,
+.attachment-status-head,
+.attachment-candidates {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.attachment-status-text {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  /* Ant Tooltip 默认按内容宽度展开，移动端必须限宽并允许断行 */
+  .ant-tooltip {
+    max-width: calc(100vw - 20px);
+  }
+
+  .ant-tooltip .ant-tooltip-inner {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.65;
+  }
+
+  .chat-compose,
+  .compose-box {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .attachment-status {
+    align-items: flex-start;
+    padding: 7px 8px;
+  }
+
+  .attachment-status-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+
+  .attachment-status-head strong {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .attachment-status-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .attachment-candidates {
+    overflow-x: hidden;
+  }
+
+  .attachment-candidates input {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .attachment-candidates input[type='datetime-local'] {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .attachment-candidates input[type='number'] {
+    width: 58px;
+    flex: none;
+  }
+
+  .attachment-candidates li {
+    overflow: hidden;
+  }
+}
