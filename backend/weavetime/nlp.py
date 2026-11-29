@@ -563,7 +563,10 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             note=date_error or "date_only",
         )
 
-    title = _clean_title(text) or draft.get("title")
+    if intent == "amend_duration":
+        title = draft.get("title") or _clean_title(text)
+    else:
+        title = _clean_title(text) or draft.get("title")
     duration = _parse_duration_exact(text)
     if duration is None:
         duration = draft.get("duration_minutes")

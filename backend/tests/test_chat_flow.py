@@ -83,6 +83,7 @@ class TestIntentAndSlots(Base):
         self.assertEqual(second["type"], "proposal")
         self.assertEqual(len(second["tasks_preview"]), 1)
         self.assertEqual(second["tasks_preview"][0]["estimated_minutes"], 120)
+        self.assertEqual(second["tasks_preview"][0]["title"], "实验报告")
         self.assertGreater(second["version"], first["version"])
 
     def test_multi_task_input_returns_one_proposal(self):

@@ -114,7 +114,7 @@ def _task_from_analysis(
     existing = session.setdefault("tasks", [])
     if (replace or analysis.intent == "amend_duration" or analysis.note == "date_only_with_draft") and existing:
         task = existing[-1]
-        if analysis.title:
+        if analysis.title and (replace or analysis.intent == "update_task"):
             task["title"] = analysis.title
         if analysis.duration_minutes is not None:
             task["estimated_minutes"] = analysis.duration_minutes
