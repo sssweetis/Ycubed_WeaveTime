@@ -1,0 +1,42 @@
+[
+  {
+    "file": "case-04-social-practice-no-duration.pdf",
+    "parse_status": "parsed",
+    "candidates": [
+      {
+        "candidate_id": "c1",
+        "confidence": 0.7,
+        "deadline_text": "请于2026年12月5日23:59前提交社会实践总结。",
+        "estimated_minutes": null,
+        "missing": [
+          "estimated_minutes"
+        ],
+        "resolved_deadline": "2026-12-05T23:59:00+08:00",
+        "source_page": 1,
+        "source_quote": "请于2026年12月5日23:59前提交社会实践总结。",
+        "title": "社会实践总结"
+      }
+    ],
+    "ocr_required": false,
+    "written": false
+  },
+  {
+    "file": "case-05-ambiguous-project-deadline.pdf",
+    "parse_status": "parsed",
+    "candidates": [
+      {
+        "candidate_id": "c1",
+        "confidence": 0.85,
+        "deadline_text": "请在下周五前提交创新项目中期报告，预计需要3小时。",
+        "estimated_minutes": 180,
+        "missing": [],
+        "resolved_deadline": "2026-11-27T23:59:00+08:00",
+        "source_page": 1,
+        "source_quote": "请在下周五前提交创新项目中期报告，预计需要3小时。",
+        "title": "创新项目中期报告"
+      }
+    ],
+    "ocr_required": false,
+    "written": false
+  }
+]

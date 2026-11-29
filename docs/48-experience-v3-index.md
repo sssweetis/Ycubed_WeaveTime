@@ -54,7 +54,7 @@ sources/
 4. `docs/46-intent-rules-human-review.md`：审核高频输入规则。
 5. `docs/47-demo-script-v3.md` 和 `docs/50-demo-shot-list-v3.md`：验收通过后安排录屏。
 6. `docs/51-natural-language-acceptance-cases.md`：逐项执行自然语言验收。
-7. `docs/52-acceptance-issue-tracker.md`：记录未通过项并跟踪复测。`n8. `docs/53-team-self-check-and-evidence.md`：队员按步骤自检并截图到群。
+7. `docs/52-acceptance-issue-tracker.md`：记录未通过项并跟踪复测。`n8. `docs/53-team-self-check-and-evidence.md`：队员按步骤自检并截图到群。`n9. `docs/54-release-verification-20261129.md`：本次线上发布结果和证据索引。
 
 ## 4. 冻结状态说明
 
