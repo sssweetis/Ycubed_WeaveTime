@@ -1427,6 +1427,7 @@ export default function App() {
         await deleteCalendarTask(
           taskId,
           plan.days[0]?.date ?? serverToday ?? undefined,
+          chatSessionId ?? undefined,
         );
       } catch (error) {
         const notFound =
