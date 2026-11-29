@@ -9,6 +9,7 @@ interface WelcomeScreenProps {
   isReal?: boolean;
   attachmentTypes?: string[];
   attachmentMaxBytes?: number;
+  onOpenHelp?: () => void;
 }
 
 export default function WelcomeScreen({
@@ -16,6 +17,7 @@ export default function WelcomeScreen({
   isReal = false,
   attachmentTypes = [],
   attachmentMaxBytes = 64 * 1024,
+  onOpenHelp,
 }: WelcomeScreenProps) {
   const [draft, setDraft] = useState('');
   const composerRef = useRef<HTMLDivElement>(null);
@@ -46,13 +48,11 @@ export default function WelcomeScreen({
         <AttachmentDropZone
           types={attachmentTypes}
           maxBytes={attachmentMaxBytes}
-          onText={(text) => {
-            setDraft((previous) =>
-              [previous.trim(), text].filter(Boolean).join('\n\n'),
-            );
-            window.requestAnimationFrame(() => {
-              composerRef.current?.querySelector('textarea')?.focus();
-            });
+          onConfirmTasks={(tasks, promptText) => {
+            if (!tasks.length) {
+              return;
+            }
+            submit(promptText);
           }}
         >
           <div className="welcome-composer" ref={composerRef}>
@@ -101,6 +101,16 @@ export default function WelcomeScreen({
             ))}
           </div>
         </div>
+
+        {onOpenHelp && (
+          <button
+            type="button"
+            className="welcome-help-link"
+            onClick={onOpenHelp}
+          >
+            第一次使用？查看帮助
+          </button>
+        )}
 
         {!isReal && (
           <p className="welcome-note">

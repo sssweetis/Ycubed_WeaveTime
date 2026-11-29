@@ -196,6 +196,7 @@ export async function regenerateChat(
   sessionId: string,
   mode: 'reschedule' | 'reask' = 'reschedule',
   text?: string,
+  tasks?: Task[],
 ): Promise<ChatTurnResult> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
@@ -210,6 +211,7 @@ export async function regenerateChat(
         session_id: sessionId,
         mode,
         ...(text ? { text } : {}),
+        ...(tasks ? { tasks } : {}),
       }),
       signal: controller.signal,
     });
@@ -434,6 +436,10 @@ export interface ParsedAttachment {
   text: string;
   preview: string;
   message: string;
+  meta?: {
+    pages_detected?: number;
+    [key: string]: unknown;
+  };
 }
 
 async function readApiError(
@@ -490,7 +496,12 @@ export async function createCalendarTask(
 /** PATCH /api/calendar/tasks/{task_id}，等待后端成功后再更新前端状态。 */
 export async function updateCalendarTask(
   taskId: string,
-  patch: Partial<Pick<Task, 'title' | 'deadline' | 'priority' | 'status'>>,
+  patch: Partial<
+    Pick<
+      Task,
+      'title' | 'deadline' | 'priority' | 'status' | 'estimated_minutes'
+    >
+  >,
   weekStart?: string,
 ): Promise<void> {
   const query = weekStart
@@ -511,6 +522,36 @@ export async function updateCalendarTask(
     throw await readApiError(response, '任务更新失败');
   }
 }
+
+/** POST /api/tasks/{task_id}/blocks/delete，删除单个时间段。 */
+export async function deleteTaskBlock(
+  taskId: string,
+  blockId: string,
+  sessionId: string,
+  weekStart: string | undefined,
+  shrinkTask: boolean,
+): Promise<void> {
+  const response = await fetch(
+    `/api/tasks/${encodeURIComponent(taskId)}/blocks/delete`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        block_id: blockId,
+        session_id: sessionId,
+        ...(weekStart ? { week_start: weekStart } : {}),
+        shrink_task: shrinkTask,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw await readApiError(response, '删除时间段失败');
+  }
+}
+
 
 /** DELETE /api/calendar/tasks/{task_id}，等待后端成功后再更新前端状态。 */
 export async function deleteCalendarTask(
@@ -536,6 +577,21 @@ export async function deleteCalendarTask(
   );
   if (!response.ok) {
     throw await readApiError(response, '任务删除失败');
+  }
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  if (
+    !isRecord(data) ||
+    (data.success !== true && data.deleted !== true)
+  ) {
+    throw new RealPlanApiError(
+      '删除接口未返回成功状态，请重试。',
+      response.status,
+    );
   }
 }
 
@@ -600,6 +656,9 @@ function normalizeParsedAttachment(data: unknown): ParsedAttachment {
       typeof data.message === 'string'
         ? data.message
         : '附件已解析，可编辑后发送',
+    meta: isRecord(data.meta)
+      ? (data.meta as ParsedAttachment['meta'])
+      : undefined,
   };
 }
 

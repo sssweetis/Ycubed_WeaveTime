@@ -64,6 +64,13 @@ export function loadHiddenConversationIds(): string[] {
   }
 }
 
+export function removeConversationById(
+  conversations: MockConversation[],
+  id: string,
+): MockConversation[] {
+  return conversations.filter((conversation) => conversation.id !== id);
+}
+
 export function saveHiddenConversationIds(ids: string[]): void {
   if (typeof window === 'undefined') {
     return;

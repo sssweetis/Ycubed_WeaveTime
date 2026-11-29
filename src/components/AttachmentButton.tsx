@@ -11,10 +11,15 @@ import {
   CheckCircleFilled,
   CloseCircleFilled,
   CloseOutlined,
+  DeleteOutlined,
   InboxOutlined,
   LoadingOutlined,
   PaperClipOutlined,
 } from '@ant-design/icons';
+import type {
+  AttachmentCandidateStage,
+  AttachmentTaskCandidate,
+} from '../types';
 import {
   RealPlanApiError,
   parseAttachmentWithProgress,
@@ -30,7 +35,10 @@ interface AttachmentDropZoneProps {
   maxBytes?: number;
   disabled?: boolean;
   className?: string;
-  onText: (text: string) => void;
+  onConfirmTasks: (
+    tasks: AttachmentTaskCandidate[],
+    promptText: string,
+  ) => void;
   children: ReactNode;
 }
 
@@ -97,6 +105,134 @@ function fileExtension(name: string): string {
     : '';
 }
 
+function defaultDeadline(): string {
+  const value = new Date();
+  value.setDate(value.getDate() + 7);
+  value.setHours(23, 59, 0, 0);
+  const pad = (input: number) => String(input).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(
+    value.getDate(),
+  )}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
+}
+
+function parseDurationMinutes(line: string): number | null {
+  const hour = line.match(/(\d+(?:\.\d+)?)\s*(?:小时|h|钟头)/i);
+  if (hour) {
+    return Math.max(1, Math.round(Number(hour[1]) * 60));
+  }
+  const minute = line.match(/(\d+)\s*(?:分钟|min)/i);
+  if (minute) {
+    return Math.max(1, Number(minute[1]));
+  }
+  return null;
+}
+
+function parseDeadline(line: string, fallback: string): {
+  value: string;
+  guessed: boolean;
+} {
+  const full = line.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  const short = line.match(/(?<!\d)(\d{1,2})[月./-](\d{1,2})日?/);
+  const match = full ?? short;
+  if (!match) {
+    return { value: fallback, guessed: true };
+  }
+  const year = full ? Number(full[1]) : new Date().getFullYear();
+  const month = Number(full ? full[2] : match[1]);
+  const day = Number(full ? full[3] : match[2]);
+  const pad = (input: number) => String(input).padStart(2, '0');
+  return {
+    value: `${year}-${pad(month)}-${pad(day)}T23:59`,
+    guessed: false,
+  };
+}
+
+function candidateTitle(line: string): string {
+  return line
+    .replace(/^\s*(?:\d+[.、)）]|[-*•])\s*/, '')
+    .replace(/20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?/g, '')
+    .replace(/(?<!\d)\d{1,2}[月./-]\d{1,2}日?/g, '')
+    .replace(/\d+(?:\.\d+)?\s*(?:小时|h|钟头|分钟|min)/gi, '')
+    .replace(/[，,]?\s*(?:小时|钟头|分钟)\b/gi, '')
+    .replace(/(截止|之前|前完成|前交|前提交|完成|提交|交付|deadline)/gi, '')
+    .replace(/[：:；;，,。.]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function extractTaskCandidates(
+  text: string,
+  pagesDetected?: number,
+): AttachmentTaskCandidate[] {
+  const fallbackDeadline = defaultDeadline();
+  const normalized = text
+    .replace(/(\d{4}[-/]\d{1,2}[-/]\d{1,2})(\d{1,2}[.、])/g, '$1\n$2')
+    .replace(/(?<!\d)(?=\d{1,2}[.、)）]\s*[\u4e00-\u9fff])/g, '\n')
+    .replace(/[。；;]/g, '\n');
+  const lines = normalized
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length >= 4);
+  const candidates: AttachmentTaskCandidate[] = [];
+  const seen = new Set<string>();
+
+  lines.forEach((line, index) => {
+    if (candidates.length >= 12) {
+      return;
+    }
+    const numbered = /^\s*(?:\d+[.、)）]|[-*•])/.test(line);
+    const signal =
+      numbered ||
+      /截止|完成|提交|交付|交|报告|论文|作业|复习|准备|会议|开会|实验|比赛|答辩|考试|上课|项目|计划|安排/.test(
+        line,
+      ) ||
+      /20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}/.test(line) ||
+      /(?<!\d)\d{1,2}[月./-]\d{1,2}日?/.test(line);
+    if (!signal) {
+      return;
+    }
+    const title = candidateTitle(line);
+    if (title.length < 2 || seen.has(title)) {
+      return;
+    }
+    seen.add(title);
+
+    const duration = parseDurationMinutes(line);
+    const deadline = parseDeadline(line, fallbackDeadline);
+    const pages = pagesDetected && pagesDetected > 0 ? pagesDetected : 0;
+    const page = pages > 0
+      ? Math.min(
+          pages,
+          Math.floor((index / Math.max(1, lines.length)) * pages) + 1,
+        )
+      : undefined;
+    const warnings: string[] = [];
+    if (!duration) {
+      warnings.push('未识别时长，默认 60 分钟');
+    }
+    if (deadline.guessed) {
+      warnings.push('未识别截止日期，使用默认日期');
+    }
+    if (page) {
+      warnings.push('来源页码为估算');
+    }
+
+    candidates.push({
+      id: `candidate-${index}-${Math.random().toString(16).slice(2, 8)}`,
+      title: title.slice(0, 40),
+      durationMinutes: duration ?? 60,
+      deadline: deadline.value,
+      sourcePage: page,
+      snippet: line.slice(0, 120),
+      lowConfidence: warnings.length > 0,
+      warnings,
+      selected: true,
+    });
+  });
+
+  return candidates;
+}
+
 function phaseIcon(phase: AttachmentPhase) {
   if (phase === 'success') {
     return <CheckCircleFilled />;
@@ -116,13 +252,19 @@ export function AttachmentDropZone({
   maxBytes = 64 * 1024,
   disabled = false,
   className,
-  onText,
+  onConfirmTasks,
   children,
 }: AttachmentDropZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [statuses, setStatuses] = useState<AttachmentStatus[]>([]);
+  const [candidates, setCandidates] = useState<AttachmentTaskCandidate[]>(
+    [],
+  );
+  const [candidateStage, setCandidateStage] =
+    useState<AttachmentCandidateStage | null>(null);
+  const [candidateMessage, setCandidateMessage] = useState('');
 
   const busy = statuses.some(
     (item) => item.phase === 'uploading' || item.phase === 'parsing',
@@ -183,6 +325,9 @@ export function AttachmentDropZone({
         progress: 0,
         message,
       });
+      setCandidates([]);
+      setCandidateStage('failed');
+      setCandidateMessage(message);
       antdMessage.warning(message);
       return;
     }
@@ -196,6 +341,9 @@ export function AttachmentDropZone({
         progress: 0,
         message,
       });
+      setCandidates([]);
+      setCandidateStage('failed');
+      setCandidateMessage(message);
       antdMessage.error(message);
       return;
     }
@@ -207,6 +355,9 @@ export function AttachmentDropZone({
       progress: 0,
       message: '上传中… 0%',
     });
+    setCandidates([]);
+    setCandidateStage('parsing');
+    setCandidateMessage('正在读取文件内容…');
 
     const startedAt = Date.now();
     const wait = (ms: number) =>
@@ -252,20 +403,67 @@ export function AttachmentDropZone({
         return;
       }
       settled = true;
+
+      if (parsed.parseStatus === 'metadata_only') {
+        setCandidates([]);
+        setCandidateStage('unreadable');
+        setCandidateMessage(
+          '图片或扫描件暂不能自动识别文字。请上传可复制文字的 PDF/Word，或手动补充任务。',
+        );
+        patchStatus(id, {
+          phase: 'failed',
+          progress: 100,
+          message: '无法识别图片文字',
+        });
+        antdMessage.warning('图片文字暂不能自动识别，请上传文本版文件或手动补充。');
+        return;
+      }
+
+      const extracted = extractTaskCandidates(
+        parsed.text,
+        typeof parsed.meta?.pages_detected === 'number'
+          ? parsed.meta.pages_detected
+          : undefined,
+      );
+      if (extracted.length === 0) {
+        setCandidates([]);
+        setCandidateStage('no_tasks');
+        setCandidateMessage('文件已解析，但没有找到可排程任务。');
+        patchStatus(id, {
+          phase: 'success',
+          progress: 100,
+          message: '解析完成 · 未找到任务',
+        });
+        antdMessage.info('文件已解析，但没有识别到可排程任务。');
+        return;
+      }
+
+      const partial = extracted.some((item) => item.lowConfidence);
+      setCandidates(extracted);
+      setCandidateStage(partial ? 'partial' : 'parsed');
+      setCandidateMessage(
+        `从文件中找到 ${extracted.length} 件事${
+          partial ? '，部分字段需要确认' : ''
+        }。`,
+      );
       patchStatus(id, {
         phase: 'success',
         progress: 100,
-        message: parsed.text ? '解析成功 · 已加入输入框' : '解析成功',
+        message: `解析完成 · 找到 ${extracted.length} 件事`,
       });
-      if (parsed.text) {
-        onText(parsed.text);
-      }
-      antdMessage.success(parsed.message || '附件解析成功');
+      antdMessage.success(`从文件中找到 ${extracted.length} 件事，请确认后安排。`);
     } catch (error) {
       if (settled) {
         return;
       }
       settled = true;
+      setCandidates([]);
+      setCandidateStage('failed');
+      setCandidateMessage(
+        error instanceof RealPlanApiError
+          ? error.message
+          : '附件解析失败，请检查文件或网络后重试。',
+      );
       const message =
         error instanceof RealPlanApiError
           ? error.message
@@ -334,6 +532,34 @@ export function AttachmentDropZone({
     }
   };
 
+  const updateCandidate = (
+    id: string,
+    patch: Partial<AttachmentTaskCandidate>,
+  ) => {
+    setCandidates((previous) =>
+      previous.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    );
+  };
+
+  const confirmCandidates = () => {
+    const selected = candidates.filter((item) => item.selected);
+    if (selected.length === 0) {
+      antdMessage.warning('请至少勾选一件事。');
+      return;
+    }
+    const promptText = selected
+      .map(
+        (task) =>
+          `请安排：${task.title}，预计 ${task.durationMinutes} 分钟，截止 ${task.deadline.replace('T', ' ')}。`,
+      )
+      .join('\n');
+    onConfirmTasks(selected, promptText);
+    setCandidates([]);
+    setCandidateStage(null);
+    setCandidateMessage('');
+    setStatuses([]);
+  };
+
   const contextValue: AttachmentContextValue = {
     types,
     maxBytes,
@@ -393,6 +619,235 @@ export function AttachmentDropZone({
               </li>
             ))}
           </ul>
+        )}
+
+        {candidateStage && (
+          <section
+            aria-live="polite"
+            style={{
+              marginBottom: 8,
+              padding: '10px 12px',
+              border: '1px solid #e2dccd',
+              borderRadius: 12,
+              background: '#fffefa',
+              fontSize: 11,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <strong style={{ fontSize: 12 }}>
+                {candidateStage === 'parsing'
+                  ? '正在解析文件…'
+                  : candidateStage === 'parsed' ||
+                      candidateStage === 'partial'
+                    ? `从文件中找到 ${candidates.length} 件事`
+                    : candidateStage === 'unreadable'
+                      ? '无法识别文件内容'
+                      : candidateStage === 'no_tasks'
+                        ? '没有找到可排程任务'
+                        : '解析失败'}
+              </strong>
+              {candidateStage === 'partial' && (
+                <span style={{ color: '#8a6a2f', fontSize: 10 }}>
+                  部分字段为低置信，请确认
+                </span>
+              )}
+            </div>
+
+            {candidateMessage && (
+              <p style={{ margin: '4px 0 0', color: '#7c8a85' }}>
+                {candidateMessage}
+              </p>
+            )}
+
+            {candidates.length > 0 && (
+              <ul
+                style={{
+                  listStyle: 'none',
+                  margin: '8px 0 0',
+                  padding: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  maxHeight: 300,
+                  overflowY: 'auto',
+                }}
+              >
+                {candidates.map((candidate) => (
+                  <li
+                    key={candidate.id}
+                    style={{
+                      padding: '8px 10px',
+                      border: '1px solid #e7e2d7',
+                      borderRadius: 9,
+                      background: candidate.selected
+                        ? '#fbfcf9'
+                        : '#f5f4ef',
+                      opacity: candidate.selected ? 1 : 0.6,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={candidate.selected}
+                        aria-label="选择这个任务"
+                        onChange={(event) =>
+                          updateCandidate(candidate.id, {
+                            selected: event.target.checked,
+                          })
+                        }
+                      />
+                      <input
+                        value={candidate.title}
+                        aria-label="任务名称"
+                        onChange={(event) =>
+                          updateCandidate(candidate.id, {
+                            title: event.target.value,
+                          })
+                        }
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          padding: '3px 6px',
+                          border: '1px solid #e2dccd',
+                          borderRadius: 6,
+                          background: '#fff',
+                          fontSize: 11,
+                        }}
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        value={candidate.durationMinutes}
+                        aria-label="预计分钟数"
+                        onChange={(event) =>
+                          updateCandidate(candidate.id, {
+                            durationMinutes: Math.max(
+                              1,
+                              Number(event.target.value) || 1,
+                            ),
+                          })
+                        }
+                        style={{
+                          width: 64,
+                          padding: '3px 4px',
+                          border: '1px solid #e2dccd',
+                          borderRadius: 6,
+                          fontSize: 11,
+                        }}
+                      />
+                      <span style={{ fontSize: 10, color: '#7c8a85' }}>分钟</span>
+                      <button
+                        type="button"
+                        className="attachment-status-dismiss"
+                        aria-label="删除误识别项"
+                        title="删除误识别项"
+                        onClick={() =>
+                          setCandidates((previous) =>
+                            previous.filter(
+                              (item) => item.id !== candidate.id,
+                            ),
+                          )
+                        }
+                      >
+                        <DeleteOutlined />
+                      </button>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        marginTop: 5,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span style={{ fontSize: 10, color: '#7c8a85' }}>
+                        截止
+                      </span>
+                      <input
+                        type="datetime-local"
+                        value={candidate.deadline}
+                        aria-label="截止日期"
+                        onChange={(event) =>
+                          updateCandidate(candidate.id, {
+                            deadline: event.target.value,
+                          })
+                        }
+                        style={{
+                          padding: '2px 4px',
+                          border: '1px solid #e2dccd',
+                          borderRadius: 6,
+                          fontSize: 10.5,
+                        }}
+                      />
+                      <span style={{ fontSize: 10, color: '#9aa0a8' }}>
+                        {candidate.sourcePage
+                          ? `来源：第 ${candidate.sourcePage} 页`
+                          : '来源页码未知'}
+                      </span>
+                    </div>
+
+                    <p
+                      style={{
+                        margin: '4px 0 0',
+                        fontSize: 10,
+                        color: '#9aa0a8',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      原文：{candidate.snippet}
+                    </p>
+                    {candidate.lowConfidence && (
+                      <p
+                        style={{
+                          margin: '3px 0 0',
+                          fontSize: 10,
+                          color: '#8a6a2f',
+                        }}
+                      >
+                        低置信：{candidate.warnings.join('；')}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {candidates.length > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  marginTop: 8,
+                }}
+              >
+                <Button
+                  size="small"
+                  type="primary"
+                  disabled={!candidates.some((item) => item.selected)}
+                  onClick={confirmCandidates}
+                >
+                  确认这些任务（
+                  {candidates.filter((item) => item.selected).length}）
+                </Button>
+              </div>
+            )}
+          </section>
         )}
 
         {children}

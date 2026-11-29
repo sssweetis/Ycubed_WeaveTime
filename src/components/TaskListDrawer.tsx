@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Button, Drawer, Spin } from 'antd';
 import {
+  CalendarOutlined,
   EditOutlined,
   EnvironmentOutlined,
   ReloadOutlined,
@@ -16,6 +17,7 @@ interface TaskListDrawerProps {
   pending?: boolean;
   lastSyncedAt?: number | null;
   onLocateTask: (taskId: string) => void;
+  onOpenCalendarToday: () => void;
   onEditTask: (task: Task) => void;
   onRefresh: () => void;
 }
@@ -74,6 +76,7 @@ export default function TaskListDrawer({
   pending = false,
   lastSyncedAt = null,
   onLocateTask,
+  onOpenCalendarToday,
   onEditTask,
   onRefresh,
 }: TaskListDrawerProps) {
@@ -125,10 +128,19 @@ export default function TaskListDrawer({
         <span>已完成 {doneCount}</span>
       </div>
 
+      <Button
+        block
+        icon={<CalendarOutlined />}
+        style={{ marginBottom: 14 }}
+        onClick={onOpenCalendarToday}
+      >
+        打开日历并定位到今天
+      </Button>
+
       <div className="drawer-toolbar">
         <span className="drawer-sync">
           {pending
-            ? '正在刷新计划…'
+            ? '正在重新生成日历…'
             : lastSyncedAt
               ? `最近刷新 ${new Date(lastSyncedAt).toLocaleTimeString('zh-CN', {
                   hour: '2-digit',
@@ -142,7 +154,7 @@ export default function TaskListDrawer({
           loading={pending}
           onClick={onRefresh}
         >
-          刷新计划
+          重新生成日历
         </Button>
       </div>
 

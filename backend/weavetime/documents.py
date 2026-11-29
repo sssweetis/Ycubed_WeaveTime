@@ -14,8 +14,16 @@ from .nlp import analyze_message, _parse_duration_exact
 from .timeutil import TZ
 
 TASK_WORDS = re.compile(
-    r"截止|提交|交(?:作业|报告|材料|论文)|报名|考试|会议|开会|作业|实验报告|课程论文|答辩|DDL|deadline",
+    r"提交|完成|交(?:作业|报告|材料|论文)|报名|考试|会议|开会|作业|实验报告|课程论文|答辩|DDL|deadline",
     re.I,
+)
+HEADER_ROW = re.compile(
+    r"^(?:考核项|提交内容|任务|事项)\s*\|\s*(?:截止时间|截止日期|日期)",
+    re.I,
+)
+DEADLINE_EXPRESSION = re.compile(
+    r"20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}|\d{1,2}\s*月\s*\d{1,2}\s*[日号]?|"
+    r"今天|明天|后天|(?:下)?(?:周|星期)[一二三四五六日天]"
 )
 CLASSIFY = {
     "课程通知": re.compile(r"课程|上课|调课|停课|教室|教师|学期"),
@@ -38,6 +46,52 @@ def _sentences(text: str) -> list[str]:
     return [part.strip(" \t-•·") for part in parts if part and part.strip()]
 
 
+def _clock_from_tail(tail: str) -> tuple[int, int] | None:
+    match = re.search(
+        r"(上午|下午|晚上|傍晚|中午|早上)?\s*(\d{1,2})\s*[:：点时]\s*(\d{1,2})?",
+        tail,
+    )
+    if not match:
+        return None
+    hour = int(match.group(2))
+    minute = int(match.group(3) or 0)
+    if match.group(1) in ("下午", "晚上", "傍晚") and hour < 12:
+        hour += 12
+    if 0 <= hour <= 23 and 0 <= minute <= 59:
+        return hour, minute
+    return None
+
+
+def _explicit_deadline(sentence: str, now: datetime) -> str | None:
+    """提取文档明确写出的日期；不把计划时长误当开始时间。"""
+    full = re.search(r"(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})", sentence)
+    if full:
+        year, month, day = (int(part) for part in full.groups())
+        tail = sentence[full.end() : full.end() + 30]
+        clock = _clock_from_tail(tail)
+        try:
+            if clock:
+                hour, minute = clock
+                return datetime(year, month, day, hour, minute, tzinfo=TZ).isoformat()
+            return datetime(year, month, day, 23, 59, tzinfo=TZ).isoformat()
+        except ValueError:
+            return None
+
+    chinese = re.search(r"(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?", sentence)
+    if chinese:
+        month, day = int(chinese.group(1)), int(chinese.group(2))
+        tail = sentence[chinese.end() : chinese.end() + 30]
+        clock = _clock_from_tail(tail)
+        try:
+            if clock:
+                hour, minute = clock
+                return datetime(now.year, month, day, hour, minute, tzinfo=TZ).isoformat()
+            return datetime(now.year, month, day, 23, 59, tzinfo=TZ).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
 def extract_candidates(
     text: str,
     filename: str = "",
@@ -57,20 +111,35 @@ def extract_candidates(
     candidates: list[dict] = []
     seen: set[str] = set()
     for sentence in _sentences(text):
+        if HEADER_ROW.search(sentence):
+            continue
+        if "按截止时间完成" in sentence and not re.search(
+            r"提交|交(?:作业|报告|材料|论文)|报名|考试|作业|实验报告|答辩",
+            sentence,
+        ):
+            continue
         if not TASK_WORDS.search(sentence):
             continue
+
+        cells = [part.strip() for part in sentence.split("|")] if "|" in sentence else []
         analysis = analyze_message(sentence, now=now)
-        title = (analysis.title or "").strip()
+        title = cells[0] if cells and cells[0] else (analysis.title or "").strip()
         if not title:
-            # 文档里的句子通常以“请于/关于”开头，去掉这些壳再取一次
             cleaned = re.sub(r"^(请|关于|通知|各位|同学)[：:\s]*", "", sentence)
             analysis = analyze_message(cleaned, now=now)
             title = (analysis.title or "").strip()
         if not title or title in seen:
             continue
         seen.add(title)
+
         duration = _parse_duration_exact(sentence)
-        deadline = analysis.deadline if analysis.complete or analysis.deadline else None
+        has_deadline_expression = bool(DEADLINE_EXPRESSION.search(sentence))
+        if "每周" in sentence or "每月" in sentence:
+            has_deadline_expression = False
+        deadline = _explicit_deadline(sentence, now)
+        if not deadline and has_deadline_expression:
+            deadline = analysis.deadline if analysis.deadline else None
+
         missing = []
         if not deadline:
             missing.append("deadline")
@@ -81,7 +150,7 @@ def extract_candidates(
             {
                 "candidate_id": f"c{len(candidates) + 1}",
                 "title": title,
-                "deadline_text": sentence if TASK_WORDS.search(sentence) else "",
+                "deadline_text": sentence,
                 "resolved_deadline": deadline,
                 "estimated_minutes": duration,
                 "confidence": confidence,

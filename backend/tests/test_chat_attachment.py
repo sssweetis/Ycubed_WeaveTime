@@ -203,6 +203,51 @@ class TestAttachments(Base):
             handle_attachment_parse({"filename": "a.txt"})
 
 
+def test_docx_table_does_not_leak_xml(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                (
+                    "<w:document><w:body><w:tbl><w:tr>"
+                    "<w:tc><w:p><w:r><w:t>实验报告</w:t></w:r></w:p></w:tc>"
+                    "<w:tc><w:p><w:r><w:t>2026-12-08 23:59</w:t></w:r></w:p></w:tc>"
+                    "</w:tr></w:tbl></w:body></w:document>"
+                ),
+            )
+        status, payload = handle_attachment_parse(
+            {"filename": "课程大纲.docx", "content_base64": base64.b64encode(buffer.getvalue()).decode()}
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("实验报告", payload["text"])
+        self.assertIn("2026-12-08 23:59", payload["text"])
+        self.assertNotIn("<w:", payload["text"])
+
+
+def test_docx_table_candidate_keeps_row_fields(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                (
+                    "<w:document><w:body><w:tbl><w:tr>"
+                    "<w:tc><w:p><w:r><w:t>实验报告</w:t></w:r></w:p></w:tc>"
+                    "<w:tc><w:p><w:r><w:t>2026-12-08 23:59</w:t></w:r></w:p></w:tc>"
+                    "<w:tc><w:p><w:r><w:t>预计需要4小时</w:t></w:r></w:p></w:tc>"
+                    "</w:tr></w:tbl></w:body></w:document>"
+                ),
+            )
+        status, payload = handle_attachment_parse(
+            {"filename": "课程大纲.docx", "content_base64": base64.b64encode(buffer.getvalue()).decode()}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(payload["candidates"]), 1)
+        candidate = payload["candidates"][0]
+        self.assertEqual(candidate["title"], "实验报告")
+        self.assertEqual(candidate["resolved_deadline"], "2026-12-08T23:59:00+08:00")
+        self.assertEqual(candidate["estimated_minutes"], 240)
+
+
 class TestReschedule(Base):
     def test_reschedule_returns_diff_and_does_not_write(self):
         store.add_task("2026-11-02", {"task_id": "T1", "title": "A", "estimated_minutes": 120, "deadline": "2026-11-06T18:00:00+08:00"})

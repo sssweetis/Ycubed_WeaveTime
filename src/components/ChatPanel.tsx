@@ -6,6 +6,7 @@ import {
   CalendarOutlined,
   CopyOutlined,
   DeleteOutlined,
+  EditOutlined,
   ReloadOutlined,
   SendOutlined,
   WarningOutlined,
@@ -31,6 +32,8 @@ const phaseLabel: Record<ConversationPhase, string> = {
   confirmed: '已确认',
 };
 
+const DRAFT_STORAGE_KEY = 'weavetime.chatDraft.v1';
+
 interface ChatPanelProps {
   messages: ChatMessage[];
   questions: ClarifyingQuestion[];
@@ -43,9 +46,11 @@ interface ChatPanelProps {
   canConfirm?: boolean;
   onOpenPlan?: () => void;
   onConfirmPlan?: () => void;
+  onAdjustPlan?: () => void;
   onSend: (text: string) => void;
   onRetry?: () => void;
   onDeleteMessage?: (message: ChatMessage) => void;
+  onEditAndRegenerate?: (message: ChatMessage) => void;
 }
 
 export default function ChatPanel({
@@ -60,13 +65,36 @@ export default function ChatPanel({
   canConfirm = false,
   onOpenPlan,
   onConfirmPlan,
+  onAdjustPlan,
   onSend,
   onRetry,
   onDeleteMessage,
+  onEditAndRegenerate,
 }: ChatPanelProps) {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => {
+    if (messages.length === 0) {
+      return '';
+    }
+    try {
+      return window.sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<TextAreaRef>(null);
+
+  useEffect(() => {
+    try {
+      if (draft) {
+        window.sessionStorage.setItem(DRAFT_STORAGE_KEY, draft);
+      } else {
+        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch {
+      // 浏览器禁用 sessionStorage 时忽略，不影响当前会话输入。
+    }
+  }, [draft]);
 
   useEffect(() => {
     const node = listRef.current;
@@ -133,8 +161,14 @@ export default function ChatPanel({
   };
 
   const lastMessage = messages[messages.length - 1];
+  const lastUserMessage = [...messages]
+    .reverse()
+    .find((message) => message.role === 'user');
   const showQuestions =
-    !pending && !lastMessage?.isError && questions.length > 0;
+    !pending &&
+    !lastMessage?.isError &&
+    questions.length > 0 &&
+    (planSummary?.unscheduledCount ?? 0) === 0;
 
   return (
     <section className="panel chat-panel" aria-labelledby="chat-title">
@@ -152,6 +186,11 @@ export default function ChatPanel({
       <div className="chat-list" ref={listRef}>
         {messages.map((message, index) => {
           const isLast = index === messages.length - 1;
+          const isLastUser = lastUserMessage?.id === message.id;
+          const taskLinked =
+            message.role === 'user' &&
+            ((message.createdTaskIds?.length ?? 0) > 0 ||
+              (message.createdBlockKeys?.length ?? 0) > 0);
           const displayText =
             message.role === 'agent'
               ? humanizeAgentText(message.text)
@@ -193,9 +232,28 @@ export default function ChatPanel({
                   >
                     <CopyOutlined />
                   </button>
-                  {message.role === 'user' && onDeleteMessage && (
+                  {isLastUser && onEditAndRegenerate && (
+                    <button
+                      type="button"
+                      className="chat-copy"
+                      onClick={() => {
+                        setDraft(message.text);
+                        focusComposer();
+                        onEditAndRegenerate(message);
+                      }}
+                      aria-label="修改并重新生成"
+                      title="修改并重新生成"
+                    >
+                      <EditOutlined />
+                    </button>
+                  )}
+                  {onDeleteMessage && (
                     <Popconfirm
-                      title="是否删除这条信息？"
+                      title={
+                        taskLinked
+                          ? '删除这条消息会回退后续对话和未确认方案，是否继续？'
+                          : '是否删除这条消息？'
+                      }
                       okText="删除"
                       cancelText="取消"
                       okButtonProps={{ danger: true }}
@@ -277,7 +335,9 @@ export default function ChatPanel({
                 <Button
                   size="small"
                   type="primary"
-                  onClick={focusComposer}
+                  onClick={() => {
+                    onAdjustPlan?.();
+                  }}
                   className="chat-plan-button"
                 >
                   继续调整
@@ -348,10 +408,11 @@ export default function ChatPanel({
           types={attachmentTypes}
           maxBytes={attachmentMaxBytes}
           disabled={pending}
-          onText={(text) => {
-            setDraft((previous) =>
-              [previous.trim(), text].filter(Boolean).join('\n\n'),
-            );
+          onConfirmTasks={(tasks, promptText) => {
+            if (!tasks.length) {
+              return;
+            }
+            onSend(promptText);
             focusComposer();
           }}
         >

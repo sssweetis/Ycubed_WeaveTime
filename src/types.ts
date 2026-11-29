@@ -133,6 +133,26 @@ export interface PlanDayView {
   deadline?: PlanDeadlineView;
 }
 
+export type AttachmentCandidateStage =
+  | 'parsing'
+  | 'parsed'
+  | 'partial'
+  | 'no_tasks'
+  | 'unreadable'
+  | 'failed';
+
+export interface AttachmentTaskCandidate {
+  id: string;
+  title: string;
+  durationMinutes: number;
+  deadline: string;
+  sourcePage?: number;
+  snippet: string;
+  lowConfidence: boolean;
+  warnings: string[];
+  selected: boolean;
+}
+
 export interface PlanView {
   days: PlanDayView[];
   blocks: PlanBlockView[];

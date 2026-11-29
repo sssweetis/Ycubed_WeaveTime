@@ -21,10 +21,15 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import struct
 import zipfile
 import zlib
 from html import unescape
+from pathlib import Path
+from xml.etree import ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -166,8 +171,19 @@ def handle_chat_regenerate(body: dict) -> tuple[int, dict]:
         isinstance(session_version, bool) or not isinstance(session_version, int)
     ):
         raise ContractError("session_version 必须是整数", "$.session_version")
+    tasks = body.get("tasks")
+    if tasks is not None:
+        if not isinstance(tasks, list) or any(
+            not isinstance(item, dict) for item in tasks
+        ):
+            raise ContractError("tasks 必须是对象数组或省略", "$.tasks")
     return 200, regenerate_proposal(
-        session_id, mode=mode, text=text, week_start=week, session_version=session_version
+        session_id,
+        mode=mode,
+        text=text,
+        week_start=week,
+        session_version=session_version,
+        tasks=tasks,
     )
 
 
@@ -352,10 +368,56 @@ def _docx_text(data: bytes) -> str:
             raw = archive.read("word/document.xml")
     except (zipfile.BadZipFile, KeyError) as exc:
         raise AttachmentParseError("Word 文件损坏或不是 .docx", "ATTACHMENT_CORRUPT") from exc
-    xml = raw.decode("utf-8", errors="replace")
-    xml = re.sub(r"</w:p>", "\n", xml)
-    runs = re.findall(r"<w:t[^>]*>(.*?)</w:t>", xml, flags=re.S)
-    return unescape("".join(runs)).strip()
+
+    namespace_uri = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    namespace = f"{{{namespace_uri}}}"
+    if b"xmlns:w=" not in raw:
+        raw = raw.replace(
+            b"<w:document",
+            f'<w:document xmlns:w="{namespace_uri}"'.encode("utf-8"),
+            1,
+        )
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        xml = raw.decode("utf-8", errors="replace")
+        xml = re.sub(r"</w:tc>", " | ", xml)
+        xml = re.sub(r"</w:(?:p|tr)>", "\n", xml)
+        runs = re.findall(r"<w:t(?:\s[^>]*)?>(.*?)</w:t>", xml, flags=re.S)
+        return unescape("\n".join(part.strip() for part in runs if part.strip())).strip()
+
+    def paragraph_text(paragraph) -> str:
+        return "".join(
+            node.text or ""
+            for node in paragraph.iter(f"{namespace}t")
+        ).strip()
+
+    lines: list[str] = []
+
+    def walk(node) -> None:
+        for child in node:
+            if child.tag == f"{namespace}tbl":
+                for row in child.findall(f".//{namespace}tr"):
+                    cells: list[str] = []
+                    for cell in row.findall(f"./{namespace}tc"):
+                        cell_text = " ".join(
+                            text
+                            for paragraph in cell.findall(f".//{namespace}p")
+                            if (text := paragraph_text(paragraph))
+                        )
+                        if cell_text:
+                            cells.append(cell_text)
+                    if cells:
+                        lines.append(" | ".join(cells))
+            elif child.tag == f"{namespace}p":
+                text = paragraph_text(child)
+                if text:
+                    lines.append(text)
+            else:
+                walk(child)
+
+    walk(root)
+    return "\n".join(lines).strip()
 
 
 def _pdf_unescape(value: bytes) -> str:
@@ -365,7 +427,66 @@ def _pdf_unescape(value: bytes) -> str:
     return value.decode("latin-1", errors="ignore")
 
 
+def _pdf_text_with_external_tools(data: bytes) -> str:
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext:
+        try:
+            completed = subprocess.run(
+                [pdftotext, "-layout", "-", "-"],
+                input=data,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+                check=False,
+            )
+            text = completed.stdout.decode("utf-8", errors="replace").strip()
+            if completed.returncode == 0 and text:
+                return text
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    pdftoppm = shutil.which("pdftoppm")
+    tesseract = shutil.which("tesseract")
+    if not pdftoppm or not tesseract:
+        return ""
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="weavetime-pdf-ocr-") as directory:
+            root = Path(directory)
+            source = root / "source.pdf"
+            source.write_bytes(data)
+            prefix = root / "page"
+            converted = subprocess.run(
+                [pdftoppm, "-f", "1", "-l", "3", "-r", "180", "-png", str(source), str(prefix)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+                check=False,
+            )
+            if converted.returncode != 0:
+                return ""
+            chunks: list[str] = []
+            for image in sorted(root.glob("page*.png")):
+                ocr = subprocess.run(
+                    [tesseract, str(image), "stdout", "-l", "chi_sim+eng", "--psm", "6"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=60,
+                    check=False,
+                )
+                text = ocr.stdout.decode("utf-8", errors="replace").strip()
+                if text:
+                    chunks.append(text)
+            return "\n".join(chunks).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def _pdf_text(data: bytes) -> str:
+    external = _pdf_text_with_external_tools(data)
+    if external:
+        return external
+
     chunks: list[str] = []
     for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", data, flags=re.S):
         raw = match.group(1)
@@ -379,8 +500,6 @@ def _pdf_text(data: bytes) -> str:
             for item in re.finditer(rb"\((?:[^()\\]|\\.)*\)", array.group(1)):
                 chunks.append(_pdf_unescape(item.group(0)[1:-1]))
     return "\n".join(part for part in chunks if part).strip()
-
-
 def _image_meta(data: bytes, ext: str) -> dict:
     if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) >= 24:
         width, height = struct.unpack(">II", data[16:24])
@@ -403,6 +522,33 @@ def _image_meta(data: bytes, ext: str) -> dict:
     raise AttachmentParseError("图片文件损坏或格式与扩展名不符", "ATTACHMENT_CORRUPT")
 
 
+def _image_ocr_text(data: bytes, ext: str) -> str:
+    tesseract = shutil.which("tesseract")
+    if not tesseract:
+        return ""
+    with tempfile.NamedTemporaryFile(suffix=f".{ext}", delete=False) as handle:
+        handle.write(data)
+        source = handle.name
+    try:
+        completed = subprocess.run(
+            [tesseract, source, "stdout", "-l", "chi_sim+eng", "--psm", "6"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        if completed.returncode != 0:
+            return ""
+        return completed.stdout.decode("utf-8", errors="replace").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    finally:
+        try:
+            Path(source).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _parse_attachment_bytes(ext: str, data: bytes) -> dict:
     if ext in TEXT_TYPES:
         text = _decode_text(data)
@@ -423,8 +569,19 @@ def _parse_attachment_bytes(ext: str, data: bytes) -> dict:
         }
     if ext in IMAGE_TYPES:
         meta = _image_meta(data, ext)
-        note = f"[图片附件] {meta['format'].upper()} {meta['width']}×{meta['height']}，当前只解析元数据，请补充图片中的文字。"
-        return {"parse_status": "metadata_only", "text": note, "meta": meta}
+        text = _image_ocr_text(data, ext)
+        if text:
+            return {
+                "parse_status": "parsed",
+                "text": text,
+                "meta": {**meta, "ocr": True},
+            }
+        note = f"[图片附件] {meta['format'].upper()} {meta['width']}×{meta['height']}，未配置 OCR 或未识别出文字，请补充文字。"
+        return {
+            "parse_status": "metadata_only",
+            "text": note,
+            "meta": {**meta, "ocr": False},
+        }
     raise AttachmentParseError(f"暂不支持 .{ext}", "ATTACHMENT_UNSUPPORTED")
 
 
