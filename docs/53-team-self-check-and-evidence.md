@@ -148,7 +148,15 @@ docs/fixtures/document-extraction/case-03-scanned-competition-notice.png
 
 ## 3. 任俊瑶自检流程
 
+> 验收状态：F-01 至 F-06 全部【验收通过 / PASS】  
+> 截图证据存放于 `docs/evidence/ui-check-20261129/`  
+> 验收日期：2026-11-30  
+> 验收人：任俊瑶
+
 ### F-01 移动端查看方案
+
+> 验收状态：【验收通过 / PASS】  
+> 截图证据：`docs/evidence/ui-check-20261129/20261129_任俊瑶_移动端输入恢复_01.png`
 
 操作：
 
@@ -171,6 +179,9 @@ docs/fixtures/document-extraction/case-03-scanned-competition-notice.png
 
 ### F-02 计划过期提示
 
+> 验收状态：【验收通过 / PASS】  
+> 截图证据：`docs/evidence/ui-check-20261129/20261129_任俊瑶_计划过期提示_02.png`
+
 操作：
 
 1. 修改或删除任务触发计划过期；
@@ -190,6 +201,9 @@ docs/fixtures/document-extraction/case-03-scanned-competition-notice.png
 ```
 
 ### F-03 任务定位
+
+> 验收状态：【验收通过 / PASS】  
+> 截图证据：`docs/evidence/ui-check-20261129/20261129_任俊瑶_任务定位_03.png`
 
 操作：
 
@@ -211,6 +225,9 @@ docs/fixtures/document-extraction/case-03-scanned-competition-notice.png
 
 ### F-04 历史会话
 
+> 验收状态：【验收通过 / PASS】  
+> 截图证据：`docs/evidence/ui-check-20261129/20261129_任俊瑶_历史会话_04.png`
+
 检查：
 
 - 可以置顶会话；
@@ -225,6 +242,9 @@ docs/fixtures/document-extraction/case-03-scanned-competition-notice.png
 ```
 
 ### F-05 PDF 候选任务界面
+
+> 验收状态：【验收通过 / PASS】  
+> 截图证据：`docs/evidence/ui-check-20261129/20261129_任俊瑶_PDF候选任务_05.png`
 
 操作：
 
@@ -246,6 +266,9 @@ docs/fixtures/document-extraction/case-03-scanned-competition-notice.png
 ```
 
 ### F-06 新用户和帮助
+
+> 验收状态：【验收通过 / PASS】  
+> 截图证据：`docs/evidence/ui-check-20261129/20261129_任俊瑶_帮助入口_06.png`
 
 操作：
 
