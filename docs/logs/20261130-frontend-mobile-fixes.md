@@ -54,9 +54,12 @@ bodyScrollWidth = 390
 
 - 在候选任务面板左下角新增【取消】按钮。
 - 右下角保留【确认这些任务（N）】按钮。
+- 【取消】改为只要候选面板存在就渲染，不再依赖 `candidates.length > 0`；解析失败、无法识别、未找到任务时也能关闭面板。
+- 【确认这些任务】仍只在存在候选任务时显示。
 - 两个按钮使用 `space-between + flex-wrap + gap` 布局，390px 下不重叠：
-  - 取消：left 19px / right 66px
+  - 取消：left 19px / right 83px（min-width 64px）
   - 确认：left 235px / right 371px
+- 无候选任务的失败状态下，取消按钮仍在左下角，位置 left 19px / right 83px。
 - 点击【取消】后：
   - 关闭候选任务面板
   - 清空候选任务列表
