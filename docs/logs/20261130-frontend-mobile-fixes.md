@@ -1,0 +1,92 @@
+# 前端移动端修复开发日志（2026-11-30）
+
+- 负责人：任俊瑶
+- 分支：`feat/frontend-delete-doc-review`
+- 范围：390px 移动端附件候选任务列表、页面纵向滚动、候选任务操作按钮
+- 代码基线：已同步 `release-20261129` 的文档候选任务渲染逻辑（本地合并提交 `c59b611`）
+- 验证方式：390 × 844 视口实操，Playwright 测量页面宽度与滚动位置，`npm run lint` / `npm run build`
+
+## 1. 390px 附件候选列表横向溢出修复
+
+问题：上传附件后，候选任务卡片、标题输入框、时长输入框、截止日期和来源提示会超出屏幕右边缘，出现横向滚动条。
+
+修复内容：
+
+- 候选任务面板、列表、卡片、输入框统一增加 `min-width: 0`、`max-width: 100%`、`box-sizing: border-box`。
+- 标题行改为 `flex-wrap: wrap`，窄屏下标题输入框自适应宽度。
+- 「分钟」文字和删除按钮收进独立的时长分组，避免被挤到屏幕外。
+- 截止日期在 390px 下独占一行，宽度 100%。
+- 原文、来源页码、低置信提示允许 `overflow-wrap: anywhere` / `word-break: break-word`，不再用省略号硬截断。
+- 候选面板增加 `overflow-x: hidden`，禁止横向滚动。
+
+实测结果：
+
+```text
+viewportWidth   = 390
+htmlScrollWidth = 390
+bodyScrollWidth = 390
+横向越界元素数量 = 0
+```
+
+## 2. 页面无法上下滑动修复
+
+问题：移动端仍使用固定 `100vh + overflow: hidden` 的聊天壳层，内容变高后页面被锁死，底部输入框和帮助按钮被挤出屏幕。
+
+修复内容：
+
+- 移动端不再固定 `app-main` 高度，改为整页纵向滚动。
+- `html / body / #root / .app-shell / .app-body / .app-main` 改为自适应高度。
+- `.chat-stage / .chat-panel / .chat-list` 允许内容撑开，不再使用内部固定高度裁切。
+- 输入区改为正常文档流，页面可滚动到输入框。
+- 新消息产生后，桌面端继续滚动消息区；移动端自动滚动到页面底部。
+- 帮助按钮固定在右下角，并在页面底部预留安全区，避免遮挡输入框。
+
+实测结果：
+
+```text
+页面 scrollHeight = 1282
+页面 clientHeight = 844
+滚动后 scrollY    = 438
+输入框可见         = true
+```
+
+## 3. 候选任务弹窗新增【取消】按钮
+
+- 在候选任务面板左下角新增【取消】按钮。
+- 右下角保留【确认这些任务（N）】按钮。
+- 两个按钮使用 `space-between + flex-wrap + gap` 布局，390px 下不重叠：
+  - 取消：left 19px / right 66px
+  - 确认：left 235px / right 371px
+- 点击【取消】后：
+  - 关闭候选任务面板
+  - 清空候选任务列表
+  - 清空附件上传与解析状态
+  - 重置文件选择值
+  - 保留聊天输入框和用户已输入草稿
+- 候选面板改为「头部 + 中间列表滚动 + 底部按钮固定」，即使有 6 个候选任务，底部按钮也始终可见。
+
+## 4. 移动端卡片排版对齐
+
+- 任务标题、待确认时长、分钟单位、删除图标统一按行内基线对齐。
+- 时长未识别时保留「待确认」占位，输入框宽度固定，不再挤压标题。
+- 待确认/编辑类输入框在窄屏下自动换行，避免图标和文字互相覆盖。
+- 候选卡片取消压缩：列表滚动时每张卡片保持完整高度，不再被 flex 压扁。
+
+## 5. 修改文件
+
+```text
+src/App.css
+src/components/AttachmentButton.tsx
+src/components/ChatPanel.tsx
+docs/logs/20261130-frontend-mobile-fixes.md
+```
+
+## 6. 验证结果
+
+```text
+npm run lint   → 通过
+npm run build  → 通过
+BUILD_EXIT=0
+```
+
+未修改后端 candidates 解析逻辑。

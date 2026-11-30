@@ -5613,3 +5613,413 @@ body {
     overflow: hidden;
   }
 }
+
+/* ---------------- candidate task cards (responsive) ---------------- */
+.attachment-candidates {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid #e2dccd;
+  border-radius: 12px;
+  background: #fffefa;
+  font-size: 11px;
+  overflow-x: hidden;
+}
+
+.attachment-candidates-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.attachment-candidates-head strong {
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.attachment-candidates-flag {
+  color: #8a6a2f;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.attachment-candidates-note {
+  margin: 4px 0 0;
+  color: #7c8a85;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.attachment-candidate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.attachment-candidate {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #e7e2d7;
+  border-radius: 9px;
+  background: #f5f4ef;
+  overflow-wrap: anywhere;
+}
+
+.attachment-candidate.is-selected {
+  background: #fbfcf9;
+}
+
+.attachment-candidate-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.attachment-candidate-check {
+  flex: none;
+}
+
+.attachment-candidate-title {
+  flex: 1 1 120px;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid #e2dccd;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.attachment-candidate-duration {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.attachment-candidate-minutes {
+  width: 58px;
+  max-width: 34vw;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 1px solid #e2dccd;
+  border-radius: 6px;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.attachment-candidate-duration > span {
+  flex: none;
+  font-size: 10px;
+  color: #7c8a85;
+  white-space: nowrap;
+}
+
+.attachment-candidate-remove {
+  flex: none;
+}
+
+.attachment-candidate-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 5px;
+}
+
+.attachment-candidate-label {
+  flex: none;
+  font-size: 10px;
+  color: #7c8a85;
+}
+
+.attachment-candidate-deadline {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 4px;
+  border: 1px solid #e2dccd;
+  border-radius: 6px;
+  font-size: 10.5px;
+  box-sizing: border-box;
+}
+
+.attachment-candidate-source {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 10px;
+  color: #9aa0a8;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.attachment-candidate-snippet {
+  margin: 4px 0 0;
+  font-size: 10px;
+  color: #9aa0a8;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.attachment-candidate-warning {
+  margin: 3px 0 0;
+  font-size: 10px;
+  color: #8a6a2f;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.attachment-candidates-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  min-width: 0;
+}
+
+.attachment-candidates-actions .ant-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+}
+
+.attachment-candidates-cancel.ant-btn {
+  flex: 0 0 auto;
+}
+
+.attachment-candidates-confirm.ant-btn {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+/* ---------------- 390px mobile: page scroll + no horizontal overflow ---------------- */
+@media (max-width: 640px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    /* 不能把 body 变成滚动容器，否则页面手势和 window 滚动会被截断 */
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+
+  body,
+  #root {
+    min-height: 100dvh;
+  }
+
+  #root,
+  .app-shell,
+  .app-body {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  /* 移动端改为整页纵向滚动，不能再被 100vh + overflow:hidden 锁死 */
+  .app-main {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    max-height: none;
+    margin-left: 0;
+    overflow-x: hidden;
+    overflow-y: visible;
+  }
+
+  .chat-stage,
+  .chat-stage.is-chat,
+  .chat-stage.is-welcome {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: visible;
+  }
+
+  .chat-stage.is-chat {
+    padding: 6px 8px 68px;
+  }
+
+  .welcome-view {
+    padding-bottom: 76px;
+  }
+
+  /* 帮助按钮固定在右下角，页面底部预留安全区，避免压住输入框 */
+  .help-fab {
+    right: 12px;
+    bottom: 12px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .chat-stage-inner {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* 面板和消息区随内容增高，滚动手势交给页面本身 */
+  .chat-stage-inner .chat-panel {
+    flex: 1 0 auto;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .chat-stage-inner .chat-list {
+    flex: 1 0 auto;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow: visible;
+    padding-bottom: 10px;
+  }
+
+  .chat-stage-inner .chat-compose {
+    position: static;
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .chat-stage-inner .panel-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chat-stage-inner .chat-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chat-stage-inner .chat-body {
+    min-width: 0;
+    max-width: calc(100% - 34px);
+  }
+
+  .chat-stage-inner .chat-bubble {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .chat-stage-inner .attachment-dropzone,
+  .chat-stage-inner .compose-box,
+  .chat-stage-inner .compose-box .ant-input,
+  .chat-stage-inner .compose-actions {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  /* 候选任务面板：头部和底部按钮固定，中间列表独立滚动 */
+  .attachment-candidates {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 100%;
+    padding: 10px;
+    max-height: 58dvh;
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .attachment-candidates-head,
+  .attachment-candidates-note,
+  .attachment-candidates-actions {
+    flex: none;
+  }
+
+  .attachment-candidate-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .attachment-candidate {
+    padding: 8px;
+  }
+
+  .attachment-candidate-main {
+    row-gap: 6px;
+  }
+
+  .attachment-candidate-title {
+    flex: 1 1 calc(100% - 34px);
+    width: auto;
+    min-width: 90px;
+  }
+
+  .attachment-candidate-duration {
+    margin-left: auto;
+  }
+
+  .attachment-candidate-meta {
+    row-gap: 4px;
+  }
+
+  .attachment-candidate-deadline {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .attachment-candidate-source {
+    flex: 1 1 100%;
+  }
+
+  .attachment-candidates-actions {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .attachment-candidates-cancel.ant-btn {
+    flex: 0 0 auto;
+  }
+
+  .attachment-candidates-confirm.ant-btn {
+    flex: 0 1 auto;
+    margin-left: auto;
+  }
+}
