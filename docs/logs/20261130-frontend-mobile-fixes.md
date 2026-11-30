@@ -2,7 +2,7 @@
 
 - 负责人：任俊瑶
 - 分支：`feat/frontend-delete-doc-review`
-- 范围：390px 移动端附件候选任务列表、三段式固定布局、候选任务操作按钮、附件失败提示关闭、日历周视图横向滚动
+- 范围：390px 移动端附件候选任务列表、三段式固定布局、候选任务操作按钮、附件失败提示关闭、日历周视图横向滚动、删除时间段异常处理
 - 代码基线：已同步 `release-20261129` 的文档候选任务渲染逻辑（本地合并提交 `c59b611`）
 - 验证方式：390 × 844 视口实操，Playwright 测量页面宽度与滚动位置，`npm run lint` / `npm run build`
 
@@ -147,17 +147,55 @@ Agent 运行轨迹        = top 57 / bottom 134
 
 打开候选任务面板后，输入区仍固定在 `bottom 844`，页面整体 `scrollY` 保持 `0`。
 
-## 8. 修改文件
+## 8. 删除时间段时任务不在已提交计划的修复
+
+问题：删除未确认 proposal 中的时间段时，弹窗能打开，但点击删除后顶部报错：
+
+```text
+没有当前会话的任务 task_id=Tf98a_1
+```
+
+根因：
+
+- `Tf98a_1` 只存在于未确认的 proposal 中，`session.plan` 仍为空。
+- `/api/tasks/{task_id}/blocks/delete` 只处理已提交到 store 的计划，因此 `_task_in_session` 返回 `TASK_NOT_FOUND`。
+- 前端之前无论计划是否确认都会调用该接口，导致未确认方案删除失败。
+
+修复内容：
+
+- 只有计划已确认（`phase=confirmed`、全部块已确认或存在确认记录）时，才调用后端删除接口。
+- 未确认 proposal 的删除只在本地草稿执行，不请求 `/blocks/delete`。
+- 删除草稿后清空旧 `proposalId` / `proposalVersion`，并同步清理会话中的 proposal 元数据，避免确认时把已删时段写回来。
+- 提示用户重新生成方案后再确认。
+- 捕获 `404` / `TASK_NOT_FOUND` 时，统一提示「该任务已失效，请刷新页面后重试。」，同时关闭删除弹窗并将计划标记为过期，不再暴露原始 `task_id` 错误。
+- 删除整个任务时同样跳过未确认 proposal 的后端请求。
+
+390px 实测：
+
+```text
+未确认 proposal 删除时间段：
+  blocks 2 → 1
+  未发出 /blocks/delete 请求
+  提示：已从当前方案草稿中移除该时间段……
+  无 task_id 红色报错
+
+已确认计划 + 后端返回 404：
+  warning：该任务已失效，请刷新页面后重试。
+  删除弹窗自动关闭
+```
+
+## 9. 修改文件
 
 ```text
 src/App.css
+src/App.tsx
 src/components/AttachmentButton.tsx
 src/components/ChatPanel.tsx
 src/components/WeekPlanBoard.tsx
 docs/logs/20261130-frontend-mobile-fixes.md
 ```
 
-## 9. 验证结果
+## 10. 验证结果
 
 ```text
 npm run lint   → 通过
