@@ -838,7 +838,7 @@ export function AttachmentDropZone({
               </ul>
             )}
 
-            {candidateStage !== 'parsing' && (
+            {candidates.length > 0 && (
               <div className="attachment-candidates-actions">
                 <Button
                   size="small"
@@ -847,18 +847,16 @@ export function AttachmentDropZone({
                 >
                   取消
                 </Button>
-                {candidates.length > 0 && (
-                  <Button
-                    size="small"
-                    type="primary"
-                    className="attachment-candidates-confirm"
-                    disabled={!candidates.some((item) => item.selected)}
-                    onClick={confirmCandidates}
-                  >
-                    确认这些任务（
-                    {candidates.filter((item) => item.selected).length}）
-                  </Button>
-                )}
+                <Button
+                  size="small"
+                  type="primary"
+                  className="attachment-candidates-confirm"
+                  disabled={!candidates.some((item) => item.selected)}
+                  onClick={confirmCandidates}
+                >
+                  确认这些任务（
+                  {candidates.filter((item) => item.selected).length}）
+                </Button>
               </div>
             )}
           </section>
