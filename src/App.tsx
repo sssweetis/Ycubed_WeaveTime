@@ -27,6 +27,7 @@ import {
   confirmChatProposal,
   createCalendarTask,
   deleteCalendarTask,
+  deleteTaskBlock,
   fetchCapabilities,
   fetchPlanState,
   regenerateChat,
@@ -200,14 +201,16 @@ function removeBlockFromPlan(
     toMinutes(removed.end_time) - toMinutes(removed.start_time),
   );
   const nextEstimated = shrink
-    ? Math.max(30, task.estimated_minutes - removedMinutes)
+    ? Math.max(0, task.estimated_minutes - removedMinutes)
     : task.estimated_minutes;
-  const tasks = shrink
-    ? plan.tasks.map((item) =>
-        item.task_id === taskId
-          ? { ...item, estimated_minutes: nextEstimated }
-          : item,
-      )
+const tasks = shrink
+    ? nextEstimated <= 0
+      ? plan.tasks.filter((item) => item.task_id !== taskId)
+      : plan.tasks.map((item) =>
+          item.task_id === taskId
+            ? { ...item, estimated_minutes: nextEstimated }
+            : item,
+        )
     : plan.tasks;
   const scheduleDraft = plan.schedule_draft.filter(
     (block) => getBlockKey(block) !== blockKey,
@@ -1680,10 +1683,22 @@ export default function App() {
     if (mode === 'real') {
       setTaskMutationPending(true);
       try {
-        await deleteCalendarTask(taskId, weekStart);
-      } catch {
-        antdMessage.error('删除失败，请重试');
-        return;
+        await deleteCalendarTask(
+          taskId,
+          weekStart,
+          chatSessionId ?? undefined,
+        );
+      } catch (error) {
+        const notFound =
+          error instanceof RealPlanApiError && error.status === 404;
+        if (!notFound) {
+          antdMessage.error(
+            error instanceof RealPlanApiError
+              ? error.message
+              : '任务删除失败，请稍后重试。',
+          );
+          return;
+        }
       } finally {
         setTaskMutationPending(false);
       }
@@ -1752,13 +1767,6 @@ export default function App() {
       return;
     }
 
-    const removedMinutes = Math.max(
-      0,
-      toMinutes(block.end_time) - toMinutes(block.start_time),
-    );
-    const nextEstimated = shrink
-      ? Math.max(30, task.estimated_minutes - removedMinutes)
-      : task.estimated_minutes;
     const weekStart =
       deleteTarget.blockDate ??
       task.deadline?.slice(0, 10) ??
@@ -1767,21 +1775,27 @@ export default function App() {
       undefined;
 
     if (mode === 'real') {
+      if (!chatSessionId) {
+        antdMessage.error('当前会话信息缺失，请刷新后重试');
+        return;
+      }
       setTaskMutationPending(true);
       try {
-        await updateCalendarTask(
+        await deleteTaskBlock(
           taskId,
-          shrink ? { estimated_minutes: nextEstimated } : {},
+          blockKey,
+          chatSessionId,
           weekStart,
+          shrink,
         );
       } catch (error) {
-        const notFound =
-          error instanceof RealPlanApiError && error.status === 404;
-        if (!notFound) {
-          antdMessage.error('删除失败，请重试');
-          setTaskMutationPending(false);
-          return;
-        }
+        antdMessage.error(
+          error instanceof RealPlanApiError
+            ? error.message
+            : '删除时间段失败，请重试',
+        );
+        setTaskMutationPending(false);
+        return;
       }
       setTaskMutationPending(false);
     }
@@ -1880,7 +1894,7 @@ export default function App() {
       return;
     }
 
-    const minutes = Math.max(30, Math.round(adjustHours * 60));
+    const minutes = Math.max(0, Math.round(adjustHours * 60));
     const date = adjustDate.format('YYYY-MM-DD');
     const start = adjustStart.format('HH:mm');
     const deadline = `${date}T${start}:00+08:00`;

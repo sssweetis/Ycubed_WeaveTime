@@ -427,6 +427,18 @@ export async function fetchPlanState(
   }
 }
 
+export interface ParsedAttachmentCandidate {
+  candidate_id?: string;
+  title: string;
+  deadline_text?: string;
+  resolved_deadline?: string | null;
+  estimated_minutes?: number | null;
+  confidence?: number;
+  source_page?: number;
+  source_quote?: string;
+  missing?: string[];
+}
+
 export interface ParsedAttachment {
   filename: string;
   type: string;
@@ -436,6 +448,9 @@ export interface ParsedAttachment {
   text: string;
   preview: string;
   message: string;
+  ocrRequired?: boolean;
+  documentType?: string;
+  candidates?: ParsedAttachmentCandidate[];
   meta?: {
     pages_detected?: number;
     [key: string]: unknown;
@@ -523,14 +538,51 @@ export async function updateCalendarTask(
   }
 }
 
+/** POST /api/tasks/{task_id}/blocks/delete，删除单个时间段。 */
+export async function deleteTaskBlock(
+  taskId: string,
+  blockId: string,
+  sessionId: string,
+  weekStart: string | undefined,
+  shrinkTask: boolean,
+): Promise<void> {
+  const response = await fetch(
+    `/api/tasks/${encodeURIComponent(taskId)}/blocks/delete`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        block_id: blockId,
+        session_id: sessionId,
+        ...(weekStart ? { week_start: weekStart } : {}),
+        shrink_task: shrinkTask,
+      }),
+    },
+  );
+  if (!response.ok) {
+    throw await readApiError(response, '删除时间段失败');
+  }
+}
+
+
 /** DELETE /api/calendar/tasks/{task_id}，等待后端成功后再更新前端状态。 */
 export async function deleteCalendarTask(
   taskId: string,
   weekStart?: string,
+  sessionId?: string,
 ): Promise<void> {
-  const query = weekStart
-    ? `?week_start=${encodeURIComponent(weekStart)}`
-    : '';
+  const params = new URLSearchParams();
+  if (weekStart) {
+    params.set('week_start', weekStart);
+  }
+  if (sessionId) {
+    params.set('session_id', sessionId);
+  }
+  params.set('confirmed', 'true');
+  const query = `?${params.toString()}`;
   const response = await fetch(
     `/api/calendar/tasks/${encodeURIComponent(taskId)}${query}`,
     {
@@ -619,6 +671,41 @@ function normalizeParsedAttachment(data: unknown): ParsedAttachment {
       typeof data.message === 'string'
         ? data.message
         : '附件已解析，可编辑后发送',
+    ocrRequired: data.ocr_required === true,
+    documentType:
+      typeof data.document_type === 'string' ? data.document_type : '',
+    candidates: Array.isArray(data.candidates)
+      ? data.candidates.filter(isRecord).map((item) => ({
+          candidate_id:
+            typeof item.candidate_id === 'string'
+              ? item.candidate_id
+              : undefined,
+          title: typeof item.title === 'string' ? item.title : '',
+          deadline_text:
+            typeof item.deadline_text === 'string'
+              ? item.deadline_text
+              : undefined,
+          resolved_deadline:
+            typeof item.resolved_deadline === 'string'
+              ? item.resolved_deadline
+              : null,
+          estimated_minutes:
+            typeof item.estimated_minutes === 'number'
+              ? item.estimated_minutes
+              : null,
+          confidence:
+            typeof item.confidence === 'number' ? item.confidence : undefined,
+          source_page:
+            typeof item.source_page === 'number' ? item.source_page : undefined,
+          source_quote:
+            typeof item.source_quote === 'string'
+              ? item.source_quote
+              : undefined,
+          missing: Array.isArray(item.missing)
+            ? item.missing.filter((x): x is string => typeof x === 'string')
+            : [],
+        }))
+      : undefined,
     meta: isRecord(data.meta)
       ? (data.meta as ParsedAttachment['meta'])
       : undefined,

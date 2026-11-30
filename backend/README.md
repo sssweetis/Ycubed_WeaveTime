@@ -14,7 +14,7 @@ cd backend
 # 1) 跑全部测试样例，看摘要
 python -m weavetime.cli data/cases.json
 
-# 2) 跑单元测试（243 个）
+# 2) 跑单元测试（267 个）
 python -m unittest discover -s tests -t .
 
 # 3) 稳定性检查：每个样例跑 3 次，比对指纹
@@ -46,6 +46,8 @@ backend/
 │   ├── store.py        日历 / 任务 / 已提交计划的 JSON 存储
 │   ├── sessions.py     跨请求会话存储（草稿 / proposal / 确认状态）
 │   ├── chat_flow.py    意图路由 + 槽位 + 排程 + 确认状态机
+│   ├── documents.py    文档分类 / 候选任务（规则版，不写日历）
+│   ├── intent_rules.json 人工维护的意图拦截规则
 │   ├── chat.py         无状态对话兼容入口
 │   ├── service.py      HTTP 服务（stdlib http.server）
 │   └── cli.py          命令行入口
@@ -57,7 +59,7 @@ backend/
 ├── tools/smoke_chat.py    对话/排程 smoke test（队长 7 条清单）
 ├── tools/import_corpus.py  官方语料导入（强制来源/更新时间）
 ├── tools/knowledge_audit.py 语料核验审计（未核验退出码 1）
-├── tests/              243 个单元测试 + 黄金快照
+├── tests/              267 个单元测试 + 黄金快照
 └── openapi.yaml        工具注册用的 OpenAPI 描述
 ```
 

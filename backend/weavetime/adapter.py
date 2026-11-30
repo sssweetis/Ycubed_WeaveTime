@@ -30,6 +30,7 @@ ALLOWED_TASK_KEYS = {
     "constraint_type", "dependencies", "assumed", "source_text", "missing",
     "splittable", "min_chunk_minutes", "max_chunk_minutes",
     "status", "locked", "start_time", "end_time", "date", "start", "end",
+    "source_message_id",
 }
 ALLOWED_EVENT_KEYS = {
     "event_id", "id", "title", "date", "start_time", "end_time", "start", "end",

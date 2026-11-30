@@ -1,0 +1,84 @@
+{
+  "home": {
+    "status": 200,
+    "bundle": "index-Cd7oZKez.js"
+  },
+  "help": {
+    "type": "clarification",
+    "written": false,
+    "tasks": 0
+  },
+  "invalid": {
+    "type": "clarification",
+    "written": false,
+    "tasks": 0
+  },
+  "multi_task": {
+    "type": "proposal",
+    "titles": [
+      "健身",
+      "训练"
+    ],
+    "written": false
+  },
+  "multi_confirm": {
+    "type": "confirmed",
+    "written": true,
+    "task_count": 2
+  },
+  "block_delete": {
+    "deleted": true,
+    "task_deleted": false,
+    "remaining_minutes": 90,
+    "plan_stale": true
+  },
+  "task_delete": {
+    "deleted": true,
+    "remaining_tasks_before": 1,
+    "remaining_tasks_after": 0
+  },
+  "revise_message": {
+    "type": "proposal",
+    "titles": [
+      "复习高数"
+    ],
+    "written": false,
+    "proposal_changed": true
+  },
+  "text_pdf": {
+    "status": null,
+    "parse_status": "parsed",
+    "candidate_count": 2,
+    "titles": [
+      "第三章习题",
+      "英语听力训练"
+    ],
+    "ocr_required": false,
+    "written": false
+  },
+  "table_docx": {
+    "status": null,
+    "parse_status": "parsed",
+    "candidate_count": 4,
+    "titles": [
+      "实验报告",
+      "小组答辩",
+      "课程项目最终展示",
+      "每周阅读"
+    ],
+    "ocr_required": false,
+    "written": false
+  },
+  "scan_png": {
+    "status": null,
+    "parse_status": "parsed",
+    "candidate_count": 3,
+    "titles": [
+      "作品说明PDF",
+      "演示视频",
+      "线下答辩"
+    ],
+    "ocr_required": false,
+    "written": false
+  }
+}

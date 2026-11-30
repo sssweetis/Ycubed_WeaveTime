@@ -1,0 +1,61 @@
+{
+  "help": {
+    "type": "clarification",
+    "written": false,
+    "tasks": 0
+  },
+  "invalid": {
+    "type": "clarification",
+    "written": false,
+    "tasks": 0
+  },
+  "multi_task": {
+    "type": "proposal",
+    "titles": [
+      "健身",
+      "训练"
+    ],
+    "task_count": 2,
+    "written": false,
+    "session_id": "s_a0b8e042fe664488a5dfd35179f05c9e",
+    "proposal_id": "p_2c7196b14c3a",
+    "version": 1,
+    "session_version": 1
+  },
+  "confirm_multi": {
+    "type": "confirmed",
+    "written": true,
+    "week_start": "2026-11-30"
+  },
+  "block_delete": {
+    "deleted": true,
+    "task_deleted": false,
+    "remaining_minutes": 90,
+    "plan_stale": true
+  },
+  "task_delete": {
+    "deleted": true,
+    "remaining_tasks_before": 1,
+    "remaining_tasks_after": 0
+  },
+  "revise_message": {
+    "type": "proposal",
+    "written": false,
+    "titles": [
+      "复习高数"
+    ],
+    "old_proposal_id": "p_7c12797d6255",
+    "new_proposal_id": "p_17e6da139fbe",
+    "changed": true
+  },
+  "document_candidates": {
+    "candidate_count": 4,
+    "titles": [
+      "实验报告",
+      "小组答辩",
+      "课程项目最终展示",
+      "每周阅读"
+    ],
+    "written": false
+  }
+}
