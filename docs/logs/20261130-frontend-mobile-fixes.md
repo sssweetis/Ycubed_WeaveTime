@@ -2,7 +2,7 @@
 
 - 负责人：任俊瑶
 - 分支：`feat/frontend-delete-doc-review`
-- 范围：390px 移动端附件候选任务列表、页面纵向滚动、候选任务操作按钮
+- 范围：390px 移动端附件候选任务列表、页面纵向滚动、候选任务操作按钮、附件失败提示关闭、日历周视图横向滚动
 - 代码基线：已同步 `release-20261129` 的文档候选任务渲染逻辑（本地合并提交 `c59b611`）
 - 验证方式：390 × 844 视口实操，Playwright 测量页面宽度与滚动位置，`npm run lint` / `npm run build`
 
@@ -72,16 +72,51 @@ bodyScrollWidth = 390
 - 待确认/编辑类输入框在窄屏下自动换行，避免图标和文字互相覆盖。
 - 候选卡片取消压缩：列表滚动时每张卡片保持完整高度，不再被 flex 压扁。
 
-## 5. 修改文件
+## 5. 附件解析失败提示关闭
+
+- 「无法识别文件内容」提示框右上角新增【X】关闭按钮。
+- 点击后关闭提示框，同时清空红色失败附件状态、解析 Toast、候选任务列表和文件选择值。
+- 保留聊天输入框和用户已输入草稿。
+- 解析进行中不显示关闭按钮，避免中断正在解析的任务。
+- 390px 实测：X 按钮位置 left 345px / right 371px，尺寸 26 × 26，未超出屏幕。
+- 点击后候选面板、失败附件状态和 Toast 均消失，页面横向宽度仍为 390px。
+
+## 6. 390px 日历周视图横向滚动修复
+
+问题：日历底部出现横向滚动条但鼠标拖不动，右侧日期和「完成 / 删除」按钮无法到达。
+
+修复内容：
+
+- `.week-scroll` 明确设置 `overflow-x: auto`、`overflow-y: auto`、`min-width: 0`、`width: 100%`。
+- 增加 `touch-action: pan-x pan-y`、`overscroll-behavior-x: contain`、`-webkit-overflow-scrolling: touch`。
+- 移动端横向滚动条加粗到 10px，并提高轨道与滑块对比度。
+- 七天列改为 `repeat(7, 84px)` + `width: max-content`，不再被压缩或隐藏。
+- 新增鼠标按住日历左右拖拽滚动；拖动超过 5px 才判定为拖拽，结束后抑制误触卡片点击。
+- 「完成 / 删除」按钮不参与拖拽，仍可正常点击。
+
+390px 实测：
+
+```text
+week-scroll clientWidth = 364
+week-scroll scrollWidth = 654
+最大横向滚动距离        = 290
+横向滚动后 scrollLeft   = 180
+鼠标拖拽后 scrollLeft   = 240
+最右侧最后一天 right    = 365px
+页面横向溢出            = 0
+```
+
+## 7. 修改文件
 
 ```text
 src/App.css
 src/components/AttachmentButton.tsx
 src/components/ChatPanel.tsx
+src/components/WeekPlanBoard.tsx
 docs/logs/20261130-frontend-mobile-fixes.md
 ```
 
-## 6. 验证结果
+## 8. 验证结果
 
 ```text
 npm run lint   → 通过

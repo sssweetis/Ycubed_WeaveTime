@@ -599,6 +599,7 @@ export function AttachmentDropZone({
     setCandidateMessage('');
     setStatuses([]);
     setDragging(false);
+    antdMessage.destroy();
     if (inputRef.current) {
       inputRef.current.value = '';
     }
@@ -708,11 +709,24 @@ export function AttachmentDropZone({
                         ? '没有找到可排程任务'
                         : '解析失败'}
               </strong>
-              {candidateStage === 'partial' && (
-                <span className="attachment-candidates-flag">
-                  部分字段为低置信，请确认
-                </span>
-              )}
+              <div className="attachment-candidates-head-actions">
+                {candidateStage === 'partial' && (
+                  <span className="attachment-candidates-flag">
+                    部分字段为低置信，请确认
+                  </span>
+                )}
+                {candidateStage !== 'parsing' && (
+                  <button
+                    type="button"
+                    className="attachment-candidates-close"
+                    aria-label="关闭提示"
+                    title="关闭提示"
+                    onClick={resetAttachmentPanel}
+                  >
+                    <CloseOutlined />
+                  </button>
+                )}
+              </div>
             </div>
 
             {candidateMessage && (

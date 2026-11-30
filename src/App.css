@@ -2056,10 +2056,23 @@
 
 .week-scroll {
   flex: 1;
-  overflow: auto;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: auto;
   padding: 12px 12px 8px;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  cursor: grab;
   scrollbar-width: thin;
-  scrollbar-color: #d8d2c4 transparent;
+  scrollbar-color: #bdb6a7 #efeade;
+}
+
+.week-scroll.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+  user-select: none;
 }
 
 .week-scroll::-webkit-scrollbar {
@@ -5638,12 +5651,43 @@ body {
 }
 
 .attachment-candidates-head strong {
+  flex: 1 1 auto;
   min-width: 0;
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 
+.attachment-candidates-head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.attachment-candidates-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8a8f98;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.attachment-candidates-close:hover {
+  background: #f1eee5;
+  color: #4a4f57;
+}
+
 .attachment-candidates-flag {
+  min-width: 0;
   color: #8a6a2f;
   font-size: 10px;
   overflow-wrap: anywhere;
@@ -6021,5 +6065,33 @@ body {
   .attachment-candidates-confirm.ant-btn {
     flex: 0 1 auto;
     margin-left: auto;
+  }
+
+  /* 日历周视图：横向滚动条加粗，可拖拽；七天列保持固定可读宽度 */
+  .week-scroll {
+    padding-bottom: 16px;
+    scrollbar-width: auto;
+    scrollbar-color: #b9b2a3 #eee9dd;
+  }
+
+  .week-scroll::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .week-scroll::-webkit-scrollbar-track {
+    border-radius: 999px;
+    background: #eee9dd;
+  }
+
+  .week-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: #b9b2a3;
+  }
+
+  .week-grid {
+    grid-template-columns: repeat(7, 84px);
+    width: max-content;
+    min-width: 0;
   }
 }
