@@ -158,15 +158,20 @@ def _parse_duration(text: str) -> tuple[int, bool]:
 
 def _parse_title(text: str) -> str:
     cleaned = re.sub(r"20\d{2}\s*[年./-]\s*\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", text)
-    cleaned = re.sub(r"\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", cleaned)
+    cleaned = re.sub(r"(?<![\d:])\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", cleaned)
     cleaned = re.sub(r"(下)?(?:周|星期)[一二三四五六日天]", "", cleaned)
     cleaned = re.sub(r"今天|明天|后天|今晚|明晚", "", cleaned)
+    cleaned = re.sub(
+        rf"(?:上午|下午|晚上|傍晚|中午|早上|凌晨)?\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?\s*(?:到|至|-|~|—)\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?",
+        "",
+        cleaned,
+    )
     cleaned = re.sub(r"\d{1,2}\s*[:：]\s*\d{2}", "", cleaned)
     cleaned = re.sub(r"(上午|下午|晚上|傍晚|中午|早上)?\s*\d{1,2}\s*[点時时](?:\d{1,2}分?)?", "", cleaned)
     cleaned = re.sub(r"\d+(?:\.\d+)?\s*个?\s*小时|\d+\s*分钟|半小时|预计", "", cleaned)
     cleaned = re.split(r"[，。；;,.!?！？]", cleaned)[0]
-    cleaned = re.sub(r"^(请帮我安排|请帮我|帮我安排|我要|我想|请|帮我|安排|去|在|于)[：:\s]*", "", cleaned.strip())
-    cleaned = re.sub(r"^(交|完成|写|做)\s*", "", cleaned)
+    cleaned = re.sub(r"^(请帮我安排|请帮我|帮我安排|我要|我想|请|帮我|安排|去|在|于|到|上|有|参加|进行)[：:\s]*", "", cleaned.strip())
+    cleaned = re.sub(r"^(交|完成|写|做|上|有|参加|进行)\s*", "", cleaned)
     cleaned = re.sub(r"(之前|以前|前)$", "", cleaned)
     cleaned = cleaned.replace("*", "").replace("`", "").replace("**", "")
     cleaned = re.sub(r"^(以下信息均为|信息均为)", "", cleaned).strip(" ：:，。")
@@ -600,7 +605,8 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             else:
                 deadline_dt = end_dt
                 window = {"start": start_dt.isoformat(), "end": end_dt.isoformat()}
-                duration = duration or int((end_dt - start_dt).total_seconds() // 60)
+                duration = int((end_dt - start_dt).total_seconds() // 60)
+                explicit_iso = start_dt.isoformat()
         elif explicit_start:
             hour, minute = explicit_start
             start_dt = datetime(target.year, target.month, target.day, hour, minute, tzinfo=TZ)

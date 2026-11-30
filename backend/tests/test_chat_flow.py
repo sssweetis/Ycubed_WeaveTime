@@ -136,6 +136,23 @@ class TestIntentAndSlots(Base):
         self.assertEqual(week_context()["timezone"], "Asia/Shanghai")
 
 
+    def test_fixed_time_range_creates_one_locked_block(self):
+        result = self.turn("周三上午十点到十二点上体育课")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertEqual(len(result["tasks_preview"]), 1)
+        task = result["tasks_preview"][0]
+        self.assertEqual(task["title"], "体育课")
+        self.assertEqual(task["date"], "2026-11-18")
+        self.assertEqual(task["start_time"], "10:00")
+        self.assertEqual(task["end_time"], "12:00")
+        self.assertEqual(task["estimated_minutes"], 120)
+        self.assertEqual(len(result["schedule_draft"]), 1)
+        block = result["schedule_draft"][0]
+        self.assertEqual(block["start_time"], "10:00")
+        self.assertEqual(block["end_time"], "12:00")
+        self.assertIn("锁定任务", block["reason"])
+
+
 class TestProposalAndConfirm(Base):
     def test_proposal_does_not_write(self):
         proposal = self.propose()

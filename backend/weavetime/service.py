@@ -441,9 +441,16 @@ def _pdf_text_with_external_tools(data: bytes) -> str:
             )
             text = completed.stdout.decode("utf-8", errors="replace").strip()
             if completed.returncode == 0 and text:
-                return text
+                task_hint = re.search(
+                    r"提交|截止|报名|上传|作业|报告|考试|会议|答辩|deadline|ddl",
+                    text,
+                    re.I,
+                )
+                if task_hint:
+                    return text
+                direct_text = text
         except (OSError, subprocess.SubprocessError):
-            pass
+            direct_text = ""
 
     pdftoppm = shutil.which("pdftoppm")
     tesseract = shutil.which("tesseract")
@@ -457,7 +464,7 @@ def _pdf_text_with_external_tools(data: bytes) -> str:
             source.write_bytes(data)
             prefix = root / "page"
             converted = subprocess.run(
-                [pdftoppm, "-f", "1", "-l", "3", "-r", "180", "-png", str(source), str(prefix)],
+                [pdftoppm, "-f", "1", "-l", "10", "-r", "200", "-png", str(source), str(prefix)],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=60,
@@ -468,7 +475,7 @@ def _pdf_text_with_external_tools(data: bytes) -> str:
             chunks: list[str] = []
             for image in sorted(root.glob("page*.png")):
                 ocr = subprocess.run(
-                    [tesseract, str(image), "stdout", "-l", "chi_sim+eng", "--psm", "6"],
+                    [tesseract, str(image), "stdout", "-l", "chi_sim+eng", "--psm", "3"],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                     timeout=60,
@@ -477,9 +484,12 @@ def _pdf_text_with_external_tools(data: bytes) -> str:
                 text = ocr.stdout.decode("utf-8", errors="replace").strip()
                 if text:
                     chunks.append(text)
-            return "\n".join(chunks).strip()
+            ocr_text = "\n".join(chunks).strip()
+            if ocr_text:
+                return ocr_text
     except (OSError, subprocess.SubprocessError):
-        return ""
+        pass
+    return direct_text
 
 
 def _pdf_text(data: bytes) -> str:
@@ -658,7 +668,7 @@ def handle_attachment_parse(body: dict) -> tuple[int, dict]:
         "message": (
             "解析完成，已生成候选任务，确认后才会写入"
             if extracted["candidates"]
-            else "文件已接收，但没有可确认的任务；请补充文字或手动输入"
+            else "没有提取到可靠文字。文件可能是扫描件、加密 PDF、低清图片或字体无法解析；请上传可复制文字的 PDF，或把关键内容粘贴到输入框。"
             if ocr_required
             else "解析完成，未识别到明确任务"
         ),
