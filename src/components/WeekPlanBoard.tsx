@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   CalendarOutlined,
   CheckCircleOutlined,
@@ -151,6 +155,78 @@ export default function WeekPlanBoard({
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [jumpKey, jumpNonce, weekStart]);
+
+  const weekDrag = useRef<{
+    pointerId: number;
+    startX: number;
+    startLeft: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressWeekClick = useRef(false);
+
+  const handleWeekPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) {
+      return;
+    }
+    const target = event.target as HTMLElement;
+    if (target.closest('button, a, input, textarea, select')) {
+      return;
+    }
+    const node = event.currentTarget;
+    weekDrag.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startLeft: node.scrollLeft,
+      moved: false,
+    };
+    node.classList.add('is-dragging');
+    try {
+      node.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些浏览器在指针已释放时会抛错，忽略即可。
+    }
+  };
+
+  const handleWeekPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = weekDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const dx = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) < 5) {
+      return;
+    }
+    drag.moved = true;
+    event.preventDefault();
+    event.currentTarget.scrollLeft = drag.startLeft - dx;
+  };
+
+  const finishWeekDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = weekDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const node = event.currentTarget;
+    node.classList.remove('is-dragging');
+    if (drag.moved) {
+      suppressWeekClick.current = true;
+      window.setTimeout(() => {
+        suppressWeekClick.current = false;
+      }, 0);
+    }
+    weekDrag.current = null;
+    if (node.hasPointerCapture(event.pointerId)) {
+      node.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleWeekClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!suppressWeekClick.current) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   const weekDays: PlanDayView[] = Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekStart, index);
@@ -313,7 +389,14 @@ export default function WeekPlanBoard({
           </Button>
         </div>
       ) : (
-        <div className="week-scroll">
+        <div
+          className="week-scroll"
+          onPointerDown={handleWeekPointerDown}
+          onPointerMove={handleWeekPointerMove}
+          onPointerUp={finishWeekDrag}
+          onPointerCancel={finishWeekDrag}
+          onClickCapture={handleWeekClickCapture}
+        >
           <div className="week-grid">
             {weekDays.map((day) => (
               <div

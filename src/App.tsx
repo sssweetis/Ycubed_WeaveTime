@@ -1679,8 +1679,12 @@ export default function App() {
       plan.days[0]?.date ??
       serverToday ??
       undefined;
+    // 未确认的 proposal 还没有写入后端 store，不能调用已提交任务的删除接口。
+    const planCommitted =
+      phase === 'confirmed' || allConfirmed || confirmedKeys.length > 0;
+    let taskMissingOnServer = false;
 
-    if (mode === 'real') {
+    if (mode === 'real' && planCommitted) {
       setTaskMutationPending(true);
       try {
         await deleteCalendarTask(
@@ -1690,15 +1694,18 @@ export default function App() {
         );
       } catch (error) {
         const notFound =
-          error instanceof RealPlanApiError && error.status === 404;
+          error instanceof RealPlanApiError &&
+          (error.status === 404 || error.code === 'TASK_NOT_FOUND');
         if (!notFound) {
           antdMessage.error(
             error instanceof RealPlanApiError
               ? error.message
               : '任务删除失败，请稍后重试。',
           );
+          setTaskMutationPending(false);
           return;
         }
+        taskMissingOnServer = true;
       } finally {
         setTaskMutationPending(false);
       }
@@ -1750,7 +1757,27 @@ export default function App() {
     purgeTaskFromStoredData(taskId);
     setLastSyncedAt(Date.now());
     setPlanStale(true);
-    setNotice(`已删除「${taskTitle}」，相关日程也一起清掉啦。`);
+
+    const draftOnly = mode === 'real' && !planCommitted;
+    if (draftOnly) {
+      setProposalId(null);
+      setProposalVersion(null);
+      setServerPhase('proposal');
+      if (activeConversationId && chatSessionId) {
+        persistChatMeta(activeConversationId, {
+          sessionId: chatSessionId,
+          phase: 'proposal',
+        });
+      }
+    }
+
+    setNotice(
+      taskMissingOnServer
+        ? '该任务已失效，已从本地清理。请刷新页面核对。'
+        : draftOnly
+          ? '已从当前方案草稿中移除该任务。该方案尚未写入日历，请重新生成后再确认。'
+          : `已删除「${taskTitle}」，相关日程也一起清掉啦。`,
+    );
   };
 
   const removeBlockFromTask = async (shrink: boolean) => {
@@ -1773,8 +1800,11 @@ export default function App() {
       plan.days[0]?.date ??
       serverToday ??
       undefined;
+    // 未确认的 proposal 还没有写入后端 store，不能调用已提交计划的删除接口。
+    const planCommitted =
+      phase === 'confirmed' || allConfirmed || confirmedKeys.length > 0;
 
-    if (mode === 'real') {
+    if (mode === 'real' && planCommitted) {
       if (!chatSessionId) {
         antdMessage.error('当前会话信息缺失，请刷新后重试');
         return;
@@ -1789,11 +1819,20 @@ export default function App() {
           shrink,
         );
       } catch (error) {
-        antdMessage.error(
-          error instanceof RealPlanApiError
-            ? error.message
-            : '删除时间段失败，请重试',
-        );
+        const notFound =
+          error instanceof RealPlanApiError &&
+          (error.status === 404 || error.code === 'TASK_NOT_FOUND');
+        if (notFound) {
+          antdMessage.warning('该任务已失效，请刷新页面后重试。');
+          setDeleteTarget(null);
+          setPlanStale(true);
+        } else {
+          antdMessage.error(
+            error instanceof RealPlanApiError
+              ? error.message
+              : '删除时间段失败，请重试',
+          );
+        }
         setTaskMutationPending(false);
         return;
       }
@@ -1838,10 +1877,27 @@ export default function App() {
     persistConfirmation([]);
     setLastSyncedAt(Date.now());
     setPlanStale(true);
+
+    // 未确认方案只在本地草稿中删除；清掉旧 proposal 元数据，避免确认时把已删时段写回来。
+    const draftOnly = mode === 'real' && !planCommitted;
+    if (draftOnly) {
+      setProposalId(null);
+      setProposalVersion(null);
+      setServerPhase('proposal');
+      if (activeConversationId && chatSessionId) {
+        persistChatMeta(activeConversationId, {
+          sessionId: chatSessionId,
+          phase: 'proposal',
+        });
+      }
+    }
+
     setNotice(
-      shrink
-        ? '已删除该时间段，并直接从任务总时长中扣除。计划已过期，请重新生成。'
-        : '已删除该时间段，任务已保留。计划已过期，请重新生成。',
+      draftOnly
+        ? '已从当前方案草稿中移除该时间段。该方案尚未写入日历，请重新生成后再确认。'
+        : shrink
+          ? '已删除该时间段，并直接从任务总时长中扣除。计划已过期，请重新生成。'
+          : '已删除该时间段，任务已保留。计划已过期，请重新生成。',
     );
   };
 
