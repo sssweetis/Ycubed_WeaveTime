@@ -5864,20 +5864,16 @@ body {
   margin-left: auto;
 }
 
-/* ---------------- 390px mobile: page scroll + no horizontal overflow ---------------- */
+/* ---------------- 390px mobile: fixed header / scrollable middle / fixed composer ---------------- */
 @media (max-width: 640px) {
   html,
-  body {
-    width: 100%;
-    max-width: 100%;
-    /* 不能把 body 变成滚动容器，否则页面手势和 window 滚动会被截断 */
-    overflow-x: clip;
-    overflow-y: visible;
-  }
-
   body,
   #root {
-    min-height: 100dvh;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
   }
 
   #root,
@@ -5885,20 +5881,27 @@ body {
   .app-body {
     width: 100%;
     max-width: 100%;
-    height: auto;
-    min-height: 100dvh;
+    height: 100dvh;
+    min-height: 0;
+    max-height: 100dvh;
+    overflow: hidden;
   }
 
-  /* 移动端改为整页纵向滚动，不能再被 100vh + overflow:hidden 锁死 */
+  /* 整体壳层固定在一屏内，禁止整页滚动 */
   .app-main {
+    display: flex;
+    flex-direction: column;
     width: 100%;
     max-width: 100%;
-    height: auto;
-    min-height: 100dvh;
-    max-height: none;
+    height: 100dvh;
+    min-height: 0;
+    max-height: 100dvh;
     margin-left: 0;
-    overflow-x: hidden;
-    overflow-y: visible;
+    overflow: hidden;
+  }
+
+  .chat-topbar {
+    flex: none;
   }
 
   .chat-stage,
@@ -5909,60 +5912,87 @@ body {
     max-width: 100%;
     min-width: 0;
     min-height: 0;
-    overflow-x: hidden;
-    overflow-y: visible;
+    overflow: hidden;
   }
 
   .chat-stage.is-chat {
-    padding: 6px 8px 68px;
+    padding: 6px 8px 0;
   }
 
+  /* 欢迎页单独内部滚动，不影响聊天区三栏结构 */
   .welcome-view {
-    padding-bottom: 76px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 84px;
   }
 
-  /* 帮助按钮固定在右下角，页面底部预留安全区，避免压住输入框 */
+  /* 帮助按钮放在输入框上方，候选面板打开时自动隐藏，避免遮挡 */
   .help-fab {
     right: 12px;
-    bottom: 12px;
+    bottom: 96px;
     width: 38px;
     height: 38px;
   }
 
+  .app-shell:has(.attachment-candidates) .help-fab {
+    display: none;
+  }
+
   .chat-stage-inner {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     width: 100%;
     max-width: 100%;
     height: auto;
     min-width: 0;
     min-height: 0;
+    overflow: hidden;
   }
 
-  /* 面板和消息区随内容增高，滚动手势交给页面本身 */
+  .chat-stage-inner .agent-trace,
+  .chat-stage-inner .notice-bar,
+  .chat-stage-inner .api-error-bar,
+  .chat-stage-inner .confirm-bar,
+  .chat-stage-inner .plan-stale-bar {
+    flex: none;
+  }
+
+  /* 中间聊天面板占满剩余高度，只有 chat-list 内部滚动 */
   .chat-stage-inner .chat-panel {
-    flex: 1 0 auto;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     width: 100%;
     max-width: 100%;
     height: auto;
     min-height: 0;
-    overflow: visible;
+    overflow: hidden;
   }
 
   .chat-stage-inner .chat-list {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
     width: 100%;
     max-width: 100%;
     max-height: none;
     min-height: 0;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     padding-bottom: 10px;
   }
 
+  /* 输入区固定在聊天面板底部，不参与消息列表滚动 */
   .chat-stage-inner .chat-compose {
-    position: static;
-    flex: none;
+    position: relative;
+    flex: 0 0 auto;
     width: 100%;
     max-width: 100%;
     min-width: 0;
+    z-index: 2;
   }
 
   .chat-stage-inner .panel-head {
@@ -6003,7 +6033,7 @@ body {
     width: 100%;
     max-width: 100%;
     padding: 10px;
-    max-height: 58dvh;
+    max-height: 46dvh;
     overflow: hidden;
     overscroll-behavior: contain;
   }

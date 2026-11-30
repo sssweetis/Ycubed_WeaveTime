@@ -2,7 +2,7 @@
 
 - 负责人：任俊瑶
 - 分支：`feat/frontend-delete-doc-review`
-- 范围：390px 移动端附件候选任务列表、页面纵向滚动、候选任务操作按钮、附件失败提示关闭、日历周视图横向滚动
+- 范围：390px 移动端附件候选任务列表、三段式固定布局、候选任务操作按钮、附件失败提示关闭、日历周视图横向滚动
 - 代码基线：已同步 `release-20261129` 的文档候选任务渲染逻辑（本地合并提交 `c59b611`）
 - 验证方式：390 × 844 视口实操，Playwright 测量页面宽度与滚动位置，`npm run lint` / `npm run build`
 
@@ -109,7 +109,45 @@ week-scroll scrollWidth = 654
 页面横向溢出            = 0
 ```
 
-## 7. 修改文件
+## 7. 390px 三段式固定布局重构
+
+问题：移动端页眉、Agent 运行轨迹和底部输入框会跟随中间内容一起滚动，页面整体出现乱滚。
+
+修复内容：
+
+- `html / body / #root` 固定为 `100%` 高度并 `overflow: hidden`，禁止整页滚动。
+- `.app-main` 固定为 `100dvh`，使用 `flex-direction: column`。
+- 页眉 `.chat-topbar` 设为 `flex: none`。
+- Agent 运行轨迹、提示条、计划过期条保持 `flex: none`。
+- `.chat-stage` 占满剩余高度并 `overflow: hidden`。
+- `.chat-stage-inner` 改为纵向 flex，`.chat-panel` 占满剩余高度。
+- `.chat-list` 使用 `flex: 1 1 auto; min-height: 0; overflow-y: auto`，只有消息区独立滚动。
+- `.chat-compose` 保持 `flex: none`，固定在聊天面板底部。
+- 候选任务面板最大高度限制为 `46dvh`，打开时输入框仍固定在底部。
+- 候选面板打开时隐藏右下角帮助按钮，避免遮挡操作区。
+- 欢迎页改为自身内部滚动。
+
+390px 实测：
+
+```text
+viewportHeight        = 844
+window.scrollY        = 0
+htmlScrollHeight      = 844
+bodyScrollHeight      = 844
+
+顶栏                  = top 0 / bottom 51
+Agent 运行轨迹        = top 57 / bottom 134
+聊天列表              = top 142 / bottom 734
+输入框                = top 734 / bottom 844
+
+聊天列表 clientHeight = 592
+聊天列表 scrollHeight = 1494
+聊天列表 overflow-y   = auto
+```
+
+打开候选任务面板后，输入区仍固定在 `bottom 844`，页面整体 `scrollY` 保持 `0`。
+
+## 8. 修改文件
 
 ```text
 src/App.css
@@ -119,7 +157,7 @@ src/components/WeekPlanBoard.tsx
 docs/logs/20261130-frontend-mobile-fixes.md
 ```
 
-## 8. 验证结果
+## 9. 验证结果
 
 ```text
 npm run lint   → 通过
