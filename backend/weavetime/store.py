@@ -13,9 +13,10 @@ import json
 import os
 import threading
 from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 
-from .timeutil import parse_dt
+from .timeutil import TZ, iso, parse_dt
 from .week import (
     STATUS_DONE,
     WeekRuleError,
@@ -139,6 +140,7 @@ def get_calendar(week_start: str | None, session_id: str | None = None) -> dict:
             "plan_committed": bool(_plan_for(week, session_id)),
             "plan_stale": bool(plan.get("stale")),
             "planStale": bool(plan.get("stale")),
+            "plan_version": _plan_version(plan),
         }
 
 
@@ -249,6 +251,148 @@ def _mark_stale(week: dict) -> None:
             plan["stale"] = True
 
 
+def _plan_version(plan: dict | None) -> int:
+    return int((plan or {}).get("version") or 0)
+
+
+def _task_in_session(week: dict, session_id: str, task_id: str) -> dict:
+    task = next(
+        (
+            item
+            for item in week["tasks"]
+            if item.get("task_id") == task_id and item.get("session_id") == session_id
+        ),
+        None,
+    )
+    if task is None:
+        # 不暴露“这个 ID 属于别的 session”
+        raise StoreError(f"没有当前会话的任务 task_id={task_id}", "TASK_NOT_FOUND", 404)
+    return task
+
+
+def delete_plan_block(
+    week_start: str | None,
+    session_id: str,
+    task_id: str,
+    block_id: str,
+    *,
+    shrink_task: bool = False,
+    expected_version: int | None = None,
+) -> dict:
+    """删除单个时间段；原子更新计划与任务，返回版本和剩余分钟。"""
+    if not session_id:
+        raise StoreError("缺少 session_id", "CONTRACT_ERROR")
+    week_key, _ = _week_key(week_start)
+    with _LOCK:
+        data = _read(_path())
+        week = _week(data, week_key, create=True)
+        task = _task_in_session(week, session_id, task_id)
+        plan = _plan_for(week, session_id)
+        if not plan:
+            raise StoreError("当前会话没有已提交计划", "PLAN_NOT_FOUND", 404)
+        version = _plan_version(plan)
+        if expected_version is not None and int(expected_version) != version:
+            raise StoreError(
+                f"计划版本不一致（当前 {version}）", "PLAN_VERSION_CONFLICT", 409
+            )
+        blocks = plan.get("blocks") or []
+        target = next((b for b in blocks if str(b.get("block_id")) == block_id), None)
+        if target is None:
+            raise StoreError(f"没有 block_id={block_id}", "BLOCK_NOT_FOUND", 404)
+        if str(target.get("task_id")) != task_id:
+            raise StoreError("这个时间段不属于该任务", "BLOCK_NOT_IN_TASK", 409)
+        removed_minutes = int(target.get("minutes") or 0)
+        if removed_minutes <= 0:
+            removed_minutes = 60
+        plan["blocks"] = [b for b in blocks if str(b.get("block_id")) != block_id]
+        task_deleted = False
+        if shrink_task:
+            new_estimate = max(0, int(task.get("estimated_minutes") or 0) - removed_minutes)
+            if new_estimate == 0:
+                week["tasks"] = [t for t in week["tasks"] if t.get("task_id") != task_id]
+                plan["blocks"] = [b for b in plan["blocks"] if str(b.get("task_id")) != task_id]
+                task_deleted = True
+                remaining = 0
+            else:
+                task["estimated_minutes"] = max(15, new_estimate)
+                remaining = max(
+                    0,
+                    int(task["estimated_minutes"])
+                    - sum(int(b.get("minutes") or 0) for b in plan["blocks"] if str(b.get("task_id")) == task_id),
+                )
+        else:
+            remaining = max(
+                0,
+                int(task.get("estimated_minutes") or 0)
+                - sum(int(b.get("minutes") or 0) for b in plan["blocks"] if str(b.get("task_id")) == task_id),
+            )
+        unscheduled = (
+            [{"task_id": task_id, "task_title": task.get("title"), "remaining_minutes": remaining}]
+            if remaining > 0
+            else []
+        )
+        plan["version"] = version + 1
+        plan["stale"] = True
+        plan["updated_at"] = iso(datetime.now(TZ))
+        _write(_path(), data)
+        return {
+            "deleted": True,
+            "task_id": task_id,
+            "block_id": block_id,
+            "task_deleted": task_deleted,
+            "remaining_minutes": remaining,
+            "unscheduled": unscheduled,
+            "plan_stale": True,
+            "plan_version": plan["version"],
+            "blocks": deepcopy(plan["blocks"]),
+        }
+
+
+def delete_task_scoped(
+    week_start: str | None,
+    session_id: str,
+    task_id: str,
+    *,
+    confirmed: bool = False,
+    expected_version: int | None = None,
+) -> dict:
+    """按 session + task 删除整个任务；已提交计划必须显式 confirmed=true。"""
+    if not session_id:
+        raise StoreError("缺少 session_id", "CONTRACT_ERROR")
+    week_key, _ = _week_key(week_start)
+    with _LOCK:
+        data = _read(_path())
+        week = _week(data, week_key, create=True)
+        _task_in_session(week, session_id, task_id)
+        plan = _plan_for(week, session_id)
+        version = _plan_version(plan)
+        if expected_version is not None and int(expected_version) != version:
+            raise StoreError(f"计划版本不一致（当前 {version}）", "PLAN_VERSION_CONFLICT", 409)
+        has_blocks = bool(
+            plan and any(str(b.get("task_id")) == task_id for b in plan.get("blocks") or [])
+        )
+        if has_blocks and not confirmed:
+            raise StoreError(
+                "这是已确认计划里的任务，请选择保留日历任务或连同任务删除",
+                "TASK_CONFIRMED_REQUIRES_CONFIRM",
+                409,
+            )
+        week["tasks"] = [t for t in week["tasks"] if t.get("task_id") != task_id]
+        if plan:
+            plan["blocks"] = [b for b in plan.get("blocks") or [] if str(b.get("task_id")) != task_id]
+            plan["version"] = version + 1
+            plan["stale"] = True
+            plan["updated_at"] = iso(datetime.now(TZ))
+        _write(_path(), data)
+        return {
+            "deleted": True,
+            "task_id": task_id,
+            "plan_stale": bool(plan),
+            "plan_version": _plan_version(plan),
+            "remaining_minutes": 0,
+        }
+
+
 def add_task(week_start: str | None, payload: dict) -> dict:
     task = _normalise_task(payload)
     week_key, _ = _week_key(week_start)
@@ -317,6 +461,25 @@ def delete_task(week_start: str | None, task_id: str) -> bool:
             _mark_stale(week)
         _write(_path(), data)
         return True
+
+
+def delete_task_anywhere(task_id: str) -> bool:
+    """在所有周里删除任务，兼容前端传错 week_start 的情况。"""
+    with _LOCK:
+        data = _read(_path())
+        removed = False
+        for week in data.get("weeks", {}).values():
+            tasks = week.get("tasks") or []
+            kept = [t for t in tasks if t.get("task_id") != task_id]
+            if len(kept) == len(tasks):
+                continue
+            week["tasks"] = kept
+            removed = True
+            if week.get("plan") or week.get("session_plans"):
+                _mark_stale(week)
+        if removed:
+            _write(_path(), data)
+        return removed
 
 
 def merge_tasks(week_start: str | None, task_ids: list[str], title: str | None = None) -> dict:
@@ -410,6 +573,7 @@ def _normalise_task(payload: dict) -> dict:
         "assumed": bool(payload.get("assumed")),
         "status": _status(payload.get("status")),
         "session_id": payload.get("session_id"),
+        "source_message_id": payload.get("source_message_id"),
         "date": payload.get("date"),
         "start_time": payload.get("start_time"),
         "end_time": payload.get("end_time"),
@@ -443,6 +607,7 @@ def commit_plan(
             "validation": deepcopy(validation),
             "plan_fingerprint": fingerprint,
             "stale": False,
+            "version": 1,
         }
         if session_id is None:
             week["plan"] = plan
@@ -485,6 +650,7 @@ def commit_session_plan(
             "validation": deepcopy(validation),
             "plan_fingerprint": fingerprint,
             "stale": False,
+            "version": 1,
         }
         _write(_path(), data)
         return get_plan(week_key, session_id)
@@ -513,4 +679,5 @@ def get_plan(week_start: str | None, session_id: str | None = None) -> dict:
             "plan": deepcopy(plan),
             "stale": bool(plan and plan.get("stale")),
             "plan_stale": bool(plan and plan.get("stale")),
+            "plan_version": _plan_version(plan),
         }

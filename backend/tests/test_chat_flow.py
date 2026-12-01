@@ -83,7 +83,31 @@ class TestIntentAndSlots(Base):
         self.assertEqual(second["type"], "proposal")
         self.assertEqual(len(second["tasks_preview"]), 1)
         self.assertEqual(second["tasks_preview"][0]["estimated_minutes"], 120)
+        self.assertEqual(second["tasks_preview"][0]["title"], "实验报告")
         self.assertGreater(second["version"], first["version"])
+
+    def test_multi_task_input_returns_one_proposal(self):
+        result = self.turn("先健身再训练，各1小时，明天晚上")
+        self.assertEqual(result["type"], "proposal")
+        self.assertEqual(len(result["tasks_preview"]), 2)
+        titles = {task["title"] for task in result["tasks_preview"]}
+        self.assertIn("健身", "".join(titles))
+        self.assertIn("训练", "".join(titles))
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
+
+    def test_update_task_generates_update_proposal(self):
+        first = self.turn("周五前复习高数，2小时")
+        self.assertEqual(first["type"], "proposal")
+        sid = first["session_id"]
+        updated = self.turn("把复习高数改到明天1小时", sid)
+        self.assertEqual(updated["type"], "proposal")
+        self.assertEqual(updated.get("operation"), "update")
+        self.assertTrue(updated.get("target_task_id"))
+        self.assertEqual(updated["tasks_preview"][0]["estimated_minutes"], 60)
+        self.assertEqual(len(updated["tasks_preview"]), 1)
+        self.assertIn("before", updated)
+        self.assertIn("after", updated)
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
 
     def test_chinese_and_relative_dates(self):
         chinese = analyze_message("十一月二十一号开会，2小时", now=NOW)
@@ -110,6 +134,38 @@ class TestIntentAndSlots(Base):
 
     def test_server_timezone_is_fixed(self):
         self.assertEqual(week_context()["timezone"], "Asia/Shanghai")
+
+
+    def test_fixed_time_range_creates_one_locked_block(self):
+        result = self.turn("周三上午十点到十二点上体育课")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertEqual(len(result["tasks_preview"]), 1)
+        task = result["tasks_preview"][0]
+        self.assertEqual(task["title"], "体育课")
+        self.assertEqual(task["date"], "2026-11-18")
+        self.assertEqual(task["start_time"], "10:00")
+        self.assertEqual(task["end_time"], "12:00")
+        self.assertEqual(task["estimated_minutes"], 120)
+        self.assertEqual(len(result["schedule_draft"]), 1)
+        block = result["schedule_draft"][0]
+        self.assertEqual(block["start_time"], "10:00")
+        self.assertEqual(block["end_time"], "12:00")
+        self.assertIn("锁定任务", block["reason"])
+
+
+    def test_too_short_duration_returns_clarification(self):
+        result = self.turn("请安排：12月3日 全天，预计2分钟，截止 2026-12-03 23:59")
+        self.assertEqual(result["type"], "clarification")
+        self.assertEqual(result["tasks_preview"], [])
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
+        self.assertIn("15 分钟", result["assistant_message"])
+
+    def test_all_day_returns_clarification(self):
+        result = self.turn("学习高数，12月3日全天，预计20分钟，截止 2026-12-03 23:59")
+        self.assertEqual(result["type"], "clarification")
+        self.assertEqual(result["tasks_preview"], [])
+        self.assertIn("全天安排暂不支持", result["assistant_message"])
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
 
 
 class TestProposalAndConfirm(Base):
@@ -413,6 +469,35 @@ class TestHttpChat(Base):
         self.assertGreater(regenerated["version"], proposal["version"])
         self.assertEqual(len(regenerated["tasks_preview"]), len(proposal["tasks_preview"]))
         self.assertFalse(regenerated["written"])
+
+    def test_block_delete_and_session_list_over_http(self):
+        status, proposal = self._post("/api/chat", {"text": "周五前交实验报告，4小时"})
+        status, confirmed = self._post(
+            "/api/chat/confirm",
+            {
+                "session_id": proposal["session_id"],
+                "proposal_id": proposal["proposal_id"],
+                "version": proposal["version"],
+            },
+        )
+        self.assertEqual(status, 200)
+        week = confirmed["week_start"]
+        block = confirmed["schedule_draft"][0]
+        status, deleted = self._post(
+            f"/api/tasks/{block['task_id']}/blocks/delete",
+            {
+                "session_id": proposal["session_id"],
+                "week_start": week,
+                "block_id": block["block_id"],
+            },
+        )
+        self.assertEqual(status, 200, deleted)
+        self.assertFalse(deleted["task_deleted"])
+        self.assertGreater(deleted["remaining_minutes"], 0)
+        self.assertTrue(deleted["plan_stale"])
+        status, listed = self._get("/api/sessions")
+        self.assertEqual(status, 200)
+        self.assertTrue(any(item["session_id"] == proposal["session_id"] for item in listed["sessions"]))
 
 
 class _EchoHandler(BaseHTTPRequestHandler):

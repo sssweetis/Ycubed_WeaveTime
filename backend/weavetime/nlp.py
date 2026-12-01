@@ -7,9 +7,12 @@ offline fallback that still uses the real scheduler and contract layer.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from .timeutil import TZ, monday_of
@@ -44,10 +47,13 @@ class MessageAnalysis:
     questions: list[dict] = field(default_factory=list)
     past: bool = False
     note: str = ""
+    target_title: str | None = None
+    operation: str = "create"
+    confidence: float = 0.9
 
     @property
     def complete(self) -> bool:
-        return not self.missing and not self.past and self.intent in ("task", "amend_duration")
+        return not self.missing and not self.past and self.intent in ("task", "amend_duration", "update_task")
 
     def to_dict(self) -> dict:
         return {
@@ -62,6 +68,9 @@ class MessageAnalysis:
             "questions": list(self.questions),
             "past": self.past,
             "note": self.note,
+            "target_title": self.target_title,
+            "operation": self.operation,
+            "confidence": self.confidence,
         }
 
 
@@ -149,15 +158,20 @@ def _parse_duration(text: str) -> tuple[int, bool]:
 
 def _parse_title(text: str) -> str:
     cleaned = re.sub(r"20\d{2}\s*[年./-]\s*\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", text)
-    cleaned = re.sub(r"\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", cleaned)
+    cleaned = re.sub(r"(?<![\d:])\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", cleaned)
     cleaned = re.sub(r"(下)?(?:周|星期)[一二三四五六日天]", "", cleaned)
-    cleaned = re.sub(r"今天|明天|后天|今晚|明晚", "", cleaned)
+    cleaned = re.sub(r"今天|明天|后天|今晚|明晚|全天|整天", "", cleaned)
+    cleaned = re.sub(
+        rf"(?:上午|下午|晚上|傍晚|中午|早上|凌晨)?\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?\s*(?:到|至|-|~|—)\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?",
+        "",
+        cleaned,
+    )
     cleaned = re.sub(r"\d{1,2}\s*[:：]\s*\d{2}", "", cleaned)
     cleaned = re.sub(r"(上午|下午|晚上|傍晚|中午|早上)?\s*\d{1,2}\s*[点時时](?:\d{1,2}分?)?", "", cleaned)
     cleaned = re.sub(r"\d+(?:\.\d+)?\s*个?\s*小时|\d+\s*分钟|半小时|预计", "", cleaned)
     cleaned = re.split(r"[，。；;,.!?！？]", cleaned)[0]
-    cleaned = re.sub(r"^(请帮我安排|请帮我|帮我安排|我要|我想|请|帮我|安排|去|在|于)[：:\s]*", "", cleaned.strip())
-    cleaned = re.sub(r"^(交|完成|写|做)\s*", "", cleaned)
+    cleaned = re.sub(r"^(请帮我安排|请帮我|帮我安排|我要|我想|请|帮我|安排|去|在|于|到|上|有|参加|进行)[：:\s]*", "", cleaned.strip())
+    cleaned = re.sub(r"^(交|完成|写|做|上|有|参加|进行)\s*", "", cleaned)
     cleaned = re.sub(r"(之前|以前|前)$", "", cleaned)
     cleaned = cleaned.replace("*", "").replace("`", "").replace("**", "")
     cleaned = re.sub(r"^(以下信息均为|信息均为)", "", cleaned).strip(" ：:，。")
@@ -165,10 +179,10 @@ def _parse_title(text: str) -> str:
         return "虚构示例"
     keyword_match = re.search(r"西安交通大学观光|比赛材料|竞赛申报|实验报告|课程报告|会议|开会|报告|作业|复习|观光|旅行|项目|计划|活动", cleaned)
     if keyword_match:
-        keyword = keyword_match.group(0)
-        if keyword in ("复习", "学习") and len(cleaned) > len(keyword):
-            return cleaned[:18]
-        return keyword[:18]
+        matched = keyword_match.group(0)
+        if matched in VAGUE_TITLES and len(cleaned.strip()) > len(matched):
+            return cleaned.strip()[:40]
+        return matched[:18]
     return cleaned[:18] or "安排任务"
 
 
@@ -268,11 +282,40 @@ _PERIODS = {
 _DURATION = rf"(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十]{{1,3}})\s*个?\s*(?:小时|钟头)|(?:\d+|[零一二两三四五六七八九十]{{1,3}})\s*分钟|半小时"
 
 
+@lru_cache(maxsize=1)
+def _intent_rules() -> dict:
+    path = Path(__file__).with_name("intent_rules.json")
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("rules", {})
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _rule_match(rules: dict, intent: str, text: str) -> bool:
+    for pattern in rules.get(intent, []):
+        try:
+            if re.search(pattern, text, re.I):
+                return True
+        except re.error:
+            continue
+    return False
+
+
 def _parse_period(text: str) -> tuple[str, int, int] | None:
     for word, span in _PERIODS.items():
         if word in text:
             return word, span[0], span[1]
     return None
+
+
+def _time_source(text: str) -> str:
+    """移除截止时间从句，避免把截止 23:59 误当成开始时间。"""
+    return re.sub(
+        r"(?:截止|deadline|due)\s*(?:到|至|于)?[^，。；;\n]*",
+        "",
+        text,
+        flags=re.I,
+    ).strip()
 
 
 def _parse_time_range(text: str) -> tuple[int, int, int, int] | None:
@@ -376,7 +419,7 @@ def _clean_title(text: str) -> str | None:
     cleaned = re.sub(r"(每周|这周|本周|下周)", "", cleaned)
     cleaned = re.sub(r"(上午|下午|晚上|傍晚|中午|早上|凌晨)", "", cleaned)
     cleaned = re.sub(r"^(完|好)", "", cleaned.strip())
-    cleaned = re.sub(r"^(去|在|于|到)", "", cleaned.strip())
+    cleaned = re.sub(r"^(前|在|于|到|去)", "", cleaned.strip())
     cleaned = cleaned.strip(" ：:，。！？、,.!?")
     if not cleaned or cleaned in VAGUE_TITLES or cleaned == "安排任务" or len(cleaned) < 2:
         return None
@@ -387,12 +430,24 @@ def classify_intent(text: str) -> str:
     compact = re.sub(r"\s+", "", str(text or ""))
     if not compact:
         return "empty"
+    rules = _intent_rules()
+    if rules:
+        if _rule_match(rules, "help", compact):
+            return "help"
+        if _rule_match(rules, "chitchat", compact) or _rule_match(rules, "thanks", compact):
+            return "chitchat"
+        if _rule_match(rules, "garbage", compact):
+            return "garbage"
+        if _rule_match(rules, "confirm", compact):
+            return "confirm"
     if _GREETING.match(compact):
         return "chitchat"
     if _HELP.search(compact):
         return "help"
     if _CONFIRM.match(compact):
         return "confirm"
+    if re.match(r"^把.+?(改|改到|调整|挪|移到|换成)", compact):
+        return "update_task"
     if re.fullmatch(r"[0-9]+", compact):
         return "option"
     date_only = re.fullmatch(
@@ -486,6 +541,16 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         ], note="affirm")
     if intent == "confirm":
         return MessageAnalysis(intent=intent, text=text, note="confirm")
+    if intent == "update_task":
+        match = re.match(r"^把(.+?)(?:改到|改|调整到|调整|挪到|移到|换成)(.*)$", text)
+        if match:
+            target, rest = match.group(1).strip(), match.group(2).strip()
+            analysis = analyze_message(f"{target} {rest}", now=now, draft=draft)
+            analysis.intent = "update_task"
+            analysis.operation = "update"
+            analysis.target_title = target
+            analysis.note = "update_task"
+            return analysis
     if intent == "date_only":
         target, date_error = _parse_target_date(text, now)
         title = draft.get("title")
@@ -513,19 +578,28 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             note=date_error or "date_only",
         )
 
-    title = _clean_title(text) or draft.get("title")
+    if intent == "amend_duration":
+        title = draft.get("title") or _clean_title(text)
+    else:
+        title = _clean_title(text) or draft.get("title")
     duration = _parse_duration_exact(text)
     if duration is None:
         duration = draft.get("duration_minutes")
+    duration_error = None
+    if duration is not None and duration < 15:
+        duration_error = "单次任务至少 15 分钟，请重新确认时长。"
+        duration = None
     target, date_error = _parse_target_date(text, now)
     if target is None and draft.get("target_date"):
         try:
             target = date.fromisoformat(str(draft["target_date"]))
         except ValueError:
             target = None
-    explicit_start = _parse_exact_time(text)
-    time_range = _parse_time_range(text)
-    period = _parse_period(text)
+    time_text = _time_source(text)
+    all_day = "全天" in time_text or "整天" in time_text
+    explicit_start = _parse_exact_time(time_text)
+    time_range = _parse_time_range(time_text)
+    period = _parse_period(time_text)
     window = None
     deadline_dt: datetime | None = None
     past_reason = None
@@ -536,6 +610,8 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
     elif target is not None:
         if target < now.date():
             past_reason = f"{target.isoformat()} 已经过去，换一个日期？"
+        elif all_day:
+            past_reason = "全天安排暂不支持，请给一个具体时间段，例如 10:00–12:00。"
         elif time_range:
             sh, sm, eh, em = time_range
             start_dt = datetime(target.year, target.month, target.day, sh, sm, tzinfo=TZ)
@@ -547,7 +623,8 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             else:
                 deadline_dt = end_dt
                 window = {"start": start_dt.isoformat(), "end": end_dt.isoformat()}
-                duration = duration or int((end_dt - start_dt).total_seconds() // 60)
+                duration = int((end_dt - start_dt).total_seconds() // 60)
+                explicit_iso = start_dt.isoformat()
         elif explicit_start:
             hour, minute = explicit_start
             start_dt = datetime(target.year, target.month, target.day, hour, minute, tzinfo=TZ)
@@ -583,6 +660,21 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         missing.append("target_date_range")
 
     questions = _make_questions(missing, past_reason=past_reason)
+    if duration_error:
+        questions = [q for q in questions if q.get("id") != "q_duration"]
+        questions.insert(
+            0,
+            {
+                "id": "q_duration_min",
+                "question": duration_error,
+                "options": [
+                    {"id": "q_duration_min_15", "label": "15 分钟"},
+                    {"id": "q_duration_min_30", "label": "30 分钟"},
+                    {"id": "q_duration_min_60", "label": "1 小时"},
+                ],
+                "free_input": True,
+            },
+        )
     if title and duration and deadline_dt and not past_reason:
         questions = []
 
@@ -598,7 +690,7 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         missing=missing,
         questions=questions,
         past=bool(past_reason),
-        note=past_reason or "",
+        note=duration_error or past_reason or "",
     )
 
 
@@ -650,3 +742,24 @@ def analysis_to_contract(
         "calendar_events": [],
         "constraints": {"horizonStart": week.isoformat()},
     }
+
+
+def analyze_message_set(text: str, now: datetime | None = None, draft: dict | None = None) -> list[MessageAnalysis]:
+    """一次返回多条任务；至少覆盖“先 A 再 B，各 1 小时，明天晚上”。"""
+    now = (now or datetime.now(TZ)).astimezone(TZ)
+    raw = str(text or "").strip()
+    match = re.search(r"先(.+?)再(.+?)(?:[，,。；;]|$)", raw)
+    if match:
+        first, second = match.group(1).strip(), match.group(2).strip()
+        suffix = raw[match.end():].strip("，,。；; ")
+        duration = _parse_duration_exact(suffix)
+        duration_text = f"{duration}分钟" if duration else ""
+        # 去掉“各1小时”这类数量词，只保留日期/时段
+        date_text = re.sub(r"各?\s*\d+(?:\.\d+)?\s*个?\s*(?:小时|钟头|分钟)|各\s*[零一二两三四五六七八九十]{1,3}\s*个?\s*(?:小时|钟头|分钟)", "", suffix).strip("，,。；; ")
+        analyses = [
+            analyze_message(f"{title}，{duration_text}，{date_text}", now=now, draft=draft)
+            for title in (first, second)
+        ]
+        if all(analysis.complete for analysis in analyses):
+            return analyses
+    return [analyze_message(raw, now=now, draft=draft)]

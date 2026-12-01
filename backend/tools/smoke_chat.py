@@ -211,7 +211,10 @@ def main() -> int:
             },
         )
         check("confirm -> confirmed", status == 200 and confirmed.get("type") == "confirmed" and confirmed.get("written"))
-        check("confirm 只写一条任务", len(store.get_calendar(None)["tasks"]) == 1)
+        check(
+            "confirm 只写一条任务",
+            len(store.get_calendar(confirmed.get("week_start"), proposal.get("session_id"))["tasks"]) == 1,
+        )
 
         # 7.1) 任务清单读取 + 完成状态
         status, task_list = get(

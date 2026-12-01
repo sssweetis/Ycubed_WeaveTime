@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "principle": "附件解析只生成候选任务，用户确认前不得调用排程器或写入日历。",
+  "cases": [
+    {
+      "id": "case-01",
+      "file": "case-01-course-notice.pdf",
+      "kind": "text_pdf",
+      "expected_status": "parsed",
+      "expected_tasks": [
+        {
+          "title": "第三章习题",
+          "deadline": "2026-11-28T23:59:00+08:00",
+          "estimated_minutes": 120
+        },
+        {
+          "title": "英语听力训练",
+          "deadline": "2026-12-01T23:59:00+08:00",
+          "estimated_minutes": 60
+        }
+      ],
+      "must_not_create": "不得把课程名称或发布日期识别成任务"
+    },
+    {
+      "id": "case-02",
+      "file": "case-02-course-syllabus.docx",
+      "kind": "docx_table",
+      "expected_status": "parsed",
+      "expected_tasks": [
+        {
+          "title": "实验报告",
+          "deadline": "2026-12-08T23:59:00+08:00",
+          "estimated_minutes": 240
+        },
+        {
+          "title": "小组答辩",
+          "deadline": "2026-12-15T14:00:00+08:00",
+          "estimated_minutes": null
+        },
+        {
+          "title": "课程项目最终展示",
+          "deadline": "2027-01-05T18:00:00+08:00",
+          "estimated_minutes": null
+        },
+        {
+          "title": "每周阅读",
+          "deadline": null,
+          "estimated_minutes": null,
+          "recurrence": "weekly"
+        }
+      ],
+      "must_not_create": "不得把表头、课程名或提交材料清单拆成额外任务"
+    },
+    {
+      "id": "case-03",
+      "file": "case-03-scanned-competition-notice.png",
+      "alternate_file": "case-03-scanned-competition-notice.pdf",
+      "kind": "scanned_image_pdf",
+      "expected_status": "ocr_required",
+      "expected_tasks": [
+        {
+          "title": "提交作品说明PDF",
+          "deadline": "2026-12-03T18:00:00+08:00"
+        },
+        {
+          "title": "上传演示视频",
+          "deadline": "2026-12-05T23:59:00+08:00"
+        },
+        {
+          "title": "参加线下答辩",
+          "deadline": "2026-12-12T14:00:00+08:00"
+        }
+      ],
+      "must_not_create": "OCR 失败时必须明确提示，不能返回空结果并声称成功"
+    },
+    {
+      "id": "case-04",
+      "file": "case-04-social-practice-no-duration.pdf",
+      "kind": "text_pdf_missing_duration",
+      "expected_status": "parsed",
+      "expected_tasks": [
+        {
+          "title": "提交社会实践总结",
+          "deadline": "2026-12-05T23:59:00+08:00",
+          "estimated_minutes": null,
+          "missing": [
+            "duration"
+          ]
+        }
+      ],
+      "must_not_create": "不得自动假设1小时并直接排程"
+    },
+    {
+      "id": "case-05",
+      "file": "case-05-ambiguous-project-deadline.pdf",
+      "kind": "ambiguous_relative_date",
+      "expected_status": "parsed_with_confirmation",
+      "expected_tasks": [
+        {
+          "title": "提交创新项目中期报告",
+          "deadline_text": "下周五前",
+          "resolved_deadline": "2026-11-27T23:59:00+08:00",
+          "estimated_minutes": 180,
+          "requires_confirmation": true
+        }
+      ],
+      "must_not_create": "不得在未确认日期基准时静默写入日历"
+    }
+  ]
+}

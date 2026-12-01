@@ -208,8 +208,8 @@ export default function ChatSidebar({
               event.stopPropagation();
               onDeleteConversation?.(conversation);
             }}
-            aria-label="删除历史记录"
-            title="删除历史记录"
+            aria-label="删除会话"
+            title="删除会话"
           >
             <DeleteOutlined />
           </button>

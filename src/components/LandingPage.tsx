@@ -44,6 +44,42 @@ const steps = [
   { step: '变更', text: '打断发生时只改必须改的部分' },
 ];
 
+const helpTopics = [
+  {
+    title: '1. 如何输入任务',
+    text: '直接说清“哪天、做什么、大概多久”，例如：“周五下午交实验报告，大概 2 小时”。信息不全时系统会追问截止时间或时长。',
+  },
+  {
+    title: '2. 如何上传文档',
+    text: '点击回形针，或把 PDF、Word、图片拖到输入框。系统会提取文字并生成候选任务；图片和扫描件会尝试 OCR，无法识别时会提示手动补充，不会自动创建任务。',
+  },
+  {
+    title: '3. 如何确认候选任务',
+    text: '解析完成后先出现“从文件中找到 N 件事”。逐条勾选、改名、补充时长和截止日期，删除误识别项，最后点“确认这些任务”才会进入排程。',
+  },
+  {
+    title: '4. 删除时间段的区别',
+    text: '“只删除这个时间段”会保留任务，少排的时间进入未排项；“缩短任务总时长”会直接从任务总时长里扣除该时间块，不进入未排项；“删除整个任务”会移除全部时间段。',
+  },
+  {
+    title: '5. 如何修改最后一条消息',
+    text: '在最后一条用户消息上点“修改并重新生成”，原文会回到输入框，修改后发送即可重新规划；任务相关消息删除时会提示回退后续对话和未确认方案。',
+  },
+];
+
+export function HelpContent() {
+  return (
+    <div className="help-content">
+      {helpTopics.map((topic) => (
+        <section className="help-topic" key={topic.title}>
+          <h3>{topic.title}</h3>
+          <p>{topic.text}</p>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export default function LandingPage({ onStart, onPickPrompt }: LandingPageProps) {
   return (
     <main className="landing">

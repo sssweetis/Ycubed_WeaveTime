@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 
 from . import sessions, store
 from .adapter import ContractError, validate_contract
-from .nlp import MessageAnalysis, NeedClarification, analysis_to_contract, analyze_message
+from .nlp import MessageAnalysis, NeedClarification, analysis_to_contract, analyze_message, analyze_message_set
 from .orchestrator import local_plan
 from .timeutil import TZ, fingerprint, iso, monday_of, parse_dt
 from .week import resolve_week, today
@@ -103,16 +103,25 @@ def _update_draft(session: dict, analysis: MessageAnalysis) -> None:
     draft["pending"] = [q["id"] for q in analysis.questions]
 
 
-def _task_from_analysis(session: dict, analysis: MessageAnalysis, week_start: str | None, replace: bool = False) -> None:
+def _task_from_analysis(
+    session: dict,
+    analysis: MessageAnalysis,
+    week_start: str | None,
+    *,
+    replace: bool = False,
+    source_message_id: str | None = None,
+) -> None:
     existing = session.setdefault("tasks", [])
     if (replace or analysis.intent == "amend_duration" or analysis.note == "date_only_with_draft") and existing:
         task = existing[-1]
-        if analysis.title:
+        if analysis.title and (replace or analysis.intent == "update_task"):
             task["title"] = analysis.title
         if analysis.duration_minutes is not None:
             task["estimated_minutes"] = analysis.duration_minutes
         if analysis.deadline:
             task["deadline"] = analysis.deadline
+        if source_message_id:
+            task["source_message_id"] = source_message_id
         if analysis.explicit_start:
             start = parse_dt(analysis.explicit_start)
             task["date"] = start.date().isoformat()
@@ -127,7 +136,41 @@ def _task_from_analysis(session: dict, analysis: MessageAnalysis, week_start: st
     task = contract["tasks"][-1]
     suffix = session["session_id"][-4:]
     task["task_id"] = f"T{suffix}_{len(existing) + 1}"
+    if source_message_id:
+        task["source_message_id"] = source_message_id
     existing.append(task)
+
+
+def _update_task_from_analysis(
+    session: dict,
+    analysis: MessageAnalysis,
+    source_message_id: str | None = None,
+) -> tuple[str | None, dict, dict]:
+    """按标题匹配当前会话任务并生成前后差异；不写 store。"""
+    target_title = (analysis.target_title or analysis.title or "").strip()
+    task = next(
+        (
+            item
+            for item in session.get("tasks") or []
+            if target_title and target_title in str(item.get("title") or "")
+        ),
+        None,
+    )
+    if task is None:
+        return None, {}, {}
+    before = deepcopy(task)
+    if analysis.deadline:
+        task["deadline"] = analysis.deadline
+    if analysis.duration_minutes is not None:
+        task["estimated_minutes"] = analysis.duration_minutes
+    if analysis.explicit_start:
+        start = parse_dt(analysis.explicit_start)
+        task["date"] = start.date().isoformat()
+        task["start_time"] = start.strftime("%H:%M")
+        task["end_time"] = (start + timedelta(minutes=analysis.duration_minutes or 60)).strftime("%H:%M")
+    if source_message_id:
+        task["source_message_id"] = source_message_id
+    return str(task.get("task_id")), before, deepcopy(task)
 
 
 def _aligned_not_before(now: datetime) -> datetime:
@@ -177,7 +220,7 @@ def _negotiation(session: dict, response: dict, analysis: MessageAnalysis, week_
             "description": "保留任务总量，放宽每天可用时间或允许占用周末。",
         },
     ]
-    return {
+    result = {
         "type": "negotiation",
         "mode": "negotiation",
         "session_id": session["session_id"],
@@ -203,9 +246,30 @@ def _negotiation(session: dict, response: dict, analysis: MessageAnalysis, week_
         "options": options,
         "partial": analysis.to_dict(),
     }
+    sessions.append_message(
+        session,
+        "assistant",
+        result["assistant_message"],
+        affected_task_ids=[str(t.get("task_id")) for t in session.get("tasks") or []],
+        meta={"type": "negotiation"},
+    )
+    saved = sessions.save(session)
+    result["session_version"] = saved.get("session_version")
+    return result
 
 
-def _proposal(session: dict, response: dict, analysis: MessageAnalysis, week_start: str | None, now: datetime) -> dict:
+def _proposal(
+    session: dict,
+    response: dict,
+    analysis: MessageAnalysis,
+    week_start: str | None,
+    now: datetime,
+    *,
+    operation: str = "create",
+    target_task_id: str | None = None,
+    before: dict | None = None,
+    after: dict | None = None,
+) -> dict:
     week_day, source = _week_now(week_start)
     previous = session.get("proposal") or {}
     version = int(previous.get("version") or 0) + 1
@@ -224,16 +288,29 @@ def _proposal(session: dict, response: dict, analysis: MessageAnalysis, week_sta
         "validation": deepcopy(response.get("validation_result") or {}),
         "draft_fingerprint": fingerprint(tasks),
         "response_fingerprint": fingerprint(blocks),
+        "operation": operation,
     }
+    if target_task_id:
+        proposal["target_task_id"] = target_task_id
+        proposal["before"] = deepcopy(before or {})
+        proposal["after"] = deepcopy(after or {})
     session["proposal"] = proposal
     session["confirmed_at"] = None
     session["last_type"] = "proposal"
-    sessions.save(session, now)
-    return {
+    assistant_text = response.get("assistant_message") or "方案已生成，确认后才会写入日历。"
+    sessions.append_message(
+        session,
+        "assistant",
+        assistant_text,
+        affected_task_ids=[str(t.get("task_id")) for t in tasks],
+        meta={"type": "proposal", "proposal_id": proposal_id, "version": version},
+    )
+    saved = sessions.save(session, now)
+    result = {
         "type": "proposal",
         "mode": "propose",
         "session_id": session["session_id"],
-        "assistant_message": response.get("assistant_message") or "方案已生成，确认后才会写入日历。",
+        "assistant_message": assistant_text,
         "clarifying_questions": [],
         "draft": deepcopy(session.get("draft") or {}),
         "proposal_id": proposal_id,
@@ -250,7 +327,14 @@ def _proposal(session: dict, response: dict, analysis: MessageAnalysis, week_sta
         "today": today().isoformat(),
         "plan_stale": False,
         "partial": analysis.to_dict(),
+        "operation": operation,
+        "session_version": saved.get("session_version"),
     }
+    if target_task_id:
+        result["target_task_id"] = target_task_id
+        result["before"] = deepcopy(before or {})
+        result["after"] = deepcopy(after or {})
+    return result
 
 
 def chat_turn(
@@ -258,33 +342,39 @@ def chat_turn(
     session_id: str | None = None,
     week_start: str | None = None,
     now: datetime | None = None,
+    session_version: int | None = None,
 ) -> dict:
     """处理一轮对话。返回四类结构之一；除 confirmed 外绝不写任务/计划。"""
     now = (now or datetime.now(TZ)).astimezone(TZ)
     session = sessions.get_or_create(session_id, now)
+    if session_version is not None and int(session.get("session_version") or 0) != int(session_version):
+        raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
+    turn_id = sessions.new_local_id("t")
+    user_message = sessions.append_message(session, "user", text, turn_id=turn_id)
+    sessions.save(session, now)
     analysis = analyze_message(text, now=now, draft=session.get("draft"))
 
     # 明确说“确认”时，用服务端保存的 proposal 版本确认；仍然只有这一条路径写日历。
     if analysis.intent == "confirm":
         proposal = session.get("proposal")
         if not proposal:
-            return _question_payload(
-                MessageAnalysis(
-                    intent="confirm",
-                    text=str(text),
-                    questions=[
-                        {
-                            "id": "q_confirm_empty",
-                            "question": "现在还没有可确认的方案。先告诉我要安排什么。",
-                            "options": [{"id": "q_confirm_empty_free", "label": "我来输入"}],
-                            "free_input": True,
-                        }
-                    ],
-                    note="没有 proposal",
-                ),
-                session,
-                week_start,
+            question = MessageAnalysis(
+                intent="confirm",
+                text=str(text),
+                questions=[
+                    {
+                        "id": "q_confirm_empty",
+                        "question": "现在还没有可确认的方案。先告诉我要安排什么。",
+                        "options": [{"id": "q_confirm_empty_free", "label": "我来输入"}],
+                        "free_input": True,
+                    }
+                ],
+                note="没有 proposal",
             )
+            payload = _question_payload(question, session, week_start)
+            sessions.append_message(session, "assistant", payload["assistant_message"], turn_id=turn_id)
+            sessions.save(session, now)
+            return payload
         return confirm_proposal(
             session["session_id"],
             str(proposal["proposal_id"]),
@@ -298,12 +388,80 @@ def chat_turn(
             # 草稿被修改后，旧 proposal 不能再确认，避免确认到过期内容。
             session["proposal"] = None
         session["last_type"] = "clarification"
-        sessions.save(session, now)
-        return _question_payload(analysis, session, week_start)
+        payload = _question_payload(analysis, session, week_start)
+        sessions.append_message(session, "assistant", payload["assistant_message"], turn_id=turn_id)
+        saved = sessions.save(session, now)
+        payload["session_version"] = saved.get("session_version")
+        return payload
 
     _update_draft(session, analysis)
     effective_week = _effective_week(analysis, week_start)
-    _task_from_analysis(session, analysis, effective_week)
+    if analysis.intent == "update_task":
+        target_id, before, after = _update_task_from_analysis(
+            session, analysis, source_message_id=user_message["message_id"]
+        )
+        if not target_id:
+            question = MessageAnalysis(
+                intent="update_task",
+                text=str(text),
+                title=analysis.target_title,
+                questions=[
+                    {
+                        "id": "q_update_not_found",
+                        "question": f"当前计划里没有找到「{analysis.target_title or '这个任务'}」，要改成新增任务吗？",
+                        "options": [{"id": "q_update_add", "label": "新增任务"}],
+                        "free_input": True,
+                    }
+                ],
+                note="update_target_not_found",
+            )
+            payload = _question_payload(question, session, week_start)
+            sessions.append_message(session, "assistant", payload["assistant_message"], turn_id=turn_id)
+            sessions.save(session, now)
+            return payload
+        try:
+            response = _schedule_session(session, effective_week, now)
+        except (ContractError, ValueError) as exc:
+            raise ChatFlowError(str(exc), "SCHEDULE_CONFLICT", 422) from exc
+        if response.get("unscheduled") or (response.get("validation_result") or {}).get("status") == "fail":
+            session["last_type"] = "negotiation"
+            session["proposal"] = None
+            return _negotiation(session, response, analysis, effective_week)
+        return _proposal(
+            session,
+            response,
+            analysis,
+            effective_week,
+            now,
+            operation="update",
+            target_task_id=target_id,
+            before=before,
+            after=after,
+        )
+
+    analyses = analyze_message_set(text, now=now, draft=session.get("draft"))
+    if len(analyses) > 1:
+        if any(not item.complete for item in analyses):
+            session["last_type"] = "clarification"
+            payload = _question_payload(analyses[0], session, week_start)
+            sessions.append_message(session, "assistant", payload["assistant_message"], turn_id=turn_id)
+            sessions.save(session, now)
+            return payload
+        for item in analyses:
+            _task_from_analysis(
+                session,
+                item,
+                _effective_week(item, week_start),
+                source_message_id=user_message["message_id"],
+            )
+        effective_week = _effective_week(analyses[0], week_start)
+    else:
+        _task_from_analysis(
+            session,
+            analysis,
+            effective_week,
+            source_message_id=user_message["message_id"],
+        )
     try:
         response = _schedule_session(session, effective_week, now)
     except (ContractError, ValueError) as exc:
@@ -313,7 +471,6 @@ def chat_turn(
     if response.get("unscheduled") or validation.get("status") == "fail":
         session["last_type"] = "negotiation"
         session["proposal"] = None
-        sessions.save(session, now)
         return _negotiation(session, response, analysis, effective_week)
 
     return _proposal(session, response, analysis, effective_week, now)
@@ -394,11 +551,14 @@ def regenerate_proposal(
     text: str | None = None,
     week_start: str | None = None,
     now: datetime | None = None,
+    session_version: int | None = None,
+    tasks: list[dict] | None = None,
 ) -> dict:
     """重新生成：复用当前会话任务，返回新的 proposal，不新增任务。
 
     mode=reschedule：只重排当前任务；
     mode=reask：用新文本更新当前任务后再重排（用于“重新询问”）。
+    tasks：前端传入的最新任务列表；传入时以它为准，过滤已删除任务。
     """
     now = (now or datetime.now(TZ)).astimezone(TZ)
     if mode not in ("reschedule", "reask"):
@@ -406,6 +566,12 @@ def regenerate_proposal(
     session = sessions.get(session_id)
     if session is None:
         raise ChatFlowError("会话不存在或已过期", "SESSION_NOT_FOUND", 404)
+    if session_version is not None and int(session.get("session_version") or 0) != int(session_version):
+        raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
+    if tasks is not None:
+        session["tasks"] = deepcopy(tasks)
+        session["proposal"] = None
+        sessions.save(session, now)
     analysis = MessageAnalysis(intent="task", text=text or "重新生成", note="regenerate")
     if mode == "reask":
         if not isinstance(text, str) or not text.strip():
@@ -443,12 +609,15 @@ def confirm_proposal(
     proposal_id: str,
     version: int,
     now: datetime | None = None,
+    session_version: int | None = None,
 ) -> dict:
     """确认 proposal：版本、过期、重复确认、任务过期、新冲突全部检查后才写入。"""
     now = (now or datetime.now(TZ)).astimezone(TZ)
     session = sessions.get(session_id)
     if session is None:
         raise ChatFlowError("会话不存在或已过期", "SESSION_NOT_FOUND", 404)
+    if session_version is not None and int(session.get("session_version") or 0) != int(session_version):
+        raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
     proposal = session.get("proposal")
     if not proposal:
         raise ChatFlowError("当前会话没有可确认的方案", "NEED_CLARIFICATION", 409)
@@ -478,6 +647,8 @@ def confirm_proposal(
         p = current.get("proposal") or {}
         if current.get("confirmed_at") or p.get("status") == "confirmed":
             raise ChatFlowError("这个方案已经确认过，不能重复写入", "PROPOSAL_ALREADY_CONFIRMED", 409)
+        if session_version is not None and int(current.get("session_version") or 0) != int(session_version):
+            raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
         if str(p.get("proposal_id")) != str(proposal_id):
             raise ChatFlowError("proposal_id 不匹配", "PROPOSAL_NOT_FOUND", 404)
         if int(p.get("version") or 0) != int(version):
@@ -500,6 +671,13 @@ def confirm_proposal(
         current["proposal"]["confirmed_at"] = iso(now)
         current["plan"] = result
         current["last_type"] = "confirmed"
+        sessions.append_message(
+            current,
+            "assistant",
+            "已确认并写入日历。需要修改任务时，走后端任务接口，计划会标记为过期。",
+            affected_task_ids=[str(task.get("task_id")) for task in tasks],
+            meta={"type": "confirmed", "proposal_id": proposal_id, "version": version},
+        )
         return current
 
     current = sessions.mutate(session_id, mark, now)
@@ -522,4 +700,5 @@ def confirm_proposal(
         "plan": plan,
         "plan_stale": False,
         "today": today().isoformat(),
+        "session_version": current.get("session_version"),
     }
