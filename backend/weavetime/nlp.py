@@ -611,12 +611,7 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         if target < now.date():
             past_reason = f"{target.isoformat()} 已经过去，换一个日期？"
         elif all_day:
-            start_dt = datetime(target.year, target.month, target.day, 0, 0, tzinfo=TZ)
-            deadline_dt = datetime(target.year, target.month, target.day, 23, 59, tzinfo=TZ)
-            if deadline_dt <= now:
-                past_reason = "这个日期已经过去，换一个日期？"
-            else:
-                window = {"start": start_dt.isoformat(), "end": deadline_dt.isoformat()}
+            past_reason = "全天安排暂不支持，请给一个具体时间段，例如 10:00–12:00。"
         elif time_range:
             sh, sm, eh, em = time_range
             start_dt = datetime(target.year, target.month, target.day, sh, sm, tzinfo=TZ)
