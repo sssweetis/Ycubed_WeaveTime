@@ -33,3 +33,9 @@
 - case-01 PDF：`candidates=2`（第三章习题 120 分钟、英语听力 60 分钟），`ocr_required=false`；
 - case-03 PNG：`ocr_required=false`、`candidates=3`（作品说明PDF/演示视频/线下答辩），图片 OCR 已返回文字；
 - 两者均未写日历。
+## 第三轮复测（2026-12-01）
+
+- 公网 bundle 仍是 `index-ZddNMVcM.js`；脚本中不存在 `toDateTimeLocal`，说明 `1f90f26` 的截止时间格式化没有部署。
+- B-05 候选数量已正确（2 个：第三章习题/英语听力训练），但截止时间仍为空（输入框年=0）。
+- B-06 候选数量已正确（3 个：作品说明PDF/演示视频/线下答辩），截止时间同样为空。
+- 因此 B-05/B-06 **仍不能标 PASS**；需要重新构建并部署 `release-20261129` 的 `cc5f825`（至少包含 `1f90f26`），bundle hash 应变化。
