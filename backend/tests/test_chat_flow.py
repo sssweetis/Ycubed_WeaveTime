@@ -153,6 +153,21 @@ class TestIntentAndSlots(Base):
         self.assertIn("锁定任务", block["reason"])
 
 
+    def test_too_short_duration_returns_clarification(self):
+        result = self.turn("请安排：12月3日 全天，预计2分钟，截止 2026-12-03 23:59")
+        self.assertEqual(result["type"], "clarification")
+        self.assertEqual(result["tasks_preview"], [])
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
+        self.assertIn("15 分钟", result["assistant_message"])
+
+    def test_all_day_window_is_valid(self):
+        result = self.turn("学习高数，12月3日全天，预计20分钟，截止 2026-12-03 23:59")
+        self.assertIn(result["type"], ("proposal", "negotiation"), result)
+        self.assertEqual(result["tasks_preview"][0]["title"], "学习高数")
+        self.assertEqual(result["tasks_preview"][0]["estimated_minutes"], 20)
+        self.assertNotIn("end 必须晚于 start", result.get("assistant_message", ""))
+
+
 class TestProposalAndConfirm(Base):
     def test_proposal_does_not_write(self):
         proposal = self.propose()

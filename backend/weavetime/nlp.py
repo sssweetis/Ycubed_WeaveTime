@@ -160,7 +160,7 @@ def _parse_title(text: str) -> str:
     cleaned = re.sub(r"20\d{2}\s*[年./-]\s*\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", text)
     cleaned = re.sub(r"(?<![\d:])\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", cleaned)
     cleaned = re.sub(r"(下)?(?:周|星期)[一二三四五六日天]", "", cleaned)
-    cleaned = re.sub(r"今天|明天|后天|今晚|明晚", "", cleaned)
+    cleaned = re.sub(r"今天|明天|后天|今晚|明晚|全天|整天", "", cleaned)
     cleaned = re.sub(
         rf"(?:上午|下午|晚上|傍晚|中午|早上|凌晨)?\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?\s*(?:到|至|-|~|—)\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?",
         "",
@@ -306,6 +306,16 @@ def _parse_period(text: str) -> tuple[str, int, int] | None:
         if word in text:
             return word, span[0], span[1]
     return None
+
+
+def _time_source(text: str) -> str:
+    """移除截止时间从句，避免把截止 23:59 误当成开始时间。"""
+    return re.sub(
+        r"(?:截止|deadline|due)\s*(?:到|至|于)?[^，。；;\n]*",
+        "",
+        text,
+        flags=re.I,
+    ).strip()
 
 
 def _parse_time_range(text: str) -> tuple[int, int, int, int] | None:
@@ -575,15 +585,21 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
     duration = _parse_duration_exact(text)
     if duration is None:
         duration = draft.get("duration_minutes")
+    duration_error = None
+    if duration is not None and duration < 15:
+        duration_error = "单次任务至少 15 分钟，请重新确认时长。"
+        duration = None
     target, date_error = _parse_target_date(text, now)
     if target is None and draft.get("target_date"):
         try:
             target = date.fromisoformat(str(draft["target_date"]))
         except ValueError:
             target = None
-    explicit_start = _parse_exact_time(text)
-    time_range = _parse_time_range(text)
-    period = _parse_period(text)
+    time_text = _time_source(text)
+    all_day = "全天" in time_text or "整天" in time_text
+    explicit_start = _parse_exact_time(time_text)
+    time_range = _parse_time_range(time_text)
+    period = _parse_period(time_text)
     window = None
     deadline_dt: datetime | None = None
     past_reason = None
@@ -594,6 +610,13 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
     elif target is not None:
         if target < now.date():
             past_reason = f"{target.isoformat()} 已经过去，换一个日期？"
+        elif all_day:
+            start_dt = datetime(target.year, target.month, target.day, 0, 0, tzinfo=TZ)
+            deadline_dt = datetime(target.year, target.month, target.day, 23, 59, tzinfo=TZ)
+            if deadline_dt <= now:
+                past_reason = "这个日期已经过去，换一个日期？"
+            else:
+                window = {"start": start_dt.isoformat(), "end": deadline_dt.isoformat()}
         elif time_range:
             sh, sm, eh, em = time_range
             start_dt = datetime(target.year, target.month, target.day, sh, sm, tzinfo=TZ)
@@ -642,6 +665,21 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         missing.append("target_date_range")
 
     questions = _make_questions(missing, past_reason=past_reason)
+    if duration_error:
+        questions = [q for q in questions if q.get("id") != "q_duration"]
+        questions.insert(
+            0,
+            {
+                "id": "q_duration_min",
+                "question": duration_error,
+                "options": [
+                    {"id": "q_duration_min_15", "label": "15 分钟"},
+                    {"id": "q_duration_min_30", "label": "30 分钟"},
+                    {"id": "q_duration_min_60", "label": "1 小时"},
+                ],
+                "free_input": True,
+            },
+        )
     if title and duration and deadline_dt and not past_reason:
         questions = []
 
@@ -657,7 +695,7 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         missing=missing,
         questions=questions,
         past=bool(past_reason),
-        note=past_reason or "",
+        note=duration_error or past_reason or "",
     )
 
 
