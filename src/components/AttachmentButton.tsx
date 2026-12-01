@@ -147,6 +147,14 @@ function parseDeadline(line: string, fallback: string): {
   };
 }
 
+function toDateTimeLocal(value: string | null | undefined): string {
+  if (!value) {
+    return '';
+  }
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  return match ? `${match[1]}T${match[2]}` : '';
+}
+
 function candidateTitle(line: string): string {
   return line
     .replace(/^\s*(?:\d+[.、)）]|[-*•])\s*/, '')
@@ -461,7 +469,7 @@ export function AttachmentDropZone({
               typeof item.estimated_minutes === 'number'
                 ? item.estimated_minutes
                 : 0,
-            deadline: item.resolved_deadline ?? '',
+            deadline: toDateTimeLocal(item.resolved_deadline),
             sourcePage: item.source_page,
             snippet: item.source_quote ?? item.deadline_text ?? '',
             lowConfidence: warnings.length > 0,
