@@ -115,6 +115,25 @@ function defaultDeadline(): string {
   )}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
 }
 
+function toDateTimeLocal(value?: string | null): string {
+  if (!value) {
+    return '';
+  }
+  const matched = value.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+  if (matched) {
+    return `${matched[1]}T${matched[2]}`;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+  const pad = (input: number) => String(input).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
+    parsed.getDate(),
+  )}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+
 function parseDurationMinutes(line: string): number | null {
   const hour = line.match(/(\d+(?:\.\d+)?)\s*(?:小时|h|钟头)/i);
   if (hour) {
@@ -461,7 +480,7 @@ export function AttachmentDropZone({
               typeof item.estimated_minutes === 'number'
                 ? item.estimated_minutes
                 : 0,
-            deadline: item.resolved_deadline ?? '',
+            deadline: toDateTimeLocal(item.resolved_deadline),
             sourcePage: item.source_page,
             snippet: item.source_quote ?? item.deadline_text ?? '',
             lowConfidence: warnings.length > 0,
