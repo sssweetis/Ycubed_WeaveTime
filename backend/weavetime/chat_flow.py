@@ -131,8 +131,23 @@ def _task_from_analysis(
     source_message_id: str | None = None,
 ) -> None:
     existing = session.setdefault("tasks", [])
+    if analysis.note == "draft_correction" and existing:
+        keep = existing[-1]
+        keep_title = str(keep.get("title") or "")
+        existing[:] = [
+            item
+            for item in existing
+            if item is keep or str(item.get("title") or "") != keep_title
+        ]
+    same_title_retry = bool(
+        existing
+        and session.get("last_type") == "negotiation"
+        and analysis.title
+        and str(existing[-1].get("title") or "") == analysis.title
+    )
     if (
         replace
+        or same_title_retry
         or analysis.intent == "amend_duration"
         or analysis.note in ("date_only_with_draft", "draft_correction")
     ) and existing:

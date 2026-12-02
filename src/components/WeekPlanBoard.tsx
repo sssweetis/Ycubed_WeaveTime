@@ -181,12 +181,6 @@ export default function WeekPlanBoard({
       startLeft: node.scrollLeft,
       moved: false,
     };
-    node.classList.add('is-dragging');
-    try {
-      node.setPointerCapture(event.pointerId);
-    } catch {
-      // 某些浏览器在指针已释放时会抛错，忽略即可。
-    }
   };
 
   const handleWeekPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -200,6 +194,12 @@ export default function WeekPlanBoard({
     }
     drag.moved = true;
     event.preventDefault();
+    event.currentTarget.classList.add('is-dragging');
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些浏览器在指针已释放时会抛错，忽略即可。
+    }
     event.currentTarget.scrollLeft = drag.startLeft - dx;
   };
 
