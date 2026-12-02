@@ -577,6 +577,8 @@ def _normalise_task(payload: dict) -> dict:
         "date": payload.get("date"),
         "start_time": payload.get("start_time"),
         "end_time": payload.get("end_time"),
+        "window_start": payload.get("window_start"),
+        "window_end": payload.get("window_end"),
     }
 
 

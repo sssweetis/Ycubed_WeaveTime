@@ -50,6 +50,14 @@ function isValidationResult(value: unknown): boolean {
   );
 }
 
+export interface ChatProfileContext {
+  gender?: string;
+  age?: number;
+  school?: string;
+  grade?: string;
+  major?: string;
+}
+
 export interface ChatTurnResult {
   plan: PlanResponse;
   phase: ConversationPhase;
@@ -155,6 +163,7 @@ export async function requestChat(
   text: string,
   sessionId?: string,
   weekStart?: string,
+  profileContext?: ChatProfileContext,
 ): Promise<ChatTurnResult> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
@@ -170,6 +179,7 @@ export async function requestChat(
         text,
         ...(sessionId ? { session_id: sessionId } : {}),
         ...(weekStart ? { week_start: weekStart } : {}),
+        ...(profileContext ? { profile_context: profileContext } : {}),
       }),
       signal: controller.signal,
     });

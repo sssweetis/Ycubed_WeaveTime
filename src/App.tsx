@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, DatePicker, Drawer, Input, InputNumber, Modal, Select, TimePicker, message as antdMessage } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -34,7 +34,11 @@ import {
   requestChat,
   updateCalendarTask,
 } from './api/realPlanApi';
-import type { AttachmentCapability, ChatTurnResult } from './api/realPlanApi';
+import type {
+  AttachmentCapability,
+  ChatProfileContext,
+  ChatTurnResult,
+} from './api/realPlanApi';
 import { adaptPlanResponse, getBlockKey } from './api/contractAdapter';
 import {
   demoPlanResponse,
@@ -349,9 +353,8 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
   const [profileOpen, setProfileOpen] = useState(false);
-  const [profileDraftNickname, setProfileDraftNickname] = useState('');
-  const [profileDraftAvatar, setProfileDraftAvatar] = useState<string | null>(
-    null,
+  const [profileDraft, setProfileDraft] = useState<UserProfile>(() =>
+    loadProfile(),
   );
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -829,6 +832,15 @@ export default function App() {
       let nextResponse: PlanResponse;
       let chatMeta: ChatTurnResult | null = null;
       if (mode === 'real') {
+        const chatProfileContext: ChatProfileContext | undefined =
+          profile.personalizationEnabled
+            ? {
+                age: profile.age ?? undefined,
+                school: profile.school || undefined,
+                grade: profile.grade || undefined,
+                major: profile.major || undefined,
+              }
+            : undefined;
         const chat = options?.freshPlan && chatSessionId
           ? await regenerateChat(
               chatSessionId,
@@ -839,6 +851,8 @@ export default function App() {
           : await requestChat(
               requestText,
               options?.freshPlan ? undefined : chatSessionId ?? undefined,
+              undefined,
+              chatProfileContext,
             );
         nextResponse = chat.plan;
         chatMeta = chat;
@@ -1460,22 +1474,24 @@ export default function App() {
   };
 
   const openProfileEditor = () => {
-    setProfileDraftNickname(profile.nickname);
-    setProfileDraftAvatar(profile.avatar);
+    setProfileDraft(profile);
     setProfileOpen(true);
     setMobileNavOpen(false);
   };
 
   const handleSaveProfile = () => {
-    const nickname = profileDraftNickname.trim() || '用户';
+    const nickname = profileDraft.nickname.trim() || '用户';
     const next: UserProfile = {
+      ...profileDraft,
       nickname: nickname.slice(0, 20),
-      avatar: profileDraftAvatar,
+      school: profileDraft.school.trim(),
+      grade: profileDraft.grade.trim(),
+      major: profileDraft.major.trim(),
     };
     setProfile(next);
     saveProfile(next);
     setProfileOpen(false);
-    antdMessage.success('个人信息已保存');
+    antdMessage.success('个人资料已保存');
   };
 
   const handleWelcomeSend = (text: string) => {
@@ -1679,8 +1695,12 @@ export default function App() {
       plan.days[0]?.date ??
       serverToday ??
       undefined;
+    // 未确认的 proposal 还没有写入后端 store，不能调用已提交任务的删除接口。
+    const planCommitted =
+      phase === 'confirmed' || allConfirmed || confirmedKeys.length > 0;
+    let taskMissingOnServer = false;
 
-    if (mode === 'real') {
+    if (mode === 'real' && planCommitted) {
       setTaskMutationPending(true);
       try {
         await deleteCalendarTask(
@@ -1690,15 +1710,18 @@ export default function App() {
         );
       } catch (error) {
         const notFound =
-          error instanceof RealPlanApiError && error.status === 404;
+          error instanceof RealPlanApiError &&
+          (error.status === 404 || error.code === 'TASK_NOT_FOUND');
         if (!notFound) {
           antdMessage.error(
             error instanceof RealPlanApiError
               ? error.message
               : '任务删除失败，请稍后重试。',
           );
+          setTaskMutationPending(false);
           return;
         }
+        taskMissingOnServer = true;
       } finally {
         setTaskMutationPending(false);
       }
@@ -1750,7 +1773,27 @@ export default function App() {
     purgeTaskFromStoredData(taskId);
     setLastSyncedAt(Date.now());
     setPlanStale(true);
-    setNotice(`已删除「${taskTitle}」，相关日程也一起清掉啦。`);
+
+    const draftOnly = mode === 'real' && !planCommitted;
+    if (draftOnly) {
+      setProposalId(null);
+      setProposalVersion(null);
+      setServerPhase('proposal');
+      if (activeConversationId && chatSessionId) {
+        persistChatMeta(activeConversationId, {
+          sessionId: chatSessionId,
+          phase: 'proposal',
+        });
+      }
+    }
+
+    setNotice(
+      taskMissingOnServer
+        ? '该任务已失效，已从本地清理。请刷新页面核对。'
+        : draftOnly
+          ? '已从当前方案草稿中移除该任务。该方案尚未写入日历，请重新生成后再确认。'
+          : `已删除「${taskTitle}」，相关日程也一起清掉啦。`,
+    );
   };
 
   const removeBlockFromTask = async (shrink: boolean) => {
@@ -1773,8 +1816,11 @@ export default function App() {
       plan.days[0]?.date ??
       serverToday ??
       undefined;
+    // 未确认的 proposal 还没有写入后端 store，不能调用已提交计划的删除接口。
+    const planCommitted =
+      phase === 'confirmed' || allConfirmed || confirmedKeys.length > 0;
 
-    if (mode === 'real') {
+    if (mode === 'real' && planCommitted) {
       if (!chatSessionId) {
         antdMessage.error('当前会话信息缺失，请刷新后重试');
         return;
@@ -1789,11 +1835,20 @@ export default function App() {
           shrink,
         );
       } catch (error) {
-        antdMessage.error(
-          error instanceof RealPlanApiError
-            ? error.message
-            : '删除时间段失败，请重试',
-        );
+        const notFound =
+          error instanceof RealPlanApiError &&
+          (error.status === 404 || error.code === 'TASK_NOT_FOUND');
+        if (notFound) {
+          antdMessage.warning('该任务已失效，请刷新页面后重试。');
+          setDeleteTarget(null);
+          setPlanStale(true);
+        } else {
+          antdMessage.error(
+            error instanceof RealPlanApiError
+              ? error.message
+              : '删除时间段失败，请重试',
+          );
+        }
         setTaskMutationPending(false);
         return;
       }
@@ -1838,10 +1893,27 @@ export default function App() {
     persistConfirmation([]);
     setLastSyncedAt(Date.now());
     setPlanStale(true);
+
+    // 未确认方案只在本地草稿中删除；清掉旧 proposal 元数据，避免确认时把已删时段写回来。
+    const draftOnly = mode === 'real' && !planCommitted;
+    if (draftOnly) {
+      setProposalId(null);
+      setProposalVersion(null);
+      setServerPhase('proposal');
+      if (activeConversationId && chatSessionId) {
+        persistChatMeta(activeConversationId, {
+          sessionId: chatSessionId,
+          phase: 'proposal',
+        });
+      }
+    }
+
     setNotice(
-      shrink
-        ? '已删除该时间段，并直接从任务总时长中扣除。计划已过期，请重新生成。'
-        : '已删除该时间段，任务已保留。计划已过期，请重新生成。',
+      draftOnly
+        ? '已从当前方案草稿中移除该时间段。该方案尚未写入日历，请重新生成后再确认。'
+        : shrink
+          ? '已删除该时间段，并直接从任务总时长中扣除。计划已过期，请重新生成。'
+          : '已删除该时间段，任务已保留。计划已过期，请重新生成。',
     );
   };
 
@@ -1996,7 +2068,8 @@ export default function App() {
     );
   };
 
-  const openPlanDrawer = () => {
+  const openPlanDrawerAt = (date: string, key = '') => {
+    setJumpTarget({ date, key, nonce: Date.now() });
     setPlanDrawerOpen(true);
     refreshPlanStale();
   };
@@ -2005,8 +2078,24 @@ export default function App() {
     const date = serverToday ?? dayjs().format('YYYY-MM-DD');
     setTaskListOpen(false);
     setSelectedKey(null);
-    setJumpTarget({ date, key: '', nonce: Date.now() });
-    openPlanDrawer();
+    openPlanDrawerAt(date);
+  };
+
+  const handleOpenCalendarForPlan = () => {
+    const ordered = [...plan.blocks].sort((left, right) =>
+      `${left.date} ${left.start_time}`.localeCompare(
+        `${right.date} ${right.start_time}`,
+      ),
+    );
+    const firstActionable =
+      ordered.find((block) => block.status !== 'done') ?? ordered[0];
+    if (!firstActionable) {
+      handleOpenCalendarToday();
+      return;
+    }
+    setTaskListOpen(false);
+    setSelectedKey(firstActionable.key);
+    openPlanDrawerAt(firstActionable.date, firstActionable.key);
   };
 
   const handleContinueAdjust = () => {
@@ -2044,17 +2133,23 @@ export default function App() {
   };
 
   const handleLocateTask = (taskId: string) => {
+    const candidates = [
+      ...plan.blocks.filter((item) => item.task_id === taskId),
+      ...globalPlanView.blocks.filter((item) => item.task_id === taskId),
+    ].sort((left, right) =>
+      `${left.date} ${left.start_time}`.localeCompare(
+        `${right.date} ${right.start_time}`,
+      ),
+    );
     const block =
-      plan.blocks.find((item) => item.task_id === taskId) ??
-      globalPlanView.blocks.find((item) => item.task_id === taskId);
+      candidates.find((item) => item.status !== 'done') ?? candidates[0];
     if (!block) {
       setNotice('这个任务还没有排入日历，请先调整计划或重新生成。');
       return;
     }
     setSelectedKey(block.key);
-    setJumpTarget({ date: block.date, key: block.key, nonce: Date.now() });
     setTaskListOpen(false);
-    openPlanDrawer();
+    openPlanDrawerAt(block.date, block.key);
     setNotice(
       `已定位到「${block.taskTitle}」：${block.date} ${block.start_time}–${block.end_time}。`,
     );
@@ -2411,7 +2506,7 @@ export default function App() {
               <Button
                 icon={<CalendarOutlined />}
                 className="plan-toggle"
-                onClick={openPlanDrawer}
+                onClick={handleOpenCalendarToday}
                 aria-label="查看本周计划"
               >
                 本周计划
@@ -2543,7 +2638,7 @@ export default function App() {
                 attachmentMaxBytes={
                   attachmentCapability?.maxBytes ?? 64 * 1024
                 }
-                onOpenPlan={openPlanDrawer}
+                onOpenPlan={handleOpenCalendarForPlan}
                 onConfirmPlan={confirmPlan}
                 onAdjustPlan={handleContinueAdjust}
                 onSend={(text) => void send(text)}
@@ -2802,10 +2897,8 @@ export default function App() {
 
       <ProfileModal
         open={profileOpen}
-        nickname={profileDraftNickname}
-        avatar={profileDraftAvatar}
-        onNicknameChange={setProfileDraftNickname}
-        onAvatarChange={setProfileDraftAvatar}
+        profile={profileDraft}
+        onChange={setProfileDraft}
         onCancel={() => setProfileOpen(false)}
         onSave={handleSaveProfile}
       />

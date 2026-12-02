@@ -115,6 +115,38 @@ def handle_knowledge_search(body: dict) -> tuple[int, dict]:
 # ---------------------------------------------------------------- 对话 / 附件
 
 
+def _sanitize_profile_context(value) -> dict | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ContractError("profile_context 必须是对象或省略", "$.profile_context")
+    limits = {"school": 60, "grade": 30, "major": 60}
+    result: dict = {}
+    gender = value.get("gender")
+    if gender is not None:
+        if not isinstance(gender, str) or gender not in (
+            "male", "female", "other", "prefer_not_to_say", ""
+        ):
+            raise ContractError("profile_context.gender 取值不合法", "$.profile_context.gender")
+        if gender:
+            result["gender"] = gender
+    age = value.get("age")
+    if age is not None:
+        if isinstance(age, bool) or not isinstance(age, int) or not (1 <= age <= 120):
+            raise ContractError("profile_context.age 必须是 1–120 的整数", "$.profile_context.age")
+        result["age"] = age
+    for key, limit in limits.items():
+        raw = value.get(key)
+        if raw is None:
+            continue
+        if not isinstance(raw, str):
+            raise ContractError(f"profile_context.{key} 必须是字符串", f"$.profile_context.{key}")
+        cleaned = raw.strip()[:limit]
+        if cleaned:
+            result[key] = cleaned
+    return result or None
+
+
 def handle_chat(body: dict) -> tuple[int, dict]:
     text = body.get("text", body.get("message"))
     if not isinstance(text, str):
@@ -130,7 +162,14 @@ def handle_chat(body: dict) -> tuple[int, dict]:
         isinstance(session_version, bool) or not isinstance(session_version, int)
     ):
         raise ContractError("session_version 必须是整数", "$.session_version")
-    return 200, chat_turn(text, session_id=session_id, week_start=week, session_version=session_version)
+    profile_context = _sanitize_profile_context(body.get("profile_context"))
+    return 200, chat_turn(
+        text,
+        session_id=session_id,
+        week_start=week,
+        session_version=session_version,
+        profile_context=profile_context,
+    )
 
 
 def handle_chat_confirm(body: dict) -> tuple[int, dict]:

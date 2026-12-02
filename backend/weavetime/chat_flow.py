@@ -18,7 +18,14 @@ from datetime import datetime, timedelta
 
 from . import sessions, store
 from .adapter import ContractError, validate_contract
-from .nlp import MessageAnalysis, NeedClarification, analysis_to_contract, analyze_message, analyze_message_set
+from .nlp import (
+    MessageAnalysis,
+    NeedClarification,
+    analysis_to_contract,
+    analyze_message,
+    analyze_message_set,
+    infer_schedule_window,
+)
 from .orchestrator import local_plan
 from .timeutil import TZ, fingerprint, iso, monday_of, parse_dt
 from .week import resolve_week, today
@@ -120,6 +127,12 @@ def _task_from_analysis(
             task["estimated_minutes"] = analysis.duration_minutes
         if analysis.deadline:
             task["deadline"] = analysis.deadline
+        if analysis.window:
+            task["window_start"] = analysis.window["start"]
+            task["window_end"] = analysis.window["end"]
+        else:
+            task.pop("window_start", None)
+            task.pop("window_end", None)
         if source_message_id:
             task["source_message_id"] = source_message_id
         if analysis.explicit_start:
@@ -183,8 +196,19 @@ def _aligned_not_before(now: datetime) -> datetime:
 
 
 def _schedule_session(session: dict, week_start: str | None, now: datetime | None = None) -> dict:
+    tasks = deepcopy(session.get("tasks") or [])
+    for task in tasks:
+        if not task.get("window_start") and not task.get("window_end"):
+            window = infer_schedule_window(
+                str(task.get("source_text") or ""),
+                task.get("deadline"),
+                int(task.get("estimated_minutes") or 0) or None,
+            )
+            if window:
+                task["window_start"] = window["start"]
+                task["window_end"] = window["end"]
     payload = {
-        "tasks": deepcopy(session.get("tasks") or []),
+        "tasks": tasks,
         "calendar_events": [],
     }
     if now is not None:
@@ -343,10 +367,13 @@ def chat_turn(
     week_start: str | None = None,
     now: datetime | None = None,
     session_version: int | None = None,
+    profile_context: dict | None = None,
 ) -> dict:
     """处理一轮对话。返回四类结构之一；除 confirmed 外绝不写任务/计划。"""
     now = (now or datetime.now(TZ)).astimezone(TZ)
     session = sessions.get_or_create(session_id, now)
+    if profile_context is not None:
+        session["profile_context"] = deepcopy(profile_context)
     if session_version is not None and int(session.get("session_version") or 0) != int(session_version):
         raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
     turn_id = sessions.new_local_id("t")

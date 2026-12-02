@@ -104,6 +104,8 @@ class Task:
     source_text: str | None = None
     missing: list[str] = field(default_factory=list)
     confidence: float | None = None
+    schedule_window_start: datetime | None = None
+    schedule_window_end: datetime | None = None
 
     @property
     def priority_rank(self) -> int:
@@ -133,6 +135,10 @@ class Task:
             data["end"] = iso(self.end)
         if self.confidence is not None:
             data["confidence"] = self.confidence
+        if self.schedule_window_start:
+            data["windowStart"] = iso(self.schedule_window_start)
+        if self.schedule_window_end:
+            data["windowEnd"] = iso(self.schedule_window_end)
         return data
 
     @classmethod
@@ -143,7 +149,7 @@ class Task:
             "id", "title", "type", "deadline", "estimateMinutes", "estimateSource",
             "priority", "splittable", "minChunkMinutes", "maxChunkMinutes",
             "dependsOn", "constraintLevel", "locked", "start", "end",
-            "sourceText", "missing", "confidence",
+            "sourceText", "missing", "confidence", "windowStart", "windowEnd",
         }
         _check_keys(raw, allowed, path)
         task_id = _as_str(_require(raw, "id", path), f"{path}.id")
@@ -185,6 +191,13 @@ class Task:
         if start and end and end <= start:
             raise SchemaError("end 必须晚于 start", p)
 
+        window_start = parse_dt(raw["windowStart"], f"{p}.windowStart") if raw.get("windowStart") else None
+        window_end = parse_dt(raw["windowEnd"], f"{p}.windowEnd") if raw.get("windowEnd") else None
+        if (window_start is None) != (window_end is None):
+            raise SchemaError("windowStart 与 windowEnd 必须同时提供", p)
+        if window_start and window_end and window_end <= window_start:
+            raise SchemaError("windowEnd 必须晚于 windowStart", p)
+
         confidence = raw.get("confidence")
         if confidence is not None and not isinstance(confidence, (int, float)):
             raise SchemaError("confidence 必须是 0~1 的数字", f"{p}.confidence")
@@ -208,6 +221,8 @@ class Task:
             source_text=raw.get("sourceText"),
             missing=missing,
             confidence=float(confidence) if confidence is not None else None,
+            schedule_window_start=window_start,
+            schedule_window_end=window_end,
         )
 
 

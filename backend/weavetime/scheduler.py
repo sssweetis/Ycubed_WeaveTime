@@ -234,8 +234,18 @@ def schedule(request: ScheduleRequest) -> Plan:
             for span_start, span_end in spans:
                 if task.deadline and span_start >= task.deadline:
                     break
-                limit_end = min(span_end, task.deadline) if task.deadline else span_end
-                cursor = span_start
+                if task.schedule_window_start and span_end <= task.schedule_window_start:
+                    continue
+                if task.schedule_window_end and span_start >= task.schedule_window_end:
+                    continue
+                cursor = max(span_start, task.schedule_window_start) if task.schedule_window_start else span_start
+                limit_end = min(
+                    value for value in (
+                        span_end,
+                        task.deadline,
+                        task.schedule_window_end,
+                    ) if value is not None
+                )
                 while cursor < limit_end:
                     available = duration_minutes((cursor, limit_end))
                     if available < min(task.min_chunk_minutes, need):

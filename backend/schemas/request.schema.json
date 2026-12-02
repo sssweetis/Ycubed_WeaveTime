@@ -112,6 +112,14 @@
           "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
           "description": "锁定任务的结束时间，与 start 同时提供"
         },
+        "windowStart": {
+          "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
+          "description": "允许排程的最早时间，与 windowEnd 同时提供"
+        },
+        "windowEnd": {
+          "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
+          "description": "允许排程的最晚时间，与 windowStart 同时提供"
+        },
         "sourceText": { "type": ["string", "null"], "description": "用户原话，写进 evidence" },
         "missing": {
           "type": "array",

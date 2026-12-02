@@ -30,7 +30,7 @@ ALLOWED_TASK_KEYS = {
     "constraint_type", "dependencies", "assumed", "source_text", "missing",
     "splittable", "min_chunk_minutes", "max_chunk_minutes",
     "status", "locked", "start_time", "end_time", "date", "start", "end",
-    "source_message_id",
+    "source_message_id", "window_start", "window_end",
 }
 ALLOWED_EVENT_KEYS = {
     "event_id", "id", "title", "date", "start_time", "end_time", "start", "end",
@@ -167,6 +167,15 @@ def _task_to_tool(item: dict, index: int) -> dict:
         task["maxChunkMinutes"] = int(item["max_chunk_minutes"])
     if item.get("deadline"):
         task["deadline"] = iso(_as_iso(item["deadline"], f"{path}.deadline"))
+    if bool(item.get("window_start")) != bool(item.get("window_end")):
+        raise ContractError("window_start 与 window_end 必须同时提供", f"{path}.window_start")
+    if item.get("window_start") and item.get("window_end"):
+        window_start = _as_iso(item["window_start"], f"{path}.window_start")
+        window_end = _as_iso(item["window_end"], f"{path}.window_end")
+        if window_end <= window_start:
+            raise ContractError("window_end 必须晚于 window_start", f"{path}.window_end")
+        task["windowStart"] = iso(window_start)
+        task["windowEnd"] = iso(window_end)
     if item.get("start") and item.get("end"):
         task["start"] = iso(_as_iso(item["start"], f"{path}.start"))
         task["end"] = iso(_as_iso(item["end"], f"{path}.end"))
@@ -308,6 +317,8 @@ def _task_echo(task) -> dict:
         "constraint_type": task.constraint_level,
         "dependencies": list(task.depends_on),
         "assumed": task.estimate_source != "user",
+        "window_start": iso(task.schedule_window_start) if task.schedule_window_start else None,
+        "window_end": iso(task.schedule_window_end) if task.schedule_window_end else None,
     }
 
 

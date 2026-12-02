@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { Button, Input, Popconfirm, Spin, Tooltip, message as antdMessage } from 'antd';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
 import {
@@ -105,9 +105,21 @@ export default function ChatPanel({
       '(prefers-reduced-motion: reduce)',
     ).matches;
     const frame = window.requestAnimationFrame(() => {
-      node.scrollTo({
-        top: node.scrollHeight,
-        behavior: reduceMotion ? 'auto' : 'smooth',
+      const behavior = reduceMotion ? 'auto' : 'smooth';
+      // 桌面端消息区内部滚动；移动端整页滚动时同步滚到最新消息。
+      const listScrollable = node.scrollHeight > node.clientHeight + 1;
+      if (listScrollable) {
+        node.scrollTo({ top: node.scrollHeight, behavior });
+        return;
+      }
+      const stage = node.closest<HTMLElement>('.chat-stage');
+      if (stage && stage.scrollHeight > stage.clientHeight + 1) {
+        stage.scrollTo({ top: stage.scrollHeight, behavior });
+        return;
+      }
+      window.scrollTo({
+        top: document.documentElement.scrollHeight,
+        behavior,
       });
     });
     return () => window.cancelAnimationFrame(frame);

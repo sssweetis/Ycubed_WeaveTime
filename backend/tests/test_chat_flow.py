@@ -75,6 +75,34 @@ class TestIntentAndSlots(Base):
         self.assertEqual(second["tasks_preview"][0]["estimated_minutes"], 240)
         self.assertTrue(second["tasks_preview"][0]["deadline"].startswith("2026-11-20"))
 
+    def test_requested_weekday_period_stays_inside_that_period(self):
+        result = self.turn("周五下午交实验报告，大概2小时")
+        self.assertEqual(result["type"], "proposal", result)
+        blocks = result["schedule_draft"]
+        self.assertTrue(blocks)
+        self.assertTrue(all(block["date"] == "2026-11-20" for block in blocks), blocks)
+        self.assertTrue(all("12:00" <= block["start_time"] < block["end_time"] <= "18:00" for block in blocks), blocks)
+
+    def test_next_week_period_does_not_move_to_current_week(self):
+        result = self.turn("下周三上午开会1小时")
+        self.assertEqual(result["type"], "proposal", result)
+        blocks = result["schedule_draft"]
+        self.assertTrue(blocks)
+        self.assertTrue(all(block["date"] == "2026-11-25" for block in blocks), blocks)
+        self.assertTrue(all("08:00" <= block["start_time"] < block["end_time"] <= "12:00" for block in blocks), blocks)
+
+    def test_explicit_day_without_period_keeps_the_day(self):
+        result = self.turn("这周六整理比赛材料，3小时")
+        self.assertEqual(result["type"], "proposal", result)
+        blocks = result["schedule_draft"]
+        self.assertEqual({block["date"] for block in blocks}, {"2026-11-21"}, blocks)
+
+    def test_scheduling_question_is_not_part_of_task_title(self):
+        analysis = analyze_message("本周复习6小时怎么排", now=NOW)
+        self.assertEqual(analysis.title, "复习")
+        self.assertEqual(analysis.duration_minutes, 360)
+        self.assertIn("target_date_range", analysis.missing)
+
     def test_duration_only_merges_current_draft(self):
         first = self.propose()
         sid = first["session_id"]
@@ -94,6 +122,19 @@ class TestIntentAndSlots(Base):
         self.assertIn("健身", "".join(titles))
         self.assertIn("训练", "".join(titles))
         self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
+
+    def test_regenerate_migrates_old_task_to_explicit_window(self):
+        first = self.propose("周五下午交实验报告，大概2小时")
+        sid = first["session_id"]
+        session = sessions.get(sid)
+        session["tasks"][0].pop("window_start", None)
+        session["tasks"][0].pop("window_end", None)
+        sessions.save(session)
+        regenerated = regenerate_proposal(sid, mode="reschedule", now=NOW)
+        blocks = regenerated["schedule_draft"]
+        self.assertTrue(blocks)
+        self.assertTrue(all(block["date"] == "2026-11-20" for block in blocks), blocks)
+        self.assertTrue(all("12:00" <= block["start_time"] < block["end_time"] <= "18:00" for block in blocks), blocks)
 
     def test_update_task_generates_update_proposal(self):
         first = self.turn("周五前复习高数，2小时")
@@ -418,6 +459,39 @@ class TestHttpChat(Base):
         self.assertEqual(status, 200)
         self.assertEqual(confirmed["type"], "confirmed")
         self.assertTrue(confirmed["written"])
+
+    def test_chat_profile_context_is_sanitized_and_saved(self):
+        status, payload = self._post(
+            "/api/chat",
+            {
+                "text": "你好",
+                "profile_context": {
+                    "gender": "female",
+                    "age": 20,
+                    "school": "  陕西师范大学  ",
+                    "grade": "大三",
+                    "major": "计算机科学学院",
+                    "nickname": "不应保存",
+                },
+            },
+        )
+        self.assertEqual(status, 200)
+        saved = sessions.get(payload["session_id"])
+        self.assertEqual(saved["profile_context"], {
+            "gender": "female",
+            "age": 20,
+            "school": "陕西师范大学",
+            "grade": "大三",
+            "major": "计算机科学学院",
+        })
+
+    def test_chat_rejects_invalid_profile_age(self):
+        status, payload = self._post(
+            "/api/chat",
+            {"text": "你好", "profile_context": {"age": 0}},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("age", payload["error"]["message"])
 
     def test_chat_clarification_over_http(self):
         status, payload = self._post("/api/chat", {"text": "你好"})

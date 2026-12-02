@@ -1,4 +1,4 @@
-import {
+﻿import {
   createContext,
   useContext,
   useEffect,
@@ -612,6 +612,22 @@ export function AttachmentDropZone({
     );
   };
 
+  const resetAttachmentPanel = () => {
+    setCandidates([]);
+    setCandidateStage(null);
+    setCandidateMessage('');
+    setStatuses([]);
+    setDragging(false);
+    antdMessage.destroy();
+    if (inputRef.current) {
+      inputRef.current.value = '';
+    }
+  };
+
+  const cancelCandidates = () => {
+    resetAttachmentPanel();
+  };
+
   const confirmCandidates = () => {
     const selected = candidates.filter((item) => item.selected);
     if (selected.length === 0) {
@@ -633,10 +649,7 @@ export function AttachmentDropZone({
       )
       .join('\n');
     onConfirmTasks(selected, promptText);
-    setCandidates([]);
-    setCandidateStage(null);
-    setCandidateMessage('');
-    setStatuses([]);
+    resetAttachmentPanel();
   };
 
   const contextValue: AttachmentContextValue = {
@@ -701,26 +714,9 @@ export function AttachmentDropZone({
         )}
 
         {candidateStage && (
-          <section
-            aria-live="polite"
-            style={{
-              marginBottom: 8,
-              padding: '10px 12px',
-              border: '1px solid #e2dccd',
-              borderRadius: 12,
-              background: '#fffefa',
-              fontSize: 11,
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-              }}
-            >
-              <strong style={{ fontSize: 12 }}>
+          <section className="attachment-candidates" aria-live="polite">
+            <div className="attachment-candidates-head">
+              <strong>
                 {candidateStage === 'parsing'
                   ? '正在解析文件…'
                   : candidateStage === 'parsed' ||
@@ -732,54 +728,44 @@ export function AttachmentDropZone({
                         ? '没有找到可排程任务'
                         : '解析失败'}
               </strong>
-              {candidateStage === 'partial' && (
-                <span style={{ color: '#8a6a2f', fontSize: 10 }}>
-                  部分字段为低置信，请确认
-                </span>
-              )}
+              <div className="attachment-candidates-head-actions">
+                {candidateStage === 'partial' && (
+                  <span className="attachment-candidates-flag">
+                    部分字段为低置信，请确认
+                  </span>
+                )}
+                {candidateStage !== 'parsing' && (
+                  <button
+                    type="button"
+                    className="attachment-candidates-close"
+                    aria-label="关闭提示"
+                    title="关闭提示"
+                    onClick={resetAttachmentPanel}
+                  >
+                    <CloseOutlined />
+                  </button>
+                )}
+              </div>
             </div>
 
             {candidateMessage && (
-              <p style={{ margin: '4px 0 0', color: '#7c8a85' }}>
-                {candidateMessage}
-              </p>
+              <p className="attachment-candidates-note">{candidateMessage}</p>
             )}
 
             {candidates.length > 0 && (
-              <ul
-                style={{
-                  listStyle: 'none',
-                  margin: '8px 0 0',
-                  padding: 0,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  maxHeight: 300,
-                  overflowY: 'auto',
-                }}
-              >
+              <ul className="attachment-candidate-list">
                 {candidates.map((candidate) => (
                   <li
                     key={candidate.id}
-                    style={{
-                      padding: '8px 10px',
-                      border: '1px solid #e7e2d7',
-                      borderRadius: 9,
-                      background: candidate.selected
-                        ? '#fbfcf9'
-                        : '#f5f4ef',
-                      opacity: candidate.selected ? 1 : 0.6,
-                    }}
+                    className={`attachment-candidate${
+                      candidate.selected ? ' is-selected' : ''
+                    }`}
+                    style={{ opacity: candidate.selected ? 1 : 0.6 }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
+                    <div className="attachment-candidate-main">
                       <input
                         type="checkbox"
+                        className="attachment-candidate-check"
                         checked={candidate.selected}
                         aria-label="选择这个任务"
                         onChange={(event) =>
@@ -789,6 +775,7 @@ export function AttachmentDropZone({
                         }
                       />
                       <input
+                        className="attachment-candidate-title"
                         value={candidate.title}
                         aria-label="任务名称"
                         onChange={(event) =>
@@ -796,70 +783,52 @@ export function AttachmentDropZone({
                             title: event.target.value,
                           })
                         }
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          padding: '3px 6px',
-                          border: '1px solid #e2dccd',
-                          borderRadius: 6,
-                          background: '#fff',
-                          fontSize: 11,
-                        }}
                       />
-                      <input
-                        type="number"
-                        min={1}
-                        value={candidate.durationMinutes > 0 ? candidate.durationMinutes : ''}
-                        placeholder="待确认"
-                        aria-label="预计分钟数"
-                        onChange={(event) =>
-                          updateCandidate(candidate.id, {
-                            durationMinutes: Math.max(
-                              1,
-                              Number(event.target.value) || 1,
-                            ),
-                          })
-                        }
-                        style={{
-                          width: 64,
-                          padding: '3px 4px',
-                          border: '1px solid #e2dccd',
-                          borderRadius: 6,
-                          fontSize: 11,
-                        }}
-                      />
-                      <span style={{ fontSize: 10, color: '#7c8a85' }}>分钟</span>
-                      <button
-                        type="button"
-                        className="attachment-status-dismiss"
-                        aria-label="删除误识别项"
-                        title="删除误识别项"
-                        onClick={() =>
-                          setCandidates((previous) =>
-                            previous.filter(
-                              (item) => item.id !== candidate.id,
-                            ),
-                          )
-                        }
-                      >
-                        <DeleteOutlined />
-                      </button>
+                      <div className="attachment-candidate-duration">
+                        <input
+                          type="number"
+                          className="attachment-candidate-minutes"
+                          min={1}
+                          value={
+                            candidate.durationMinutes > 0
+                              ? candidate.durationMinutes
+                              : ''
+                          }
+                          placeholder="待确认"
+                          aria-label="预计分钟数"
+                          onChange={(event) =>
+                            updateCandidate(candidate.id, {
+                              durationMinutes: Math.max(
+                                1,
+                                Number(event.target.value) || 1,
+                              ),
+                            })
+                          }
+                        />
+                        <span>分钟</span>
+                        <button
+                          type="button"
+                          className="attachment-status-dismiss attachment-candidate-remove"
+                          aria-label="删除误识别项"
+                          title="删除误识别项"
+                          onClick={() =>
+                            setCandidates((previous) =>
+                              previous.filter(
+                                (item) => item.id !== candidate.id,
+                              ),
+                            )
+                          }
+                        >
+                          <DeleteOutlined />
+                        </button>
+                      </div>
                     </div>
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        marginTop: 5,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <span style={{ fontSize: 10, color: '#7c8a85' }}>
-                        截止
-                      </span>
+                    <div className="attachment-candidate-meta">
+                      <span className="attachment-candidate-label">截止</span>
                       <input
                         type="datetime-local"
+                        className="attachment-candidate-deadline"
                         value={candidate.deadline}
                         aria-label="截止日期"
                         onChange={(event) =>
@@ -867,39 +836,19 @@ export function AttachmentDropZone({
                             deadline: event.target.value,
                           })
                         }
-                        style={{
-                          padding: '2px 4px',
-                          border: '1px solid #e2dccd',
-                          borderRadius: 6,
-                          fontSize: 10.5,
-                        }}
                       />
-                      <span style={{ fontSize: 10, color: '#9aa0a8' }}>
+                      <span className="attachment-candidate-source">
                         {candidate.sourcePage
                           ? `来源：第 ${candidate.sourcePage} 页`
                           : '来源页码未知'}
                       </span>
                     </div>
 
-                    <p
-                      style={{
-                        margin: '4px 0 0',
-                        fontSize: 10,
-                        color: '#9aa0a8',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
+                    <p className="attachment-candidate-snippet">
                       原文：{candidate.snippet}
                     </p>
                     {candidate.lowConfidence && (
-                      <p
-                        style={{
-                          margin: '3px 0 0',
-                          fontSize: 10,
-                          color: '#8a6a2f',
-                        }}
-                      >
+                      <p className="attachment-candidate-warning">
                         低置信：{candidate.warnings.join('；')}
                       </p>
                     )}
@@ -909,16 +858,18 @@ export function AttachmentDropZone({
             )}
 
             {candidates.length > 0 && (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  marginTop: 8,
-                }}
-              >
+              <div className="attachment-candidates-actions">
+                <Button
+                  size="small"
+                  className="attachment-candidates-cancel"
+                  onClick={cancelCandidates}
+                >
+                  取消
+                </Button>
                 <Button
                   size="small"
                   type="primary"
+                  className="attachment-candidates-confirm"
                   disabled={!candidates.some((item) => item.selected)}
                   onClick={confirmCandidates}
                 >

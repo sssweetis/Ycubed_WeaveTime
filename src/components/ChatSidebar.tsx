@@ -315,6 +315,11 @@ export default function ChatSidebar({
             />
             <div>
               <strong>{profile.nickname}</strong>
+              {(profile.grade || profile.school) && (
+                <span className="sidebar-profile-meta">
+                  {[profile.grade, profile.school].filter(Boolean).join(' · ')}
+                </span>
+              )}
             </div>
           </button>
           <Dropdown
