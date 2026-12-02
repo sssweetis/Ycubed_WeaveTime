@@ -123,6 +123,25 @@ class TestIntentAndSlots(Base):
             [("2026-11-20", "17:30", "18:00")],
         )
 
+    def test_noon_one_oclock_is_13_not_01(self):
+        result = self.turn("明天中午我和朋友吃饭，一点钟开始，吃两小时")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertEqual(
+            [(b["date"], b["start_time"], b["end_time"]) for b in result["schedule_draft"]],
+            [("2026-11-18", "13:00", "15:00")],
+        )
+
+    def test_time_correction_updates_existing_task_instead_of_duplicating(self):
+        first = self.turn("明天中午我和朋友吃饭，一点钟开始，吃两小时")
+        self.assertEqual(first["type"], "proposal", first)
+        corrected = self.turn("从下午两点开始", sid=first["session_id"])
+        self.assertEqual(corrected["type"], "proposal", corrected)
+        self.assertEqual(len(corrected["tasks_preview"]), 1)
+        self.assertEqual(
+            [(b["date"], b["start_time"], b["end_time"]) for b in corrected["schedule_draft"]],
+            [("2026-11-18", "14:00", "16:00")],
+        )
+
     def test_alt_separator_generates_two_tasks(self):
         result = self.turn("这周三下午两点到四点上体育课，另外周五晚上复习高数2小时")
         self.assertEqual(result["type"], "proposal", result)

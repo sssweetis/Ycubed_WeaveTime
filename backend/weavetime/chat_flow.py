@@ -131,7 +131,11 @@ def _task_from_analysis(
     source_message_id: str | None = None,
 ) -> None:
     existing = session.setdefault("tasks", [])
-    if (replace or analysis.intent == "amend_duration" or analysis.note == "date_only_with_draft") and existing:
+    if (
+        replace
+        or analysis.intent == "amend_duration"
+        or analysis.note in ("date_only_with_draft", "draft_correction")
+    ) and existing:
         task = existing[-1]
         if analysis.title and (replace or analysis.intent == "update_task"):
             task["title"] = analysis.title

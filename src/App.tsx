@@ -357,6 +357,8 @@ export default function App() {
     loadProfile(),
   );
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedCalendarBlock, setSelectedCalendarBlock] =
+    useState<PlanBlockView | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmedKeys, setConfirmedKeys] = useState<string[]>([]);
@@ -491,9 +493,17 @@ export default function App() {
     () => adaptPlanResponse(globalPlan, {}),
     [globalPlan],
   );
-  const calendarPlan = calendarScope === 'all' ? globalPlanView : plan;
+  const mergedCalendarPlanView = useMemo(
+    () => adaptPlanResponse(mergeIntoGlobalPlan(globalPlan, response), {}),
+    [globalPlan, response],
+  );
+  const calendarPlan =
+    calendarScope === 'all' ? mergedCalendarPlanView : plan;
   const calendarSelected =
-    calendarPlan.blocks.find((block) => block.key === selectedKey) ?? null;
+    calendarPlan.blocks.find((block) => block.key === selectedKey) ??
+    (selectedCalendarBlock?.key === selectedKey
+      ? selectedCalendarBlock
+      : null);
 
   // 页面重新获得焦点时刷新计划过期状态，避免使用旧缓存。
   useEffect(() => {
@@ -1106,6 +1116,7 @@ export default function App() {
 
   const handleSelect = (block: PlanBlockView) => {
     setSelectedKey(block.key);
+    setSelectedCalendarBlock(block);
   };
 
   const resetConversationState = (targetMode: PlanMode = mode, keepPlan = false) => {
@@ -1118,6 +1129,7 @@ export default function App() {
     if (!keepPlan) {
       setResponse(baseResponse);
       setSelectedKey(adaptPlanResponse(baseResponse, overrides).selectedDefaultKey);
+    setSelectedCalendarBlock(null);
       setBlockOverrides(overrides);
     } else {
       setSelectedKey(adaptPlanResponse(response, blockOverrides).selectedDefaultKey);
@@ -2090,6 +2102,7 @@ export default function App() {
     const date = serverToday ?? dayjs().format('YYYY-MM-DD');
     setTaskListOpen(false);
     setSelectedKey(null);
+    setSelectedCalendarBlock(null);
     openPlanDrawerAt(date, '', 'all');
   };
 
@@ -2097,6 +2110,7 @@ export default function App() {
     const date = serverToday ?? dayjs().format('YYYY-MM-DD');
     setTaskListOpen(false);
     setSelectedKey(null);
+    setSelectedCalendarBlock(null);
     openPlanDrawerAt(date, '', 'current');
   };
 
@@ -2114,7 +2128,8 @@ export default function App() {
     }
     setTaskListOpen(false);
     setSelectedKey(firstActionable.key);
-    openPlanDrawerAt(firstActionable.date, firstActionable.key, 'current');
+    setSelectedCalendarBlock(firstActionable);
+    openPlanDrawerAt(firstActionable.date, firstActionable.key, 'all');
   };
 
   const handleContinueAdjust = () => {
@@ -2167,6 +2182,7 @@ export default function App() {
       return;
     }
     setSelectedKey(block.key);
+    setSelectedCalendarBlock(block);
     setTaskListOpen(false);
     openPlanDrawerAt(block.date, block.key, 'all');
     setNotice(

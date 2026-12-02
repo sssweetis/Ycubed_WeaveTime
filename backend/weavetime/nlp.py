@@ -343,9 +343,9 @@ def _parse_time_range(text: str) -> tuple[int, int, int, int] | None:
     h1, m1 = _cn_number(match.group("h1")), _cn_number(match.group("m1") or "0")
     h2, m2 = _cn_number(match.group("h2")), _cn_number(match.group("m2") or "0")
     period = _parse_period(text[: match.start()])
-    if period and period[0] in ("下午", "晚上", "傍晚") and h1 < 12:
+    if period and period[0] in ("中午", "下午", "晚上", "傍晚") and h1 < 12:
         h1 += 12
-    if period and period[0] in ("下午", "晚上", "傍晚") and h2 < 12:
+    if period and period[0] in ("中午", "下午", "晚上", "傍晚") and h2 < 12:
         h2 += 12
     if not (0 <= h1 <= 23 and 0 <= h2 <= 23 and 0 <= m1 <= 59 and 0 <= m2 <= 59):
         return None
@@ -365,7 +365,7 @@ def _parse_exact_time(text: str) -> tuple[int, int] | None:
         return None
     hour = _cn_number(match.group("hour"))
     minute = _cn_number(match.group("minute") or "0")
-    if match.group("period") in ("下午", "晚上", "傍晚") and hour < 12:
+    if match.group("period") in ("中午", "下午", "晚上", "傍晚") and hour < 12:
         hour += 12
     return (hour, minute) if 0 <= hour <= 23 and 0 <= minute <= 59 else None
 
@@ -688,7 +688,17 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             note=date_error or "date_only",
         )
 
-    if intent == "amend_duration":
+    correction_match = re.fullmatch(
+        r"(?:改到|改成|调整到|调整成|挪到|移到|从)?\s*"
+        r"(?:(?:今天|明天|后天|本周|下周|周[一二三四五六日天]|星期[一二三四五六日天]|上午|下午|中午|晚上)?\s*)?"
+        r"(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*(?::|点|时)\s*"
+        r"(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})?\s*(?:开始|起)?[。！？!?]*",
+        text.strip(),
+    )
+    draft_correction = bool(draft.get("title") and correction_match)
+    if draft_correction:
+        title = draft.get("title")
+    elif intent == "amend_duration":
         title = draft.get("title") or _clean_title(text)
     else:
         title = _clean_title(text) or draft.get("title")
@@ -715,6 +725,8 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
     explicit_start = _parse_exact_time(time_text)
     time_range = _parse_time_range(time_text)
     period = _parse_period(time_text)
+    if explicit_start and period and period[0] in ("中午", "下午", "晚上", "傍晚") and explicit_start[0] < 12:
+        explicit_start = (explicit_start[0] + 12, explicit_start[1])
     if not time_range and not explicit_start and not period and draft.get("explicit_start"):
         try:
             drafted_start = datetime.fromisoformat(str(draft["explicit_start"]))
@@ -839,7 +851,7 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         missing=missing,
         questions=questions,
         past=bool(past_reason),
-        note=duration_error or past_reason or "",
+        note=duration_error or past_reason or ("draft_correction" if draft_correction else ""),
         allowed_dates=allowed_dates,
         day_window_start=day_window_start,
         day_window_end=day_window_end,
