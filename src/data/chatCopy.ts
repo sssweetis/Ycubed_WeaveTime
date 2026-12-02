@@ -1,4 +1,4 @@
-import type { ClarifyingQuestion, PlanResponse } from '../types';
+import type { ClarificationPartial, ClarifyingQuestion, PlanResponse } from '../types';
 
 /**
  * 聊天文案兜底：把接口里的工程化表达替换成用户能直接读懂的自然语言。
@@ -42,10 +42,48 @@ const QUESTION_TOPICS: Array<[RegExp, string]> = [
   [/task|title|做什么|内容|具体/i, '具体要做什么'],
 ];
 
-/** 澄清状态：像真人一样说明还缺什么信息。 */
+function formatPartialWhen(partial?: ClarificationPartial): string {
+  if (!partial) {
+    return '';
+  }
+  const raw = partial.explicit_start || partial.target_date;
+  if (!raw) {
+    return '';
+  }
+  const date = new Date(raw);
+  if (!Number.isFinite(date.getTime())) {
+    return '';
+  }
+  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const dateText = `${date.getMonth() + 1}月${date.getDate()}日${weekdays[date.getDay()]}`;
+  if (partial.explicit_start) {
+    return `${dateText} ${partial.explicit_start.slice(11, 16)}`;
+  }
+  return dateText;
+}
+
+/** 澄清状态：只问真正缺少的信息，避免每轮都重复固定开场。 */
 export function friendlyClarification(
   questions: ClarifyingQuestion[],
+  partial?: ClarificationPartial,
 ): string {
+  const missing = new Set(partial?.missing ?? []);
+  const title = partial?.title?.trim();
+  const duration = partial?.duration_minutes;
+  const whenText = formatPartialWhen(partial);
+
+  if (missing.size === 1 && missing.has('duration')) {
+    return `${title ? `「${title}」` : '这件事'}${whenText ? `按${whenText}` : ''}先记下了，大概需要多久？`;
+  }
+  if (missing.size === 1 && missing.has('target_date_range')) {
+    return `${title ? `「${title}」` : '这件事'}${duration ? `预计 ${duration} 分钟` : ''}，你希望放在哪一天、几点？`;
+  }
+  if (missing.size === 1 && missing.has('task_name')) {
+    return `${whenText || (duration ? `${duration} 分钟` : '时间')}我记下了，这次具体要安排什么事？`;
+  }
+  if (missing.has('duration') && missing.has('target_date_range')) {
+    return `${title ? `「${title}」` : '这件事'}还差两个信息：大概需要多久，以及想安排在什么时候？`;
+  }
   const topics: string[] = [];
   questions.forEach((question) => {
     const matched = QUESTION_TOPICS.find(([pattern]) =>
@@ -57,9 +95,9 @@ export function friendlyClarification(
   });
 
   if (topics.length === 0) {
-    return '好的，我先帮你记下来啦。我还想再确认一点细节，你可以再具体说说吗？';
+    return '我想再确认一点细节，你可以再具体说说吗？';
   }
-  return `好的，我先帮你记下来啦。我还需要知道${topics
+  return `我还需要知道${topics
     .slice(0, 3)
     .join('、')}，你可以告诉我吗？`;
 }

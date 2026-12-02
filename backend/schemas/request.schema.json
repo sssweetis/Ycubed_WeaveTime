@@ -120,6 +120,14 @@
           "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
           "description": "允许排程的最晚时间，与 windowStart 同时提供"
         },
+        "allowedDates": {
+          "type": "array",
+          "items": { "type": "string", "format": "date" },
+          "description": "仅允许安排在这些日期，用于周一到周五等多日计划"
+        },
+        "dayWindowStart": { "$ref": "#/$defs/hhmm", "description": "多日计划每天的可用开始时间" },
+        "dayWindowEnd": { "$ref": "#/$defs/hhmm", "description": "多日计划每天的可用结束时间" },
+        "dailyCapMinutes": { "type": "integer", "minimum": 15, "maximum": 1440, "description": "同一任务每天最多安排多少分钟" },
         "sourceText": { "type": ["string", "null"], "description": "用户原话，写进 evidence" },
         "missing": {
           "type": "array",

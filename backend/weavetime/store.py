@@ -579,6 +579,11 @@ def _normalise_task(payload: dict) -> dict:
         "end_time": payload.get("end_time"),
         "window_start": payload.get("window_start"),
         "window_end": payload.get("window_end"),
+        "allowed_dates": [str(value)[:10] for value in (payload.get("allowed_dates") or [])],
+        "day_window_start": payload.get("day_window_start"),
+        "day_window_end": payload.get("day_window_end"),
+        "max_chunk_minutes": payload.get("max_chunk_minutes"),
+        "daily_cap_minutes": payload.get("daily_cap_minutes"),
     }
 
 

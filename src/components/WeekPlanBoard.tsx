@@ -36,6 +36,7 @@ interface WeekPlanBoardProps {
   onDelete: (block: PlanBlockView) => void;
   onRegenerate?: () => void;
   onAdjustConflict?: (taskId: string) => void;
+  readOnly?: boolean;
 }
 
 const statusLabel: Record<TaskStatus, string> = {
@@ -108,6 +109,7 @@ export default function WeekPlanBoard({
   onDelete,
   onRegenerate,
   onAdjustConflict,
+  readOnly = false,
 }: WeekPlanBoardProps) {
   const confirmedSet = new Set(confirmedKeys);
   const allBlocks = days.flatMap((day) => day.blocks);
@@ -270,14 +272,16 @@ export default function WeekPlanBoard({
             {pending && <Spin size="small" />}
             {syncLabel}
           </span>
-          <Button
-            size="small"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={onAddTask}
-          >
-            新增任务
-          </Button>
+          {!readOnly && (
+            <Button
+              size="small"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={onAddTask}
+            >
+              新增任务
+            </Button>
+          )}
         </div>
       </div>
 
@@ -475,7 +479,8 @@ export default function WeekPlanBoard({
                         </span>
                       )}
 
-                      <span className="block-actions">
+                      {!readOnly && (
+                        <span className="block-actions">
                         <button
                           type="button"
                           className="block-action is-complete"
@@ -500,7 +505,8 @@ export default function WeekPlanBoard({
                         >
                           删除
                         </button>
-                      </span>
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

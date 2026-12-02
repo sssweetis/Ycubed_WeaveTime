@@ -106,6 +106,10 @@ class Task:
     confidence: float | None = None
     schedule_window_start: datetime | None = None
     schedule_window_end: datetime | None = None
+    allowed_dates: list[str] = field(default_factory=list)
+    day_window_start_minutes: int | None = None
+    day_window_end_minutes: int | None = None
+    daily_cap_minutes: int | None = None
 
     @property
     def priority_rank(self) -> int:
@@ -139,6 +143,14 @@ class Task:
             data["windowStart"] = iso(self.schedule_window_start)
         if self.schedule_window_end:
             data["windowEnd"] = iso(self.schedule_window_end)
+        if self.allowed_dates:
+            data["allowedDates"] = list(self.allowed_dates)
+        if self.day_window_start_minutes is not None:
+            data["dayWindowStart"] = fmt_hhmm(self.day_window_start_minutes)
+        if self.day_window_end_minutes is not None:
+            data["dayWindowEnd"] = fmt_hhmm(self.day_window_end_minutes)
+        if self.daily_cap_minutes is not None:
+            data["dailyCapMinutes"] = self.daily_cap_minutes
         return data
 
     @classmethod
@@ -150,6 +162,7 @@ class Task:
             "priority", "splittable", "minChunkMinutes", "maxChunkMinutes",
             "dependsOn", "constraintLevel", "locked", "start", "end",
             "sourceText", "missing", "confidence", "windowStart", "windowEnd",
+            "allowedDates", "dayWindowStart", "dayWindowEnd", "dailyCapMinutes",
         }
         _check_keys(raw, allowed, path)
         task_id = _as_str(_require(raw, "id", path), f"{path}.id")
@@ -198,6 +211,23 @@ class Task:
         if window_start and window_end and window_end <= window_start:
             raise SchemaError("windowEnd 必须晚于 windowStart", p)
 
+        allowed_dates: list[str] = []
+        for index, value in enumerate(_as_list(raw.get("allowedDates"), f"{p}.allowedDates")):
+            text = _as_str(value, f"{p}.allowedDates[{index}]")
+            try:
+                allowed_dates.append(datetime.fromisoformat(text[:10]).date().isoformat())
+            except ValueError as exc:
+                raise SchemaError("allowedDates 必须是 YYYY-MM-DD", f"{p}.allowedDates[{index}]") from exc
+        day_window_start = parse_hhmm(raw["dayWindowStart"], f"{p}.dayWindowStart") if raw.get("dayWindowStart") else None
+        day_window_end = parse_hhmm(raw["dayWindowEnd"], f"{p}.dayWindowEnd") if raw.get("dayWindowEnd") else None
+        if (day_window_start is None) != (day_window_end is None):
+            raise SchemaError("dayWindowStart 与 dayWindowEnd 必须同时提供", p)
+        if day_window_start is not None and day_window_end is not None and day_window_end <= day_window_start:
+            raise SchemaError("dayWindowEnd 必须晚于 dayWindowStart", p)
+
+        daily_cap_raw = raw.get("dailyCapMinutes")
+        daily_cap = _as_int(daily_cap_raw, f"{p}.dailyCapMinutes", minimum=15, maximum=1440) if daily_cap_raw else None
+
         confidence = raw.get("confidence")
         if confidence is not None and not isinstance(confidence, (int, float)):
             raise SchemaError("confidence 必须是 0~1 的数字", f"{p}.confidence")
@@ -223,6 +253,10 @@ class Task:
             confidence=float(confidence) if confidence is not None else None,
             schedule_window_start=window_start,
             schedule_window_end=window_end,
+            allowed_dates=allowed_dates,
+            day_window_start_minutes=day_window_start,
+            day_window_end_minutes=day_window_end,
+            daily_cap_minutes=daily_cap,
         )
 
 

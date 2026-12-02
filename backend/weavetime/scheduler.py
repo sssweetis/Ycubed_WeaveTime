@@ -198,6 +198,7 @@ def schedule(request: ScheduleRequest) -> Plan:
         )
 
     daily_used: dict[str, int] = {}
+    task_daily_used: dict[tuple[str, str], int] = {}
     for block in placed:
         daily_used[day_str(block.start)] = daily_used.get(day_str(block.start), 0) + block.chunk_minutes
 
@@ -231,28 +232,55 @@ def schedule(request: ScheduleRequest) -> Plan:
             chosen = None
             daily_limit_hit = False
             spans = _free_spans(free, placed)
+            allowed_dates = set(task.allowed_dates)
             for span_start, span_end in spans:
                 if task.deadline and span_start >= task.deadline:
                     break
+                day_value = span_start.date().isoformat()
+                if allowed_dates and day_value not in allowed_dates:
+                    continue
+                day_start = at_minutes(span_start.date(), task.day_window_start_minutes) if task.day_window_start_minutes is not None else None
+                day_end = at_minutes(span_start.date(), task.day_window_end_minutes) if task.day_window_end_minutes is not None else None
+                if day_start and span_end <= day_start:
+                    continue
+                if day_end and span_start >= day_end:
+                    continue
                 if task.schedule_window_start and span_end <= task.schedule_window_start:
                     continue
                 if task.schedule_window_end and span_start >= task.schedule_window_end:
                     continue
-                cursor = max(span_start, task.schedule_window_start) if task.schedule_window_start else span_start
+                cursor_candidates = [span_start]
+                if task.schedule_window_start:
+                    cursor_candidates.append(task.schedule_window_start)
+                if day_start:
+                    cursor_candidates.append(day_start)
+                cursor = max(cursor_candidates)
                 limit_end = min(
                     value for value in (
                         span_end,
                         task.deadline,
                         task.schedule_window_end,
+                        day_end,
                     ) if value is not None
                 )
                 while cursor < limit_end:
                     available = duration_minutes((cursor, limit_end))
                     if available < min(task.min_chunk_minutes, need):
                         break
+                    day_value = day_str(cursor)
+                    cap_left = None
+                    if task.daily_cap_minutes is not None:
+                        cap_left = task.daily_cap_minutes - task_daily_used.get((task.id, day_value), 0)
+                        if cap_left < min(task.min_chunk_minutes, need):
+                            break
                     chunk_len, blocked = _feasible_chunk(
                         task, constraints, cursor, min(need, available), placed, daily_used
                     )
+                    if chunk_len and cap_left is not None:
+                        chunk_len = min(chunk_len, cap_left)
+                        if chunk_len < min(task.min_chunk_minutes, need):
+                            cursor += timedelta(minutes=CHUNK_GRANULARITY_MINUTES)
+                            continue
                     if chunk_len:
                         if not task.splittable and chunk_len < need:
                             # 不可拆分任务：这一段装不下整个任务，继续找更长的空档
@@ -272,7 +300,9 @@ def schedule(request: ScheduleRequest) -> Plan:
                     for start, end, chunk_len in chunks:
                         for block in [b for b in placed if b.task_id == task.id and b.start == start and b.end == end]:
                             placed.remove(block)
-                            daily_used[day_str(start)] = daily_used.get(day_str(start), 0) - chunk_len
+                            day_value = day_str(start)
+                            daily_used[day_value] = daily_used.get(day_value, 0) - chunk_len
+                            task_daily_used[(task.id, day_value)] = task_daily_used.get((task.id, day_value), 0) - chunk_len
                     chunks = []
                     rolled_back = True
                 if not free:
@@ -320,7 +350,10 @@ def schedule(request: ScheduleRequest) -> Plan:
                     confidence="",
                 )
             )
-            daily_used[day_str(start)] = daily_used.get(day_str(start), 0) + chunk_len
+            day_value = day_str(start)
+            daily_used[day_value] = daily_used.get(day_value, 0) + chunk_len
+            if task.daily_cap_minutes is not None:
+                task_daily_used[(task.id, day_value)] = task_daily_used.get((task.id, day_value), 0) + chunk_len
             need -= chunk_len
 
         if chunks:

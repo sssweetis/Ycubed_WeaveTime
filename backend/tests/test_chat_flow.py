@@ -101,7 +101,53 @@ class TestIntentAndSlots(Base):
         analysis = analyze_message("本周复习6小时怎么排", now=NOW)
         self.assertEqual(analysis.title, "复习")
         self.assertEqual(analysis.duration_minutes, 360)
-        self.assertIn("target_date_range", analysis.missing)
+        self.assertEqual(analysis.missing, [])
+        self.assertEqual(analysis.allowed_dates, [
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-21",
+            "2026-11-22",
+        ])
+
+    def test_exact_start_only_asks_duration_then_keeps_the_time(self):
+        first = self.turn("我周五17:30要吃饭")
+        self.assertEqual(first["type"], "clarification", first)
+        self.assertEqual(first["partial"]["missing"], ["duration"])
+        self.assertTrue(first["partial"]["explicit_start"].startswith("2026-11-20T17:30"))
+        second = self.turn("30分钟", sid=first["session_id"])
+        self.assertEqual(second["type"], "proposal", second)
+        self.assertEqual(
+            [(b["date"], b["start_time"], b["end_time"]) for b in second["schedule_draft"]],
+            [("2026-11-20", "17:30", "18:00")],
+        )
+
+    def test_alt_separator_generates_two_tasks(self):
+        result = self.turn("这周三下午两点到四点上体育课，另外周五晚上复习高数2小时")
+        self.assertEqual(result["type"], "proposal", result)
+        titles = [task["title"] for task in result["tasks_preview"]]
+        self.assertEqual(titles, ["体育课", "复习高数"])
+        self.assertEqual({block["date"] for block in result["schedule_draft"]}, {
+            "2026-11-18", "2026-11-20",
+        })
+
+    def test_week_scope_splits_long_task_across_remaining_days(self):
+        result = self.turn("本周复习6小时怎么排")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertEqual(sum(block["minutes"] for block in result["schedule_draft"]), 360)
+        self.assertGreater(len({block["date"] for block in result["schedule_draft"]}), 1)
+
+    def test_weekday_range_respects_evening_and_chunk_limit(self):
+        result = self.turn("本周学习6小时，安排在周一到周日晚上，每次不超过1小时")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertTrue(result["schedule_draft"])
+        self.assertTrue(all(block["start_time"] >= "18:00" for block in result["schedule_draft"]))
+        self.assertTrue(all(block["minutes"] <= 60 for block in result["schedule_draft"]))
+        self.assertTrue(all(block["date"] in {
+            "2026-11-17", "2026-11-18", "2026-11-19",
+            "2026-11-20", "2026-11-21", "2026-11-22"
+        } for block in result["schedule_draft"]))
 
     def test_duration_only_merges_current_draft(self):
         first = self.propose()

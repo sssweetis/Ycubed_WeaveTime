@@ -46,7 +46,8 @@ class TestPlanApi(unittest.TestCase):
         self.assertNotIn("时间块", message)
         self.assertNotIn("硬约束", message)
         self.assertIn("件事", message)
-        self.assertIn("段时间", message)
+        self.assertIn("08:00", message)
+        self.assertIn("确认后", message)
         self.assertNotIn("硬约束", payload["validation_result"]["reason"])
 
     def test_local_plan_is_deterministic(self):

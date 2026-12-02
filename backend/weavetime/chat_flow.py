@@ -106,6 +106,18 @@ def _update_draft(session: dict, analysis: MessageAnalysis) -> None:
         draft["deadline"] = analysis.deadline
     if analysis.window:
         draft["window"] = analysis.window
+    if analysis.explicit_start:
+        draft["explicit_start"] = analysis.explicit_start
+    if analysis.allowed_dates:
+        draft["allowed_dates"] = list(analysis.allowed_dates)
+    if analysis.day_window_start:
+        draft["day_window_start"] = analysis.day_window_start
+    if analysis.day_window_end:
+        draft["day_window_end"] = analysis.day_window_end
+    if analysis.max_chunk_minutes:
+        draft["max_chunk_minutes"] = analysis.max_chunk_minutes
+    if analysis.daily_cap_minutes:
+        draft["daily_cap_minutes"] = analysis.daily_cap_minutes
     draft["intent"] = analysis.intent
     draft["pending"] = [q["id"] for q in analysis.questions]
 
@@ -133,6 +145,16 @@ def _task_from_analysis(
         else:
             task.pop("window_start", None)
             task.pop("window_end", None)
+        if analysis.allowed_dates:
+            task["allowed_dates"] = list(analysis.allowed_dates)
+        if analysis.day_window_start:
+            task["day_window_start"] = analysis.day_window_start
+        if analysis.day_window_end:
+            task["day_window_end"] = analysis.day_window_end
+        if analysis.max_chunk_minutes:
+            task["max_chunk_minutes"] = analysis.max_chunk_minutes
+        if analysis.daily_cap_minutes:
+            task["daily_cap_minutes"] = analysis.daily_cap_minutes
         if source_message_id:
             task["source_message_id"] = source_message_id
         if analysis.explicit_start:
@@ -198,7 +220,7 @@ def _aligned_not_before(now: datetime) -> datetime:
 def _schedule_session(session: dict, week_start: str | None, now: datetime | None = None) -> dict:
     tasks = deepcopy(session.get("tasks") or [])
     for task in tasks:
-        if not task.get("window_start") and not task.get("window_end"):
+        if not task.get("window_start") and not task.get("window_end") and not task.get("allowed_dates") and not task.get("day_window_start"):
             window = infer_schedule_window(
                 str(task.get("source_text") or ""),
                 task.get("deadline"),
@@ -244,11 +266,16 @@ def _negotiation(session: dict, response: dict, analysis: MessageAnalysis, week_
             "description": "保留任务总量，放宽每天可用时间或允许占用周末。",
         },
     ]
+    task_title = first.get("task_title") or "这项任务"
+    option_labels = "、".join(item.get("label", "") for item in options[:3] if item.get("label"))
     result = {
         "type": "negotiation",
         "mode": "negotiation",
         "session_id": session["session_id"],
-        "assistant_message": f"这个安排放不下：{reason}。可以选一个调整方式，我再重新排。",
+        "assistant_message": (
+            f"「{task_title}」这次没能放进可用时间：{reason}。"
+            f"我可以按“{option_labels}”继续调整，你选一个方向就行。"
+        ),
         "clarifying_questions": [],
         "draft": deepcopy(session.get("draft") or {}),
         "tasks_preview": deepcopy(session.get("tasks") or []),

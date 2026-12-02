@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from .models import Plan, ScheduleRequest
-from .timeutil import TZ, iso, parse_dt
+from .timeutil import TZ, fmt_hhmm, iso, parse_dt, weekday_cn
 from .validator import validate
 from .week import WeekRuleError, resolve_week, today
 
@@ -31,6 +31,7 @@ ALLOWED_TASK_KEYS = {
     "splittable", "min_chunk_minutes", "max_chunk_minutes",
     "status", "locked", "start_time", "end_time", "date", "start", "end",
     "source_message_id", "window_start", "window_end",
+    "allowed_dates", "day_window_start", "day_window_end", "daily_cap_minutes",
 }
 ALLOWED_EVENT_KEYS = {
     "event_id", "id", "title", "date", "start_time", "end_time", "start", "end",
@@ -176,6 +177,18 @@ def _task_to_tool(item: dict, index: int) -> dict:
             raise ContractError("window_end 必须晚于 window_start", f"{path}.window_end")
         task["windowStart"] = iso(window_start)
         task["windowEnd"] = iso(window_end)
+    allowed_dates = item.get("allowed_dates")
+    if allowed_dates:
+        if not isinstance(allowed_dates, list):
+            raise ContractError("allowed_dates 必须是日期数组", f"{path}.allowed_dates")
+        task["allowedDates"] = [str(value)[:10] for value in allowed_dates]
+    if bool(item.get("day_window_start")) != bool(item.get("day_window_end")):
+        raise ContractError("day_window_start 与 day_window_end 必须同时提供", f"{path}.day_window_start")
+    if item.get("day_window_start") and item.get("day_window_end"):
+        task["dayWindowStart"] = str(item["day_window_start"])
+        task["dayWindowEnd"] = str(item["day_window_end"])
+    if item.get("daily_cap_minutes") is not None:
+        task["dailyCapMinutes"] = int(item["daily_cap_minutes"])
     if item.get("start") and item.get("end"):
         task["start"] = iso(_as_iso(item["start"], f"{path}.start"))
         task["end"] = iso(_as_iso(item["end"], f"{path}.end"))
@@ -319,21 +332,43 @@ def _task_echo(task) -> dict:
         "assumed": task.estimate_source != "user",
         "window_start": iso(task.schedule_window_start) if task.schedule_window_start else None,
         "window_end": iso(task.schedule_window_end) if task.schedule_window_end else None,
+        "allowed_dates": list(task.allowed_dates),
+        "day_window_start": fmt_hhmm(task.day_window_start_minutes) if task.day_window_start_minutes is not None else None,
+        "day_window_end": fmt_hhmm(task.day_window_end_minutes) if task.day_window_end_minutes is not None else None,
+        "daily_cap_minutes": task.daily_cap_minutes,
     }
 
 
 def _message(plan: Plan, blocks: list[dict], unscheduled, status: str) -> str:
     task_count = len({b["task_id"] for b in blocks})
     total = len(blocks)
+    previews = []
+    for block in blocks[:2]:
+        block_date = block["date"]
+        day = datetime.fromisoformat(f"{block_date}T00:00:00+08:00")
+        previews.append(
+            f"「{block['title']}」{block_date[5:]} 周{weekday_cn(day)} {block['start_time']}–{block['end_time']}"
+        )
     if status == "pass":
-        return f"我把 {task_count} 件事排成了 {total} 段时间，所有要求都满足了。确认后我再写入日历。"
+        detail = "；".join(previews)
+        tail = f"，另外还有 {total - len(previews)} 段安排" if total > len(previews) else ""
+        return (
+            f"我先把{detail}{tail}放进这周日程，这次一共安排了 {task_count} 件事。"
+            "你看时间是否合适，确认后我再写入日历。"
+        )
     first = unscheduled[0] if unscheduled else None
     if first is not None:
+        scheduled_titles = []
+        for block in blocks:
+            title = block["title"]
+            if title not in scheduled_titles:
+                scheduled_titles.append(title)
+        scheduled_text = f"我先排好了{'、'.join(scheduled_titles[:2])}。" if scheduled_titles else ""
         return (
-            f"我排好了 {total} 段时间，但有 {len(unscheduled)} 件事当前放不下："
-            f"{first.task_title}（{first.reason}）。可以延长截止时间、减少工作量，或者拆到更多天。"
+            f"{scheduled_text}不过「{first.task_title}」这次没放进去：{first.reason}。"
+            "你可以换成更空的一天、缩短一些，或者允许我拆到更多天。"
         )
-    return "这版安排还有冲突，暂时不能写入。请调整时间或重新生成。"
+    return "这版安排里还有时间冲突，我先不写入。你调整一下冲突时间，或者让我重新排一遍。"
 
 
 def _questions_from(request: ScheduleRequest) -> list[dict]:
