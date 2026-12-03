@@ -11,7 +11,9 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -20,7 +22,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agentarts_http_client
 
 
+def load_env_file(path: str) -> None:
+    """从本地文件加载 KEY=VALUE；不打印值。只用于本机探针。"""
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="AgentArts Runtime Invocation 短探针")
+    parser.add_argument("--env-file", default="", help="本地环境变量文件（KEY=VALUE，不进仓库）")
+    args = parser.parse_args()
+    if args.env_file:
+        load_env_file(args.env_file)
     print("配置：", json.dumps(agentarts_http_client.health(), ensure_ascii=False))
     try:
         result = agentarts_http_client.call({"message": "只回复 OK"})
