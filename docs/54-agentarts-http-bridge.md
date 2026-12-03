@@ -1,179 +1,225 @@
-# AgentArts HTTP Runtime 桥接实现与诊断（2026-12-03）
+# AgentArts 运行时真实接入诊断（2026-12-04）
 
 > 分支：`feat/agentarts-http-bridge`
-> 状态：**桥接代码与本地测试完成；真实调用已确认到“IAM 授权”这一层，线上仍 local。**
+> 运行时：`managed-weavetime-planner-v0`（JiuwenClaw / OfficeClaw 镜像）
+> 状态：**鉴权与运行时调用已打通；排程 Skill 调用仍需继续定位。**
 
-## 1. 结论先说
+## 1. 结论
 
-当前运行时 `managed-weavetime-planner-v0` 是 **Managed Agent**，不是高代码运行时。
+当前运行时不是高代码 HTTP Runtime，而是 **JiuwenClaw/OfficeClaw WebSocket 服务**。
 
-正确数据面是：
-
-```text
-POST /runtimes/managed-weavetime-planner-v0/invocations/v1/chat/completions
-Body: {"query":"..."}
-Response: SSE（chat.delta / chat.final / chat.error）
-```
-
-不是：
+正确调用路径：
 
 ```text
-POST /runtimes/.../invocations      # 高代码运行时
-Body: {"input":"hello"}
+WS  wss://defaultgw-gq2gknjsg5.cn-southwest-2.huaweicloud-agentarts.com
+    /runtimes/managed-weavetime-planner-v0/ws
+
+协议：E2A chat.send
+文本：chat.delta 增量
 ```
 
-当前真实调用返回 401，原因不是 URL、不是请求体、不是签名算法，而是：
-
-**IAM 用户 `li-danyang` 没有被分配到 AgentArts 工作空间 / 缺少 AgentArts 权限。**
-
-## 2. 直接证据
-
-### 2.1 网关签名是有效的
-
-同一个 V11 签名请求：
-
-| 目标 | 结果 | 说明 |
-|---|---|---|
-| `managed-does-not-exist-zzz` 的 `/invocations/v1/chat/completions` | **404** `No matching policy found` | 签名已通过网关，失败在“找不到运行时策略” |
-| `managed-weavetime-planner-v0` 的同一路径 | **401** `Authentication failed!` | 策略匹配成功，失败在运行时入站认证 |
-
-如果签名错误，两个请求都应该在签名阶段失败；实际不存在的运行时返回 404，说明 V11 签名和 Header 格式正确。
-
-### 2.2 运行时入站认证确实是 IAM
-
-用 AK/SK 只读查询 AgentIdentity：
+HTTP `/invocations` 虽然存在，但镜像没有注册 entrypoint：
 
 ```text
-GET https://agent-identity.cn-southwest-2.myhuaweicloud.com/v1/workload-identities
-→ 200
+GET  /invocations/ping  -> 200 {"status":"Healthy"}
+POST /invocations       -> 404 {"error":"No entrypoint defined"}
+POST /invocations/v1/chat/completions -> 404 Not Found
 ```
 
-返回：
+## 2. 关键坑一：签名 Header 必须最小集
+
+IAM V11 签名时，握手只发送：
+
+```text
+x-hw-agentarts-session-id
+X-Sdk-Date
+Authorization
+Host（WebSocket 客户端自动发送）
+```
+
+不要额外签名 `Accept`、`User-Agent`、`X-Request-Id`。
+
+实测多加这些 Header 时：
+
+```text
+HTTP 401
+x-policy-match-result: success
+x-auth-result: failed
+{"code":401,"data":null,"message":"Authentication failed!"}
+```
+
+去掉多余 Header 后，同一 AK/SK、同一 URL 立即通过鉴权并到达运行时。
+
+## 3. 关键坑二：运行时模型配置缺失
+
+WS 连接成功、发送 `{"message":"只回复 OK"}` 时，运行时返回：
 
 ```json
 {
-  "name": "agent-managed-weavetime-planner-v0",
-  "urn": "agentIdentity:cn-southwest-2:01a1...b6d:workloadIdentity:workloadIdentityDirectory/default/agent-managed-weavetime-planner-v0",
-  "authorizer_type": "IAM",
-  "api_key_secret": null
+  "status": "failed",
+  "body": {
+    "code": "E2A.AGENT_ERROR",
+    "message": "model client config api_base is required but empty (model_name='your-model-name'). Set API_BASE in sync/reload env or process environment."
+  }
 }
 ```
 
-- `authorizer_type = IAM`，所以**不是 API Key 入站**；
-- `api_key_secret = null`，工作负载身份没有入站 API Key；
-- 只存在一个 `maas-key` API Key 提供者，是给模型出站用的，不是运行时入站。
+运行时版本环境变量里只有 `API_KEY`、`MODEL_PROVIDER=OpenAI`，没有 `API_BASE` / `MODEL_NAME`。
 
-另外尝试用工作负载访问令牌代替 AK/SK：
+但 E2A `chat.send` 支持按请求传入模型配置：
 
-```text
-POST https://agent-identity.cn-southwest-2.myhuaweicloud.com/v1/workload-access-token
-→ 403 AgentIdentityDirectoryService.1003
-{"error_msg":"workload identity is managed by a service and cannot retrieve an access token."}
+```json
+{
+  "method": "chat.send",
+  "params": {
+    "query": "只回复 OK",
+    "model_client_config": {
+      "client_provider": "OpenAI",
+      "api_base": "https://api.modelarts-maas.com/openai/v1",
+      "api_key": "<运行时环境变量 API_KEY>",
+      "model_name": "GLM-5.3"
+    },
+    "model_config": {"reasoning": {"mode": "disabled"}}
+  }
+}
 ```
 
-说明这个工作负载身份由 AgentArts 服务托管，不能由用户侧换取访问令牌；只能走 IAM AK/SK。
+加上后，短调用成功返回：
 
-### 2.3 AK/SK 与运行时在同一账号
-
-IAM 只读查询：
-
-```text
-GET https://iam.cn-southwest-2.myhuaweicloud.com/v3.0/OS-CREDENTIAL/credentials
-→ user_id = 01a1...04b8
-GET .../v3.0/OS-USER/users/{user_id}
-→ name = li-danyang
-→ domain_id = 01a1...b6d
-→ is_domain_owner = false
+```json
+{
+  "assistant_message": "OK",
+  "tasks": [],
+  "schedule_draft": [],
+  "validation_result": {"status": "not_run", "reason": "非排程请求，无需调用工具"},
+  "need_confirmation": false,
+  "bridge": "agentarts-ws"
+}
 ```
 
-`domain_id` 与运行时工作负载身份 URN 中的账号 ID **完全一致**，排除“AK/SK 属于另一个账号”。
+`model_config.reasoning.mode=disabled` 很关键：不关闭时，排程请求会持续输出
+`chat.reasoning`（实测 300 秒 5941 帧）而不进入最终文本。
 
-### 2.4 AgentArts 控制面明确说“未分配”
+## 4. 当前实现
 
-```text
-GET https://agentarts.cn-southwest-2.myhuaweicloud.com/v1/core/runtimes
-Authorization: SDK-HMAC-SHA256（控制面算法）
-→ 403
-{"error_code":"AgentArts.00000144","error_msg":"Current user is unassigned, access denied"}
-```
+### 4.1 `bridge/agentarts_ws_client.py`
 
-注意：
+- 最小 Header V11 签名 + WebSocket 握手；
+- E2A `chat.send`；
+- 模型 Key 优先取 `AGENTARTS_MODEL_API_KEY`，否则用 AK/SK 从运行时版本环境变量 `API_KEY` 读取；
+- 解析 `chat.delta` / `chat.final`，忽略 `chat.reasoning` / `tool_*`；
+- `chat.error` / `e2a.error` 抛错；
+- `chat.ask_user_question` 转澄清；
+- 返回契约 v1，`bridge=agentarts-ws`。
 
-- 控制面用 `SDK-HMAC-SHA256`；用 V11 会报 `APIGW.0301 Authorization format is incorrect`；
-- 数据面（运行时）用 `V11-HMAC-SHA256` + `UNSIGNED-PAYLOAD`；
-- 控制面能识别签名但返回“unassigned”，说明 IAM 身份有效，缺的是 AgentArts 工作空间/权限。
+### 4.2 `bridge/server.py`
 
-## 3. 因此需要主账号做两件事
+默认客户端已改为 `agentarts_ws_client:call`，`/plan` 契约不变。
 
-当前 AK/SK 是 IAM 用户 `li-danyang`，不是账号根用户。请主账号（domain owner）完成：
+HTTP 客户端 `agentarts_http_client.py` 仍保留，供高代码运行时或后续切换。
 
-1. **IAM 授权**：给 `li-danyang` 授予 `AgentArtsFullAccessPolicy`（或包含运行时调用权限的等价策略）。
-2. **AgentArts 工作空间成员**：在 AgentArts 控制台把 `li-danyang` 加入运行时所在工作空间（URN 中是 `default`）。
+### 4.3 后端
 
-或者，直接用**账号根用户的 AK/SK**（有全部权限）填入本地环境文件。
+`chat_flow.chat_turn` 的 proxy 模式不变：
 
-权限修好后，不需要改代码，直接重跑：
-
-```powershell
-cd D:\huawei-ict\Ycubed_WeaveTime
-python bridge\probe_runtime.py --env-file D:\huawei-ict\agentarts.local.env
-```
-
-## 4. 新桥实现
-
-新增 `bridge/agentarts_http_client.py`：
-
-- 两种数据面：
-  - `managed_chat`：`/invocations/v1/chat/completions` + `{"query":...}`；
-  - `runtime`：`/invocations` + `{"input":...}`。
-- 鉴权：
-  - `api_key`：`Authorization: Bearer ...`
-  - `iam`：V11-HMAC-SHA256 + `X-Sdk-Content-Sha256: UNSIGNED-PAYLOAD`
-  - `none`：仅测试
-- 响应：
-  - Managed Agent SSE：`chat.delta` 拼接、`chat.final` 兜底、`chat.error` 抛错、`chat.ask_user_question` 转澄清；
-  - 普通 JSON：`output` / `result` / 契约对象；
-  - 2xx 但无契约 → `not_run`，不伪造计划；
-  - 401/5xx/空响应/坏 JSON → 抛错，桥返回 502。
-- `/plan` 对外契约不变。
-
-`chat_flow.chat_turn` 在 `PLAN_UPSTREAM_MODE=proxy` 时：
-
-- 调用桥 `/plan` → AgentArts；
-- 用返回的 `tasks/schedule_draft/validation_result` 建立 proposal；
-- proposal 标记 `source=agentarts`；
-- 确认时只校验并写入返回的计划，不再调用本地 Scheduler；
+- 桥 `/plan` → AgentArts；
+- 返回的 `tasks/schedule_draft/validation_result` 建立 proposal；
+- 确认时校验并写入；
 - local 模式保持不变。
 
-## 5. 测试
+## 5. 真实调用结果
+
+### 5.1 短调用：成功
+
+`只回复 OK` 返回 `assistant_message=OK`，说明：
+
+- IAM 签名正确；
+- WebSocket 鉴权通过；
+- 模型配置按请求传入有效；
+- SSE/E2A 解析有效。
+
+### 5.2 排程请求：Agent 已运行，Skill 未找到
+
+请求：
 
 ```text
-bridge:  23 tests OK
+周五前交实验报告，预计4小时
+```
+
+运行时 LTS 日志（2026-12-03 23:59:56）给出明确错误：
+
+```text
+[StatusPropagation] Tool error recorded: success=False
+error='Skill not found: weavetime-schedule-v2'
+[AfterToolCallPatch] result type=ToolOutput, is_error=True,
+result_preview=success=False data=None error='Skill not found: weavetime-schedule-v2'
+```
+
+Agent 最终返回（节选）：
+
+```json
+{
+  "assistant_message": "抱歉，本次排程未能完成：排程服务调用失败...",
+  "tasks": [],
+  "schedule_draft": [],
+  "validation_result": {
+    "status": "not_run",
+    "reason": "排程服务本次调用未成功，未能生成排程结果",
+    "errors": ["排程服务调用失败，无法生成「实验报告」的日程草稿"]
+  }
+}
+```
+
+说明：
+
+- 模型、WebSocket、Agent 循环都正常；
+- 已进入排程意图；
+- 运行时沙箱里**没有 `weavetime-schedule-v2` 这个 Skill**；
+- Agent 配置里仍然列着它：
+
+```json
+"skills": [
+  {
+    "skill_id": "d90a8ea0-ff43-4adc-a276-2987ad91ce4f",
+    "skill_name": "weavetime-schedule-v2"
+  }
+]
+```
+
+这不是桥接代码能修的：需要在 AgentArts 控制台确认该 Skill 已发布/可用，
+并重新绑定到当前运行时版本（v13），让沙箱把 Skill 包挂载/下载进去。
+
+## 6. 测试
+
+```text
+bridge:  32 tests OK
 backend: 274 tests OK
 ```
 
-新增/覆盖：
+新增：
 
-- 桥接端到端：`/plan` → `agentarts_http_client` → 本地 Managed Agent HTTP 桩，验证真实路径、`query` 请求体、SSE 契约解析；上游 401 → 桥 502。
-- Managed Agent 路径、`query` 请求体；
-- `chat.delta` 分片拼接成契约；
-- `chat.error` 不得假成功；
-- `chat.ask_user_question` 转澄清；
-- 普通 JSON / 普通 SSE / 401 脱敏 / 缺 API Key / 坏 JSON；
-- proxy `/api/chat` 成功确认写入；上游 500 回滚、任务数为 0。
+- `bridge/tests/test_agentarts_ws_client.py`：文本增量、reasoning 忽略、final 兜底、
+  ask_user_question、E2A error、WS URL、模型配置、密钥不泄露；
+- `bridge/tests/test_bridge_managed_integration.py`：`/plan` → HTTP 客户端 → 本地 SSE 桩；
+- 原有 HTTP 客户端测试继续保留。
 
-## 6. 运行方式
+## 7. 运行
 
-见 `bridge/HTTP.md`。本地环境文件模板：
-
-```text
-D:\huawei-ict\agentarts.local.env.example
+```bash
+cd bridge
+set BRIDGE_CLIENT=agentarts_ws_client:call
+python server.py
 ```
 
-不要提交、不要发群、不要截图。
+短调用：
 
-## 7. 仍阻塞
+```bash
+python -c "import sys;sys.path.insert(0,'bridge');from probe_runtime import load_env_file;load_env_file(r'D:\huawei-ict\agentarts.local.env');import agentarts_ws_client as c;print(c.call({'message':'只回复 OK'}))"
+```
 
-- IAM 用户 `li-danyang` 未分配 AgentArts 工作空间/权限，真实数据面 401；
-- 网站 `1.95.90.149:80/8000` 从当前诊断环境不可达，网站端到端验证需要可达网络；
-- 在这两项完成前，不切换线上 proxy，不标“AgentArts 与网站后端已联通”。
+## 8. 仍阻塞
+
+- 运行时沙箱缺少 `weavetime-schedule-v2` Skill（LTS：`Skill not found`），
+  需要在 AgentArts 控制台重新发布/绑定该 Skill；
+- 网站 `1.95.90.149:80/8000` 从当前诊断机不可达，网站端到端仍需可达网络；
+- 未切换线上 proxy，未删除任何现有 Agent/运行时/Skill/线上配置。

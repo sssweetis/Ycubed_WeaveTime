@@ -2,11 +2,12 @@
 
 作用：把"向 AgentArts 运行时发消息"包装成普通 HTTP 接口，供后端 `/api/plan` 的 proxy 模式调用。
 
-为什么要桥：AgentArts 运行时的正式接口是 HTTPS Runtime Invocation（API Key 或 IAM），
+为什么要桥：AgentArts 运行时的数据面是 WebSocket `/ws`（E2A `chat.send`，IAM 签名），
 后端服务不能也不应该持有凭据；桥部署在可信位置（队长本机或 ECS），
-只暴露 POST /plan，内部调用 `agentarts_http_client`。
+只暴露 POST /plan，内部调用 `agentarts_ws_client`。
 
-默认使用新的 HTTPS Runtime Invocation 客户端（`agentarts_http_client:call`）。
+默认使用 WebSocket 数据面客户端（`agentarts_ws_client:call`）；
+高代码运行时可显式设置 `BRIDGE_CLIENT=agentarts_http_client:call`。
 本地无凭据演练可显式设置 `BRIDGE_CLIENT=mock_client:call`。
 """
 
@@ -21,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-DEFAULT_CLIENT = "agentarts_http_client:call"
+DEFAULT_CLIENT = "agentarts_ws_client:call"
 
 
 def load_client():
