@@ -1,4 +1,7 @@
-# AgentArts 签名桥
+# AgentArts 签名桥（旧 WebSocket，仅回滚用）
+
+> **2026-12-03 更新：本文件描述的是旧 WebSocket 桥，仅保留用于回滚。**
+> 正式接入请使用 `bridge/HTTP.md` 和 `agentarts_http_client.py`（HTTPS Runtime Invocation）。
 
 > 负责人：李丹阳　日期：2026-11-03
 > 作用：把 AgentArts 运行时的 **WebSocket + IAM 签名**封装成普通 HTTP，供后端 `/api/plan` 的 proxy 模式调用。

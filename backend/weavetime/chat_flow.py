@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from . import sessions, store
 from .adapter import ContractError, validate_contract
 from .nlp import MessageAnalysis, NeedClarification, analysis_to_contract, analyze_message, analyze_message_set
-from .orchestrator import local_plan
+from .orchestrator import current_mode, local_plan, plan_from_contract
 from .timeutil import TZ, fingerprint, iso, monday_of, parse_dt
 from .week import resolve_week, today
 
@@ -337,6 +337,99 @@ def _proposal(
     return result
 
 
+def _proxy_chat_turn(
+    text: str,
+    *,
+    session_id: str | None,
+    week_start: str | None,
+    now: datetime,
+    session_version: int | None = None,
+) -> dict:
+    """Proxy 模式：用 AgentArts Runtime 的契约结果生成 proposal；本地只做会话/确认。"""
+    session = sessions.get_or_create(session_id, now)
+    if session_version is not None and int(session.get("session_version") or 0) != int(session_version):
+        raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
+    turn_id = sessions.new_local_id("t")
+    user_message = sessions.append_message(session, "user", text, turn_id=turn_id)
+    sessions.save(session, now)
+
+    response = plan_from_contract({"message": text, "week_start": week_start, "session_id": session["session_id"]})
+    questions = response.get("clarifying_questions") or []
+    tasks = response.get("tasks") or []
+    blocks = response.get("schedule_draft") or []
+
+    if questions and not tasks:
+        payload = {
+            "type": "clarification",
+            "mode": "clarify",
+            "session_id": session["session_id"],
+            "assistant_message": response.get("assistant_message") or questions[0].get("question", "请补充信息"),
+            "clarifying_questions": questions,
+            "draft": deepcopy(session.get("draft") or {}),
+            "tasks_preview": [],
+            "schedule_draft": [],
+            "unscheduled": [],
+            "validation_result": response.get("validation_result") or {"status": "not_run", "reason": "信息不完整", "errors": [], "warnings": []},
+            "need_confirmation": False,
+            "written": False,
+            "week_start": response.get("week_start") or _week_now(week_start)[0],
+            "session_version": session.get("session_version"),
+        }
+        sessions.append_message(session, "assistant", payload["assistant_message"], turn_id=turn_id)
+        sessions.save(session, now)
+        return payload
+
+    normalized_tasks = []
+    for index, task in enumerate(tasks):
+        if not isinstance(task, dict):
+            continue
+        item = deepcopy(task)
+        item.setdefault("task_id", f"T{index + 1}")
+        item.setdefault("title", f"任务 {index + 1}")
+        item.setdefault("estimated_minutes", 60)
+        item.setdefault("priority", "medium")
+        item.setdefault("constraint_type", "hard")
+        item["source_message_id"] = user_message["message_id"]
+        normalized_tasks.append(item)
+
+    if not normalized_tasks or not blocks:
+        # 没有可确认计划，不伪造 proposal
+        payload = {
+            "type": "clarification",
+            "mode": "clarify",
+            "session_id": session["session_id"],
+            "assistant_message": response.get("assistant_message") or "AgentArts 没有返回可确认的计划，请补充信息后重试。",
+            "clarifying_questions": questions,
+            "tasks_preview": [],
+            "schedule_draft": [],
+            "unscheduled": response.get("unscheduled") or [],
+            "validation_result": response.get("validation_result") or {"status": "not_run", "reason": "无计划", "errors": [], "warnings": []},
+            "need_confirmation": False,
+            "written": False,
+            "week_start": response.get("week_start") or _week_now(week_start)[0],
+        }
+        sessions.append_message(session, "assistant", payload["assistant_message"], turn_id=turn_id)
+        sessions.save(session, now)
+        return payload
+
+    session["tasks"] = normalized_tasks
+    session["draft"]["pending"] = []
+    if response.get("unscheduled") or (response.get("validation_result") or {}).get("status") == "fail":
+        session["last_type"] = "negotiation"
+        session["proposal"] = None
+        return _negotiation(session, response, MessageAnalysis(intent="task", text=text), week_start)
+
+    result = _proposal(session, response, MessageAnalysis(intent="task", text=text), response.get("week_start") or week_start, now)
+    stored = sessions.get(session["session_id"])
+    if stored and stored.get("proposal"):
+        stored["proposal"]["source"] = "agentarts"
+        stored["proposal"]["upstream_bridge"] = response.get("bridge")
+        sessions.save(stored, now)
+        result["source"] = "agentarts"
+        result["upstream_bridge"] = response.get("bridge")
+    return result
+
+
 def chat_turn(
     text: str,
     session_id: str | None = None,
@@ -346,6 +439,8 @@ def chat_turn(
 ) -> dict:
     """处理一轮对话。返回四类结构之一；除 confirmed 外绝不写任务/计划。"""
     now = (now or datetime.now(TZ)).astimezone(TZ)
+    if current_mode().get("mode") == "proxy":
+        return _proxy_chat_turn(text, session_id=session_id, week_start=week_start, now=now, session_version=session_version)
     session = sessions.get_or_create(session_id, now)
     if session_version is not None and int(session.get("session_version") or 0) != int(session_version):
         raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
@@ -480,6 +575,33 @@ def _revalidate(session: dict, proposal: dict, now: datetime) -> dict:
     tasks = deepcopy(session.get("tasks") or [])
     if not tasks:
         raise ChatFlowError("当前会话没有任务，无法确认", "NEED_CLARIFICATION", 409)
+    if proposal.get("source") == "agentarts":
+        check = validate_contract(
+            {
+                "week_start": proposal.get("week_start"),
+                "tasks": tasks,
+                "calendar_events": [],
+                "schedule_draft": deepcopy(proposal.get("blocks") or []),
+            },
+            now=now,
+        )
+        if not check.get("valid"):
+            raise ChatFlowError(
+                "AgentArts 方案在确认前出现了新的冲突，请重新生成",
+                "SCHEDULE_CONFLICT",
+                409,
+                check.get("errors") or [],
+            )
+        for task in tasks:
+            deadline = task.get("deadline")
+            if deadline and parse_dt(str(deadline)) <= now:
+                raise ChatFlowError(
+                    f"任务「{task.get('title')}」的截止时间已经过去",
+                    "TASK_EXPIRED",
+                    410,
+                    [{"task_id": task.get("task_id"), "deadline": deadline}],
+                )
+        return {"valid": True, "source": "agentarts"}
 
     for task in tasks:
         deadline = task.get("deadline")
