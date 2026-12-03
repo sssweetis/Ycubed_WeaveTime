@@ -121,6 +121,9 @@ def _headers(session_id: str, body: bytes) -> dict:
         if not ak or not sk:
             raise RuntimeError("缺少 AGENTARTS_AK / AGENTARTS_SK（IAM 模式）")
         headers["X-Sdk-Content-Sha256"] = "UNSIGNED-PAYLOAD"
+        security_token = _env("AGENTARTS_SECURITY_TOKEN")
+        if security_token:
+            headers["X-Security-Token"] = security_token
         try:
             from apig_sdk.signer import HttpRequest, Signer  # type: ignore
         except ImportError as exc:
