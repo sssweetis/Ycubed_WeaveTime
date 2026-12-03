@@ -128,7 +128,7 @@ def _headers(session_id: str, body: bytes) -> dict:
         signer = Signer("V11-HMAC-SHA256", region)
         signer.Key = ak
         signer.Secret = sk
-        req = HttpRequest("POST", _endpoint(), headers=headers, b=body.decode("utf-8"))
+        req = HttpRequest("POST", _endpoint(), h=headers, b=body.decode("utf-8"))
         signer.Sign(req)
         return req.headers
     if auth_mode == "none":
