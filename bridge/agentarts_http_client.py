@@ -2,12 +2,19 @@
 
 对外仍然是 ``call(payload, headers) -> contract-v1``，供 bridge/server.py 的 /plan 使用。
 
-关键点：
-- 运行时接口：POST /runtimes/{runtime_name}/invocations
-- 鉴权：API Key（Bearer）或 IAM（V11-HMAC-SHA256 / UNSIGNED-PAYLOAD）
-- 请求体模式可配置：input / query / inputs_query / message（默认 input）
-- 响应同时支持普通 JSON 和 SSE；不会只凭 HTTP 200 判定成功
-- 未配置凭据时明确报错，不伪造调用结果
+支持两种真实数据面：
+- ``AGENTARTS_API_STYLE=runtime``（高代码运行时）：
+  POST /runtimes/{runtime_name}/invocations，body ``{"input": "..."}``，响应 JSON/SSE。
+- ``AGENTARTS_API_STYLE=managed_chat``（Managed Agents）：
+  POST /runtimes/{runtime_name}/invocations/v1/chat/completions，
+  body ``{"query": "..."}``，响应为 SSE（chat.delta / chat.final / chat.error）。
+
+鉴权：
+- API Key：``Authorization: Bearer <key>``（Managed Agents 默认入站方式）
+- IAM：``V11-HMAC-SHA256`` + ``X-Sdk-Content-Sha256: UNSIGNED-PAYLOAD``
+- none：仅本地测试
+
+不会只凭 HTTP 200 判定成功；没有契约 JSON 时返回 ``not_run``，不伪造计划。
 """
 
 from __future__ import annotations
@@ -36,6 +43,22 @@ DEFAULT_INSTRUCTION = (
     "validation_result / need_confirmation。\n"
 )
 
+# Managed Agent SSE 事件中与最终回复无关的事件
+_IGNORED_CHAT_EVENTS = {
+    "web.response",
+    "keepalive",
+    "chat.processing_status",
+    "chat.reasoning",
+    "chat.tool_call",
+    "chat.tool_update",
+    "chat.tool_result",
+    "chat.usage_metadata",
+    "chat.usage_summary",
+    "context.usage",
+    "chat.interrupt_result",
+    "chat.invocation_paused",
+}
+
 
 def _env(name: str, default: str = "") -> str:
     return (os.environ.get(name) or default).strip()
@@ -49,17 +72,36 @@ def _redact(text: str) -> str:
     return text
 
 
+def _style() -> str:
+    return _env("AGENTARTS_API_STYLE", "runtime").lower()
+
+
 def _endpoint() -> str:
     explicit = _env("AGENTARTS_HTTP_URL")
     if explicit:
-        return explicit
-    host = _env("AGENTARTS_RUNTIME_HOST")
-    name = _env("AGENTARTS_RUNTIME_NAME", "managed-weavetime-planner-v0")
-    if not host:
-        raise RuntimeError("缺少 AGENTARTS_HTTP_URL（或 AGENTARTS_RUNTIME_HOST + AGENTARTS_RUNTIME_NAME）")
-    if "://" not in host:
-        host = "https://" + host
-    return f"{host.rstrip('/')}/runtimes/{name}/invocations"
+        url = explicit.rstrip("/")
+    else:
+        host = _env("AGENTARTS_RUNTIME_HOST")
+        name = _env("AGENTARTS_RUNTIME_NAME", "managed-weavetime-planner-v0")
+        if not host:
+            raise RuntimeError("缺少 AGENTARTS_HTTP_URL（或 AGENTARTS_RUNTIME_HOST + AGENTARTS_RUNTIME_NAME）")
+        if "://" not in host:
+            host = "https://" + host
+        url = f"{host.rstrip('/')}/runtimes/{name}/invocations"
+
+    if _style() == "managed_chat" and not url.endswith("/v1/chat/completions"):
+        if url.endswith("/invocations"):
+            url = url + "/v1/chat/completions"
+        else:
+            url = url + "/invocations/v1/chat/completions"
+    return url
+
+
+def _body_mode() -> str:
+    explicit = _env("AGENTARTS_BODY_MODE")
+    if explicit:
+        return explicit.lower()
+    return "query" if _style() == "managed_chat" else "input"
 
 
 def _session_id(payload: dict) -> str:
@@ -82,7 +124,7 @@ def _message(payload: dict) -> str:
 
 
 def _body(text: str) -> dict:
-    mode = _env("AGENTARTS_BODY_MODE", "input").lower()
+    mode = _body_mode()
     if mode == "input":
         return {"input": text}
     if mode == "query":
@@ -102,11 +144,14 @@ def _headers(session_id: str, body: bytes) -> dict:
         "Accept": "application/json, text/event-stream",
         "x-hw-agentarts-session-id": session_id,
         "X-Request-Id": _env("AGENTARTS_REQUEST_ID", f"req-{_hash({'s': session_id})}"),
-        "User-Agent": "weavetime-bridge-http/1.0",
+        "User-Agent": "weavetime-bridge-http/1.1",
     }
     invoke_mode = _env("AGENTARTS_INVOKE_MODE")
     if invoke_mode:
         headers["X-Invoke-Mode"] = invoke_mode
+    user_id = _env("AGENTARTS_USER_ID")
+    if user_id:
+        headers["X-HW-AgentGateway-User-Id"] = user_id
     auth_mode = _env("AGENTARTS_AUTH_MODE", "api_key").lower()
     if auth_mode == "api_key":
         key = _env("AGENTARTS_API_KEY")
@@ -128,7 +173,7 @@ def _headers(session_id: str, body: bytes) -> dict:
             from apig_sdk.signer import HttpRequest, Signer  # type: ignore
         except ImportError as exc:
             raise RuntimeError("IAM 模式需要 apig_sdk（仓库 private/ 或 pip 安装）") from exc
-        signer = Signer("V11-HMAC-SHA256", region)
+        signer = Signer(_env("AGENTARTS_SIGN_ALGORITHM", "V11-HMAC-SHA256"), region)
         signer.Key = ak
         signer.Secret = sk
         req = HttpRequest("POST", _endpoint(), h=headers, b=body.decode("utf-8"))
@@ -183,24 +228,108 @@ def _text(value: Any) -> str:
     return ""
 
 
-def _parse_sse(raw: str) -> list[str]:
-    texts: list[str] = []
+def _events(raw: str) -> list[tuple[str | None, str]]:
+    """解析 SSE 为 (event, data) 列表；没有 event: 行时 event 为 None。"""
+    events: list[tuple[str | None, str]] = []
+    event_name: str | None = None
+    data_lines: list[str] = []
+
+    def flush() -> None:
+        nonlocal event_name, data_lines
+        if data_lines:
+            events.append((event_name, "\n".join(data_lines)))
+        event_name = None
+        data_lines = []
+
     for line in raw.splitlines():
-        line = line.strip()
-        if not line.startswith("data:"):
+        if not line:
+            flush()
             continue
-        data = line[5:].strip()
+        if line.startswith("event:"):
+            event_name = line[len("event:"):].strip()
+            continue
+        if line.startswith("data:"):
+            data_lines.append(line[len("data:"):].lstrip())
+            continue
+        if line.startswith("id:") or line.startswith(":"):
+            continue
+    flush()
+    return events
+
+
+def _questions_from_event(obj: dict) -> list[dict]:
+    questions = []
+    for item in obj.get("questions") or []:
+        if not isinstance(item, dict):
+            continue
+        options = []
+        for option in item.get("options") or []:
+            if isinstance(option, dict):
+                options.append({"label": option.get("label") or "", "description": option.get("description") or ""})
+        questions.append(
+            {
+                "question": item.get("question") or "请补充信息",
+                "header": item.get("header") or "",
+                "multi_select": bool(item.get("multi_select")),
+                "options": options,
+            }
+        )
+    return questions
+
+
+def _parse_sse(raw: str) -> tuple[str, list[dict]]:
+    """返回 (最终文本, 反问问题列表)。兼容 Managed Agent 事件和普通 data: 帧。"""
+    events = _events(raw)
+    has_named_events = any(name for name, _ in events)
+    if not has_named_events:
+        texts: list[str] = []
+        for _, data in events:
+            if not data or data == "[DONE]":
+                continue
+            try:
+                obj = json.loads(data)
+            except json.JSONDecodeError:
+                texts.append(data)
+                continue
+            if isinstance(obj, dict) and obj.get("type") in ("error", "failed"):
+                raise RuntimeError(f"AgentArts 流式错误：{_redact(json.dumps(obj, ensure_ascii=False)[:500])}")
+            texts.append(_text(obj))
+        return "\n".join(filter(None, texts)), []
+
+    deltas: list[str] = []
+    final_text = ""
+    questions: list[dict] = []
+    for name, data in events:
         if not data or data == "[DONE]":
             continue
         try:
             obj = json.loads(data)
         except json.JSONDecodeError:
-            texts.append(data)
+            if name in (None, "message") and data.strip():
+                deltas.append(data)
             continue
-        if isinstance(obj, dict) and obj.get("type") in ("error", "failed"):
-            raise RuntimeError(f"AgentArts 流式错误：{_redact(json.dumps(obj, ensure_ascii=False)[:500])}")
-        texts.append(_text(obj))
-    return texts
+        if not isinstance(obj, dict):
+            continue
+        if name == "chat.error":
+            raise RuntimeError(f"AgentArts 流式错误：{_redact(str(obj.get('error') or obj)[:800])}")
+        if name == "chat.delta":
+            if isinstance(obj.get("content"), str):
+                deltas.append(obj["content"])
+            continue
+        if name == "chat.final":
+            if isinstance(obj.get("content"), str) and obj["content"].strip():
+                final_text = obj["content"]
+            continue
+        if name == "chat.ask_user_question":
+            questions.extend(_questions_from_event(obj))
+            continue
+        if name in _IGNORED_CHAT_EVENTS:
+            continue
+        # 普通 SSE 帧（工作流/智能体）或未知事件：尽量取文本
+        text = _text(obj)
+        if text:
+            deltas.append(text)
+    return (final_text or "".join(deltas)), questions
 
 
 def extract_contract(text: str) -> dict | None:
@@ -218,7 +347,8 @@ def extract_contract(text: str) -> dict | None:
 
 
 def call(payload: dict, headers: dict | None = None) -> dict:
-    timeout = int(_env("AGENTARTS_HTTP_TIMEOUT", _env("AGENTARTS_TIMEOUT", "60")))
+    timeout = int(_env("AGENTARTS_HTTP_TIMEOUT", _env("AGENTARTS_TIMEOUT", "180")))
+    style = _style()
     text = _message(payload)
     body = json.dumps(_body(text), ensure_ascii=False).encode("utf-8")
     req_headers = _headers(_session_id(payload), body)
@@ -231,12 +361,10 @@ def call(payload: dict, headers: dict | None = None) -> dict:
     if not raw.strip():
         raise RuntimeError("AgentArts 返回空响应体（HTTP 2xx 不代表成功）")
 
-    # SSE 可能有多帧，先拼接文本；普通 JSON 直接解析
-    sse_texts = _parse_sse(raw) if "text/event-stream" in content_type.lower() or raw.lstrip().startswith("data:") else []
-    if sse_texts:
-        joined = "\n".join(filter(None, sse_texts))
-        contract = extract_contract(joined)
-        reply = joined
+    questions: list[dict] = []
+    if "text/event-stream" in content_type.lower() or raw.lstrip().startswith("data:") or raw.lstrip().startswith("event:"):
+        reply, questions = _parse_sse(raw)
+        contract = extract_contract(reply)
     else:
         try:
             obj = json.loads(raw)
@@ -249,7 +377,29 @@ def call(payload: dict, headers: dict | None = None) -> dict:
         contract["bridge"] = "agentarts-http"
         contract["upstream_status"] = status
         contract["upstream_content_type"] = content_type
+        contract["upstream_style"] = style
         return contract
+
+    # Managed Agent 反问：没有计划，返回澄清而不是伪造 proposal
+    if questions:
+        return {
+            "assistant_message": "AgentArts Agent 需要你补充信息后才能继续排程。",
+            "clarifying_questions": questions,
+            "tasks": payload.get("tasks", []),
+            "schedule_draft": [],
+            "validation_result": {
+                "status": "not_run",
+                "reason": "AgentArts 通过 chat.ask_user_question 请求补充信息",
+                "errors": [],
+                "warnings": [],
+            },
+            "need_confirmation": False,
+            "bridge": "agentarts-http",
+            "upstream_status": status,
+            "upstream_content_type": content_type,
+            "upstream_style": style,
+            "raw_excerpt": _redact(raw[:800]),
+        }
 
     return {
         "assistant_message": reply or "模型未返回可解析内容",
@@ -266,6 +416,7 @@ def call(payload: dict, headers: dict | None = None) -> dict:
         "bridge": "agentarts-http",
         "upstream_status": status,
         "upstream_content_type": content_type,
+        "upstream_style": style,
         "raw_excerpt": _redact(raw[:800]),
     }
 
@@ -275,7 +426,8 @@ def health() -> dict:
         "client": "agentarts_http_client:call",
         "endpointConfigured": bool(_env("AGENTARTS_HTTP_URL") or _env("AGENTARTS_RUNTIME_HOST")),
         "authMode": _env("AGENTARTS_AUTH_MODE", "api_key"),
-        "bodyMode": _env("AGENTARTS_BODY_MODE", "input"),
+        "apiStyle": _style(),
+        "bodyMode": _body_mode(),
         "apiKeyConfigured": bool(_env("AGENTARTS_API_KEY")),
         "iamConfigured": bool((_env("AGENTARTS_AK") or _env("HW_AK")) and (_env("AGENTARTS_SK") or _env("HW_SK"))),
     }

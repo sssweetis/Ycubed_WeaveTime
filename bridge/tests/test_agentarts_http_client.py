@@ -32,6 +32,7 @@ class Stub(BaseHTTPRequestHandler):
     mode = "json"
     last_body = None
     last_headers = None
+    last_path = None
 
     def log_message(self, *args):  # noqa: A003
         pass
@@ -40,10 +41,41 @@ class Stub(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         type(self).last_body = self.rfile.read(length).decode("utf-8")
         type(self).last_headers = dict(self.headers)
+        type(self).last_path = self.path
         if self.mode == "error":
             payload = json.dumps({"code": 401, "message": "Authorization failed!"}).encode()
             self.send_response(401)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if self.mode in ("managed", "managed_error", "managed_ask"):
+            contract_text = json.dumps(CONTRACT, ensure_ascii=False)
+            half = len(contract_text) // 2
+            if self.mode == "managed_error":
+                frames = 'event: chat.error\ndata: {"error": "model boom"}\n\n'
+            elif self.mode == "managed_ask":
+                frames = (
+                    "event: chat.ask_user_question\n"
+                    'data: {"questions": [{"question": "报告截止到几点？", "header": "截止时间", '
+                    '"options": [{"label": "18:00"}, {"label": "22:00"}]}]}\n\n'
+                )
+            else:
+                frames = (
+                    'event: web.response\ndata: {"accepted": true, "session_id": "sess-001"}\n\n'
+                    'event: chat.reasoning\ndata: {"content": "先看看任务"}\n\n'
+                    "event: chat.delta\ndata: "
+                    + json.dumps({"content": contract_text[:half]}, ensure_ascii=False)
+                    + "\n\n"
+                    "event: chat.delta\ndata: "
+                    + json.dumps({"content": contract_text[half:]}, ensure_ascii=False)
+                    + "\n\n"
+                    'event: chat.final\ndata: {"content": ""}\n\n'
+                )
+            payload = frames.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -114,6 +146,41 @@ class TestHttpRuntimeClient(unittest.TestCase):
         result = agentarts_http_client.call(PAYLOAD)
         self.assertEqual(result["validation_result"]["status"], "pass")
         self.assertEqual(result["bridge"], "agentarts-http")
+
+    def test_managed_chat_path_body_and_sse(self):
+        os.environ["AGENTARTS_API_STYLE"] = "managed_chat"
+        os.environ["AGENTARTS_BODY_MODE"] = "query"
+        Stub.mode = "managed"
+        result = agentarts_http_client.call(PAYLOAD)
+        self.assertEqual(result["validation_result"]["status"], "pass")
+        self.assertEqual(result["upstream_style"], "managed_chat")
+        self.assertEqual(Stub.last_path, "/runtimes/runtime-test/invocations/v1/chat/completions")
+        body = json.loads(Stub.last_body)
+        self.assertIn("query", body)
+        self.assertIn("周五前交实验报告", body["query"])
+
+    def test_managed_chat_full_url_not_duplicated(self):
+        os.environ["AGENTARTS_API_STYLE"] = "managed_chat"
+        os.environ["AGENTARTS_HTTP_URL"] = self.url + "/v1/chat/completions"
+        Stub.mode = "managed"
+        result = agentarts_http_client.call(PAYLOAD)
+        self.assertEqual(result["validation_result"]["status"], "pass")
+        self.assertEqual(Stub.last_path, "/runtimes/runtime-test/invocations/v1/chat/completions")
+
+    def test_managed_chat_error_event_raises(self):
+        os.environ["AGENTARTS_API_STYLE"] = "managed_chat"
+        Stub.mode = "managed_error"
+        with self.assertRaises(RuntimeError) as ctx:
+            agentarts_http_client.call(PAYLOAD)
+        self.assertIn("model boom", str(ctx.exception))
+
+    def test_managed_chat_ask_user_question(self):
+        os.environ["AGENTARTS_API_STYLE"] = "managed_chat"
+        Stub.mode = "managed_ask"
+        result = agentarts_http_client.call(PAYLOAD)
+        self.assertEqual(result["validation_result"]["status"], "not_run")
+        self.assertEqual(len(result["clarifying_questions"]), 1)
+        self.assertEqual(result["clarifying_questions"][0]["question"], "报告截止到几点？")
 
     def test_http_401_raises_and_redacts(self):
         Stub.mode = "error"
