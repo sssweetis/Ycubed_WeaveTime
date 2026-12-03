@@ -148,12 +148,13 @@ python bridge\probe_runtime.py --env-file D:\huawei-ict\agentarts.local.env
 ## 5. 测试
 
 ```text
-bridge:  11 tests OK（HTTP 客户端）
+bridge:  23 tests OK
 backend: 274 tests OK
 ```
 
 新增/覆盖：
 
+- 桥接端到端：`/plan` → `agentarts_http_client` → 本地 Managed Agent HTTP 桩，验证真实路径、`query` 请求体、SSE 契约解析；上游 401 → 桥 502。
 - Managed Agent 路径、`query` 请求体；
 - `chat.delta` 分片拼接成契约；
 - `chat.error` 不得假成功；
