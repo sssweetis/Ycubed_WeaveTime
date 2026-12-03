@@ -2,12 +2,12 @@
 
 作用：把"向 AgentArts 运行时发消息"包装成普通 HTTP 接口，供后端 `/api/plan` 的 proxy 模式调用。
 
-为什么要桥：AgentArts 运行时是 WebSocket + IAM（AK/SK + V11-HMAC-SHA256），
-后端服务不能也不应该持有 AK/SK；桥部署在可信位置（队长本机或 ECS），
-只暴露 POST /plan，内部复用已有的签名客户端。
+为什么要桥：AgentArts 运行时的正式接口是 HTTPS Runtime Invocation（API Key 或 IAM），
+后端服务不能也不应该持有凭据；桥部署在可信位置（队长本机或 ECS），
+只暴露 POST /plan，内部调用 `agentarts_http_client`。
 
-默认使用 mock 客户端，便于本地验证整条代理链路（不需要 AK/SK、不消耗 token）。
-接真实客户端：设置 BRIDGE_CLIENT=<模块>:<函数>，函数签名 call(payload: dict, headers: dict) -> dict。
+默认使用新的 HTTPS Runtime Invocation 客户端（`agentarts_http_client:call`）。
+本地无凭据演练可显式设置 `BRIDGE_CLIENT=mock_client:call`。
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-DEFAULT_CLIENT = "mock_client:call"
+DEFAULT_CLIENT = "agentarts_http_client:call"
 
 
 def load_client():
