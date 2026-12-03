@@ -1,179 +1,134 @@
-# AgentArts HTTP Runtime 桥接实现与诊断（2026-12-03）
+﻿# AgentArts HTTP Runtime 妗ユ帴瀹炵幇涓庤瘖鏂紙2026-12-03锛?
+> 鍒嗘敮锛歚feat/agentarts-http-bridge`
+> 鐘舵€侊細**妗ユ帴浠ｇ爜涓庢湰鍦版祴璇曞畬鎴愶紱鐪熷疄璋冪敤宸茬‘璁ゅ埌鈥淚AM 鎺堟潈鈥濊繖涓€灞傦紝绾夸笂浠?local銆?*
 
-> 分支：`feat/agentarts-http-bridge`
-> 状态：**桥接代码与本地测试完成；真实调用已确认到“IAM 授权”这一层，线上仍 local。**
+## 1. 缁撹鍏堣
 
-## 1. 结论先说
-
-当前运行时 `managed-weavetime-planner-v0` 是 **Managed Agent**，不是高代码运行时。
-
-正确数据面是：
-
+褰撳墠杩愯鏃?`managed-weavetime-planner-v0` 鏄?**Managed Agent**锛屼笉鏄珮浠ｇ爜杩愯鏃躲€?
+姝ｇ‘鏁版嵁闈㈡槸锛?
 ```text
 POST /runtimes/managed-weavetime-planner-v0/invocations/v1/chat/completions
 Body: {"query":"..."}
-Response: SSE（chat.delta / chat.final / chat.error）
-```
+Response: SSE锛坈hat.delta / chat.final / chat.error锛?```
 
-不是：
-
+涓嶆槸锛?
 ```text
-POST /runtimes/.../invocations      # 高代码运行时
+POST /runtimes/.../invocations      # 楂樹唬鐮佽繍琛屾椂
 Body: {"input":"hello"}
 ```
 
-当前真实调用返回 401，原因不是 URL、不是请求体、不是签名算法，而是：
+褰撳墠鐪熷疄璋冪敤杩斿洖 401锛屽師鍥犱笉鏄?URL銆佷笉鏄姹備綋銆佷笉鏄鍚嶇畻娉曪紝鑰屾槸锛?
+**IAM 鐢ㄦ埛 `li-danyang` 娌℃湁琚垎閰嶅埌 AgentArts 宸ヤ綔绌洪棿 / 缂哄皯 AgentArts 鏉冮檺銆?*
 
-**IAM 用户 `li-danyang` 没有被分配到 AgentArts 工作空间 / 缺少 AgentArts 权限。**
+## 2. 鐩存帴璇佹嵁
 
-## 2. 直接证据
+### 2.1 缃戝叧绛惧悕鏄湁鏁堢殑
 
-### 2.1 网关签名是有效的
-
-同一个 V11 签名请求：
-
-| 目标 | 结果 | 说明 |
+鍚屼竴涓?V11 绛惧悕璇锋眰锛?
+| 鐩爣 | 缁撴灉 | 璇存槑 |
 |---|---|---|
-| `managed-does-not-exist-zzz` 的 `/invocations/v1/chat/completions` | **404** `No matching policy found` | 签名已通过网关，失败在“找不到运行时策略” |
-| `managed-weavetime-planner-v0` 的同一路径 | **401** `Authentication failed!` | 策略匹配成功，失败在运行时入站认证 |
+| `managed-does-not-exist-zzz` 鐨?`/invocations/v1/chat/completions` | **404** `No matching policy found` | 绛惧悕宸查€氳繃缃戝叧锛屽け璐ュ湪鈥滄壘涓嶅埌杩愯鏃剁瓥鐣モ€?|
+| `managed-weavetime-planner-v0` 鐨勫悓涓€璺緞 | **401** `Authentication failed!` | 绛栫暐鍖归厤鎴愬姛锛屽け璐ュ湪杩愯鏃跺叆绔欒璇?|
 
-如果签名错误，两个请求都应该在签名阶段失败；实际不存在的运行时返回 404，说明 V11 签名和 Header 格式正确。
+濡傛灉绛惧悕閿欒锛屼袱涓姹傞兘搴旇鍦ㄧ鍚嶉樁娈靛け璐ワ紱瀹為檯涓嶅瓨鍦ㄧ殑杩愯鏃惰繑鍥?404锛岃鏄?V11 绛惧悕鍜?Header 鏍煎紡姝ｇ‘銆?
+### 2.2 杩愯鏃跺叆绔欒璇佺‘瀹炴槸 IAM
 
-### 2.2 运行时入站认证确实是 IAM
-
-用 AK/SK 只读查询 AgentIdentity：
-
+鐢?AK/SK 鍙鏌ヨ AgentIdentity锛?
 ```text
 GET https://agent-identity.cn-southwest-2.myhuaweicloud.com/v1/workload-identities
-→ 200
+鈫?200
 ```
 
-返回：
-
+杩斿洖锛?
 ```json
 {
   "name": "agent-managed-weavetime-planner-v0",
-  "urn": "agentIdentity:cn-southwest-2:01a18301aeb27e7fbe3e454b5fc69b6d:workloadIdentity:workloadIdentityDirectory/default/agent-managed-weavetime-planner-v0",
+  "urn": "agentIdentity:cn-southwest-2:01a1...b6d:workloadIdentity:workloadIdentityDirectory/default/agent-managed-weavetime-planner-v0",
   "authorizer_type": "IAM",
   "api_key_secret": null
 }
 ```
 
-- `authorizer_type = IAM`，所以**不是 API Key 入站**；
-- `api_key_secret = null`，工作负载身份没有入站 API Key；
-- 只存在一个 `maas-key` API Key 提供者，是给模型出站用的，不是运行时入站。
-
-另外尝试用工作负载访问令牌代替 AK/SK：
-
+- `authorizer_type = IAM`锛屾墍浠?*涓嶆槸 API Key 鍏ョ珯**锛?- `api_key_secret = null`锛屽伐浣滆礋杞借韩浠芥病鏈夊叆绔?API Key锛?- 鍙瓨鍦ㄤ竴涓?`maas-key` API Key 鎻愪緵鑰咃紝鏄粰妯″瀷鍑虹珯鐢ㄧ殑锛屼笉鏄繍琛屾椂鍏ョ珯銆?
+鍙﹀灏濊瘯鐢ㄥ伐浣滆礋杞借闂护鐗屼唬鏇?AK/SK锛?
 ```text
 POST https://agent-identity.cn-southwest-2.myhuaweicloud.com/v1/workload-access-token
-→ 403 AgentIdentityDirectoryService.1003
+鈫?403 AgentIdentityDirectoryService.1003
 {"error_msg":"workload identity is managed by a service and cannot retrieve an access token."}
 ```
 
-说明这个工作负载身份由 AgentArts 服务托管，不能由用户侧换取访问令牌；只能走 IAM AK/SK。
+璇存槑杩欎釜宸ヤ綔璐熻浇韬唤鐢?AgentArts 鏈嶅姟鎵樼锛屼笉鑳界敱鐢ㄦ埛渚ф崲鍙栬闂护鐗岋紱鍙兘璧?IAM AK/SK銆?
+### 2.3 AK/SK 涓庤繍琛屾椂鍦ㄥ悓涓€璐﹀彿
 
-### 2.3 AK/SK 与运行时在同一账号
-
-IAM 只读查询：
-
+IAM 鍙鏌ヨ锛?
 ```text
 GET https://iam.cn-southwest-2.myhuaweicloud.com/v3.0/OS-CREDENTIAL/credentials
-→ user_id = 01a1871eae0e7b2f9f1c3f573b1204b8
+鈫?user_id = 01a1...04b8
 GET .../v3.0/OS-USER/users/{user_id}
-→ name = li-danyang
-→ domain_id = 01a18301aeb27e7fbe3e454b5fc69b6d
-→ is_domain_owner = false
+鈫?name = li-danyang
+鈫?domain_id = 01a1...b6d
+鈫?is_domain_owner = false
 ```
 
-`domain_id` 与运行时工作负载身份 URN 中的账号 ID **完全一致**，排除“AK/SK 属于另一个账号”。
-
-### 2.4 AgentArts 控制面明确说“未分配”
-
+`domain_id` 涓庤繍琛屾椂宸ヤ綔璐熻浇韬唤 URN 涓殑璐﹀彿 ID **瀹屽叏涓€鑷?*锛屾帓闄も€淎K/SK 灞炰簬鍙︿竴涓处鍙封€濄€?
+### 2.4 AgentArts 鎺у埗闈㈡槑纭鈥滄湭鍒嗛厤鈥?
 ```text
 GET https://agentarts.cn-southwest-2.myhuaweicloud.com/v1/core/runtimes
-Authorization: SDK-HMAC-SHA256（控制面算法）
-→ 403
+Authorization: SDK-HMAC-SHA256锛堟帶鍒堕潰绠楁硶锛?鈫?403
 {"error_code":"AgentArts.00000144","error_msg":"Current user is unassigned, access denied"}
 ```
 
-注意：
+娉ㄦ剰锛?
+- 鎺у埗闈㈢敤 `SDK-HMAC-SHA256`锛涚敤 V11 浼氭姤 `APIGW.0301 Authorization format is incorrect`锛?- 鏁版嵁闈紙杩愯鏃讹級鐢?`V11-HMAC-SHA256` + `UNSIGNED-PAYLOAD`锛?- 鎺у埗闈㈣兘璇嗗埆绛惧悕浣嗚繑鍥炩€渦nassigned鈥濓紝璇存槑 IAM 韬唤鏈夋晥锛岀己鐨勬槸 AgentArts 宸ヤ綔绌洪棿/鏉冮檺銆?
+## 3. 鍥犳闇€瑕佷富璐﹀彿鍋氫袱浠朵簨
 
-- 控制面用 `SDK-HMAC-SHA256`；用 V11 会报 `APIGW.0301 Authorization format is incorrect`；
-- 数据面（运行时）用 `V11-HMAC-SHA256` + `UNSIGNED-PAYLOAD`；
-- 控制面能识别签名但返回“unassigned”，说明 IAM 身份有效，缺的是 AgentArts 工作空间/权限。
+褰撳墠 AK/SK 鏄?IAM 鐢ㄦ埛 `li-danyang`锛屼笉鏄处鍙锋牴鐢ㄦ埛銆傝涓昏处鍙凤紙domain owner锛夊畬鎴愶細
 
-## 3. 因此需要主账号做两件事
-
-当前 AK/SK 是 IAM 用户 `li-danyang`，不是账号根用户。请主账号（domain owner）完成：
-
-1. **IAM 授权**：给 `li-danyang` 授予 `AgentArtsFullAccessPolicy`（或包含运行时调用权限的等价策略）。
-2. **AgentArts 工作空间成员**：在 AgentArts 控制台把 `li-danyang` 加入运行时所在工作空间（URN 中是 `default`）。
-
-或者，直接用**账号根用户的 AK/SK**（有全部权限）填入本地环境文件。
-
-权限修好后，不需要改代码，直接重跑：
+1. **IAM 鎺堟潈**锛氱粰 `li-danyang` 鎺堜簣 `AgentArtsFullAccessPolicy`锛堟垨鍖呭惈杩愯鏃惰皟鐢ㄦ潈闄愮殑绛変环绛栫暐锛夈€?2. **AgentArts 宸ヤ綔绌洪棿鎴愬憳**锛氬湪 AgentArts 鎺у埗鍙版妸 `li-danyang` 鍔犲叆杩愯鏃舵墍鍦ㄥ伐浣滅┖闂达紙URN 涓槸 `default`锛夈€?
+鎴栬€咃紝鐩存帴鐢?*璐﹀彿鏍圭敤鎴风殑 AK/SK**锛堟湁鍏ㄩ儴鏉冮檺锛夊～鍏ユ湰鍦扮幆澧冩枃浠躲€?
+鏉冮檺淇ソ鍚庯紝涓嶉渶瑕佹敼浠ｇ爜锛岀洿鎺ラ噸璺戯細
 
 ```powershell
 cd D:\huawei-ict\Ycubed_WeaveTime
 python bridge\probe_runtime.py --env-file D:\huawei-ict\agentarts.local.env
 ```
 
-## 4. 新桥实现
+## 4. 鏂版ˉ瀹炵幇
 
-新增 `bridge/agentarts_http_client.py`：
+鏂板 `bridge/agentarts_http_client.py`锛?
+- 涓ょ鏁版嵁闈細
+  - `managed_chat`锛歚/invocations/v1/chat/completions` + `{"query":...}`锛?  - `runtime`锛歚/invocations` + `{"input":...}`銆?- 閴存潈锛?  - `api_key`锛歚Authorization: Bearer ...`
+  - `iam`锛歏11-HMAC-SHA256 + `X-Sdk-Content-Sha256: UNSIGNED-PAYLOAD`
+  - `none`锛氫粎娴嬭瘯
+- 鍝嶅簲锛?  - Managed Agent SSE锛歚chat.delta` 鎷兼帴銆乣chat.final` 鍏滃簳銆乣chat.error` 鎶涢敊銆乣chat.ask_user_question` 杞緞娓咃紱
+  - 鏅€?JSON锛歚output` / `result` / 濂戠害瀵硅薄锛?  - 2xx 浣嗘棤濂戠害 鈫?`not_run`锛屼笉浼€犺鍒掞紱
+  - 401/5xx/绌哄搷搴?鍧?JSON 鈫?鎶涢敊锛屾ˉ杩斿洖 502銆?- `/plan` 瀵瑰濂戠害涓嶅彉銆?
+`chat_flow.chat_turn` 鍦?`PLAN_UPSTREAM_MODE=proxy` 鏃讹細
 
-- 两种数据面：
-  - `managed_chat`：`/invocations/v1/chat/completions` + `{"query":...}`；
-  - `runtime`：`/invocations` + `{"input":...}`。
-- 鉴权：
-  - `api_key`：`Authorization: Bearer ...`
-  - `iam`：V11-HMAC-SHA256 + `X-Sdk-Content-Sha256: UNSIGNED-PAYLOAD`
-  - `none`：仅测试
-- 响应：
-  - Managed Agent SSE：`chat.delta` 拼接、`chat.final` 兜底、`chat.error` 抛错、`chat.ask_user_question` 转澄清；
-  - 普通 JSON：`output` / `result` / 契约对象；
-  - 2xx 但无契约 → `not_run`，不伪造计划；
-  - 401/5xx/空响应/坏 JSON → 抛错，桥返回 502。
-- `/plan` 对外契约不变。
-
-`chat_flow.chat_turn` 在 `PLAN_UPSTREAM_MODE=proxy` 时：
-
-- 调用桥 `/plan` → AgentArts；
-- 用返回的 `tasks/schedule_draft/validation_result` 建立 proposal；
-- proposal 标记 `source=agentarts`；
-- 确认时只校验并写入返回的计划，不再调用本地 Scheduler；
-- local 模式保持不变。
-
-## 5. 测试
+- 璋冪敤妗?`/plan` 鈫?AgentArts锛?- 鐢ㄨ繑鍥炵殑 `tasks/schedule_draft/validation_result` 寤虹珛 proposal锛?- proposal 鏍囪 `source=agentarts`锛?- 纭鏃跺彧鏍￠獙骞跺啓鍏ヨ繑鍥炵殑璁″垝锛屼笉鍐嶈皟鐢ㄦ湰鍦?Scheduler锛?- local 妯″紡淇濇寔涓嶅彉銆?
+## 5. 娴嬭瘯
 
 ```text
 bridge:  23 tests OK
 backend: 274 tests OK
 ```
 
-新增/覆盖：
+鏂板/瑕嗙洊锛?
+- 妗ユ帴绔埌绔細`/plan` 鈫?`agentarts_http_client` 鈫?鏈湴 Managed Agent HTTP 妗╋紝楠岃瘉鐪熷疄璺緞銆乣query` 璇锋眰浣撱€丼SE 濂戠害瑙ｆ瀽锛涗笂娓?401 鈫?妗?502銆?- Managed Agent 璺緞銆乣query` 璇锋眰浣擄紱
+- `chat.delta` 鍒嗙墖鎷兼帴鎴愬绾︼紱
+- `chat.error` 涓嶅緱鍋囨垚鍔燂紱
+- `chat.ask_user_question` 杞緞娓咃紱
+- 鏅€?JSON / 鏅€?SSE / 401 鑴辨晱 / 缂?API Key / 鍧?JSON锛?- proxy `/api/chat` 鎴愬姛纭鍐欏叆锛涗笂娓?500 鍥炴粴銆佷换鍔℃暟涓?0銆?
+## 6. 杩愯鏂瑰紡
 
-- 桥接端到端：`/plan` → `agentarts_http_client` → 本地 Managed Agent HTTP 桩，验证真实路径、`query` 请求体、SSE 契约解析；上游 401 → 桥 502。
-- Managed Agent 路径、`query` 请求体；
-- `chat.delta` 分片拼接成契约；
-- `chat.error` 不得假成功；
-- `chat.ask_user_question` 转澄清；
-- 普通 JSON / 普通 SSE / 401 脱敏 / 缺 API Key / 坏 JSON；
-- proxy `/api/chat` 成功确认写入；上游 500 回滚、任务数为 0。
-
-## 6. 运行方式
-
-见 `bridge/HTTP.md`。本地环境文件模板：
+瑙?`bridge/HTTP.md`銆傛湰鍦扮幆澧冩枃浠舵ā鏉匡細
 
 ```text
 D:\huawei-ict\agentarts.local.env.example
 ```
 
-不要提交、不要发群、不要截图。
+涓嶈鎻愪氦銆佷笉瑕佸彂缇ゃ€佷笉瑕佹埅鍥俱€?
+## 7. 浠嶉樆濉?
+- IAM 鐢ㄦ埛 `li-danyang` 鏈垎閰?AgentArts 宸ヤ綔绌洪棿/鏉冮檺锛岀湡瀹炴暟鎹潰 401锛?- 缃戠珯 `1.95.90.149:80/8000` 浠庡綋鍓嶈瘖鏂幆澧冧笉鍙揪锛岀綉绔欑鍒扮楠岃瘉闇€瑕佸彲杈剧綉缁滐紱
+- 鍦ㄨ繖涓ら」瀹屾垚鍓嶏紝涓嶅垏鎹㈢嚎涓?proxy锛屼笉鏍団€淎gentArts 涓庣綉绔欏悗绔凡鑱旈€氣€濄€?
 
-## 7. 仍阻塞
-
-- IAM 用户 `li-danyang` 未分配 AgentArts 工作空间/权限，真实数据面 401；
-- 网站 `1.95.90.149:80/8000` 从当前诊断环境不可达，网站端到端验证需要可达网络；
-- 在这两项完成前，不切换线上 proxy，不标“AgentArts 与网站后端已联通”。

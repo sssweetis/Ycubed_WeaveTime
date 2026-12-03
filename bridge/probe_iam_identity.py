@@ -76,7 +76,9 @@ def main() -> int:
             print(r2[:2000])
             for suffix in (
                 f"/v3.0/OS-PERMISSION/users/{user_id}",
-                f"/v3.0/OS-USER/users/{user_id}/groups",
+                f"/v3.0/OS-PERMISSION/users/{user_id}/groups",
+                f"/v3.0/OS-POLICY/users/{user_id}",
+                f"/v3.0/OS-ROLE/users/{user_id}/roles",
             ):
                 s3, r3 = _get(base + suffix)
                 print(f"{suffix} status =", s3)
