@@ -129,14 +129,33 @@ HTTP 客户端 `agentarts_http_client.py` 仍保留，供高代码运行时或�
 
 ## 5. 真实调用结果
 
-### 5.1 短调用：成功
+### 5.1 短调用：曾成功，当前被冻结的模型 Key 阻塞
 
-`只回复 OK` 返回 `assistant_message=OK`，说明：
+`只回复 OK` 在 `maas-key` 可用时返回 `assistant_message=OK`，说明：
 
 - IAM 签名正确；
 - WebSocket 鉴权通过；
 - 模型配置按请求传入有效；
 - SSE/E2A 解析有效。
+
+2026-12-04 复查时，`maas-key` 对应的 CSMS 凭据状态变为 **FROZEN**：
+
+```text
+GET /v1/{project_id}/secrets/{secret_name}
+→ state = FROZEN
+
+GET /v1/{project_id}/secrets/{secret_name}/versions/latest
+→ 403 CSMS.0111 凭据处于冻结状态
+```
+
+直接用运行时环境变量 `API_KEY` 调 MaaS 也返回：
+
+```text
+401 ModelArts.81003
+Failed to parse the authentication information in the request header.
+```
+
+因此当前模型调用被冻结的 `maas-key` 阻塞；需要先解冻/更新该凭据。
 
 ### 5.2 排程请求：Agent 已运行，Skill 未找到
 
@@ -219,6 +238,7 @@ python -c "import sys;sys.path.insert(0,'bridge');from probe_runtime import load
 
 ## 8. 仍阻塞
 
+- `maas-key` 的 CSMS 凭据状态为 **FROZEN**，MaaS 返回 401；需要解冻/更新该凭据；
 - 运行时沙箱缺少 `weavetime-schedule-v2` Skill（LTS：`Skill not found`），
   需要在 AgentArts 控制台重新发布/绑定该 Skill；
 - 网站 `1.95.90.149:80/8000` 从当前诊断机不可达，网站端到端仍需可达网络；
