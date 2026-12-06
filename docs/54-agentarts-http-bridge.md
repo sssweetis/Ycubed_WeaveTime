@@ -129,16 +129,17 @@ HTTP 客户端 `agentarts_http_client.py` 仍保留，供高代码运行时或�
 
 ## 5. 真实调用结果
 
-### 5.1 短调用：曾成功，当前被冻结的模型 Key 阻塞
+### 5.1 短调用：2026-12-06 已恢复并返回 OK
 
-`只回复 OK` 在 `maas-key` 可用时返回 `assistant_message=OK`，说明：
+2026-12-06 16:xx 使用队长提供的 AK/SK 与 MaaS Key 复查：
 
-- IAM 签名正确；
-- WebSocket 鉴权通过；
-- 模型配置按请求传入有效；
-- SSE/E2A 解析有效。
+```text
+只回复 OK
+→ assistant_message = OK
+→ bridge=agentarts-ws，upstream_transport=websocket
+```
 
-2026-12-04 复查时，`maas-key` 对应的 CSMS 凭据状态变为 **FROZEN**：
+说明 IAM 签名、WebSocket 鉴权、模型配置与 E2A 解析均有效。此前 2026-12-04 的 401 是 `maas-key` CSMS 凭据处于 FROZEN：
 
 ```text
 GET /v1/{project_id}/secrets/{secret_name}
@@ -148,14 +149,7 @@ GET /v1/{project_id}/secrets/{secret_name}/versions/latest
 → 403 CSMS.0111 凭据处于冻结状态
 ```
 
-直接用运行时环境变量 `API_KEY` 调 MaaS 也返回：
-
-```text
-401 ModelArts.81003
-Failed to parse the authentication information in the request header.
-```
-
-因此当前模型调用被冻结的 `maas-key` 阻塞；需要先解冻/更新该凭据。
+2026-12-06 复查时该凭据已为 `ENABLED`，MaaS 直连 200。
 
 ### 5.2 排程请求：Agent 已运行，Skill 未找到
 
@@ -206,13 +200,24 @@ Agent 最终返回（节选）：
 ```
 
 这不是桥接代码能修的：需要在 AgentArts 控制台确认该 Skill 已发布/可用，
-并重新绑定到当前运行时版本（v13），让沙箱把 Skill 包挂载/下载进去。
+并重新绑定到当前运行时版本，让沙箱把 Skill 包挂载/下载进去。
+
+2026-12-06 16:xx 用同一 AK/SK 复测：
+
+```text
+chat.tool_call=1, chat.tool_result=1, chat.tool_update=1
+tool_name=skill_tool
+success=False error='Skill not found: weavetime-schedule-v2'
+```
+
+控制面 `latest_version` 仍为 **v13**，版本列表只有 v1–v13，没有 v14；
+因此队长同步的 “Latest -> v14 / Skill 已确认” 尚未在本运行时生效，需要先确认工作空间与版本绑定。
 
 ## 6. 测试
 
 ```text
 bridge:  32 tests OK
-backend: 274 tests OK
+backend: 292 tests OK
 ```
 
 新增：
@@ -238,8 +243,8 @@ python -c "import sys;sys.path.insert(0,'bridge');from probe_runtime import load
 
 ## 8. 仍阻塞
 
-- `maas-key` 的 CSMS 凭据状态为 **FROZEN**，MaaS 返回 401；需要解冻/更新该凭据；
-- 运行时沙箱缺少 `weavetime-schedule-v2` Skill（LTS：`Skill not found`），
-  需要在 AgentArts 控制台重新发布/绑定该 Skill；
-- 网站 `1.95.90.149:80/8000` 从当前诊断机不可达，网站端到端仍需可达网络；
+- `maas-key` 已恢复为 `ENABLED`，MaaS 直连 200；短调用已返回 `OK`。
+- 运行时沙箱仍缺少 `weavetime-schedule-v2` Skill（`Skill not found`）；需要在 AgentArts 控制台重新发布/绑定到 Skill，并确认 v14 是否真正生效。
+- 控制面 `latest_version` 仍为 v13，版本列表没有 v14；需要队长确认工作空间/区域并补 v14 与 Latest 截图。
+- 网站 `1.95.90.149:80/8000` 从当前诊断机不可达，网站端到端仍需可达网络。
 - 未切换线上 proxy，未删除任何现有 Agent/运行时/Skill/线上配置。

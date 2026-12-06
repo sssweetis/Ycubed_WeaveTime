@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>MaaS Key 直连成功</title><style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 28px 36px 34px; background: #f8fafc; color: #0f172a;
+       font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; }
+.card { max-width: 1320px; margin: 0 auto; background: #fff; border: 1px solid #dbe4f0;
+        border-radius: 14px; padding: 26px 30px 28px; box-shadow: 0 8px 26px rgba(15,23,42,.06); }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+h1 { margin: 0 0 6px; font-size: 25px; letter-spacing: .2px; }
+.sub { color: #475569; font-size: 13px; line-height: 1.7; }
+.badge { white-space: nowrap; border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 700; }
+.badge.ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.badge.bad { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.badge.warn { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
+table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+th, td { border: 1px solid #e2e8f0; padding: 9px 12px; vertical-align: top; text-align: left; }
+th { background: #f1f5f9; color: #334155; font-weight: 700; width: 230px; }
+td code { background: #f1f5f9; border-radius: 4px; padding: 2px 5px; font-family: Consolas, monospace; }
+pre { margin: 16px 0 0; padding: 15px 18px; background: #0f172a; color: #e2e8f0; border-radius: 10px;
+      font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+      font-family: Consolas, "Microsoft YaHei", monospace; }
+.callout { margin-top: 18px; border-radius: 10px; padding: 13px 16px; font-size: 13px; line-height: 1.7; }
+.callout.bad { background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
+.callout.warn { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+.callout.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+.foot { margin-top: 20px; padding-top: 14px; border-top: 1px dashed #cbd5e1; color: #64748b; font-size: 11px; line-height: 1.7; }
+ul { margin: 8px 0 0 18px; padding: 0; font-size: 13px; line-height: 1.8; }
+</style></head>
+<body><div class="card">
+  <div class="top"><div><h1>MaaS Key 直连成功</h1><div class="sub">直连华为云 MaaS OpenAI 兼容接口，验证 Key 可用、模型可响应；仅显示 Key 长度与前缀<br>
+  采集时间：2026-12-06 16:11–16:35（Asia/Shanghai）　来源：Runtime Invocation 实测 / 控制面只读 API</div></div>
+  <div class="badge ok">HTTP 200</div></div>
+  <table>
+<tr><th>接口</th><td><code>POST https://api.modelarts-maas.com/openai/v1/chat/completions</code></td></tr>
+<tr><th>模型</th><td><code>GLM-5.3</code></td></tr>
+<tr><th>请求</th><td><code>{"model":"GLM-5.3","messages":[{"role":"user","content":"只回复 OK"}],"max_tokens":100}</code></td></tr>
+<tr><th>认证</th><td><code>Authorization: Bearer ****</code>（已脱敏；Key 长度 86，前缀 <code>8ho1</code>）</td></tr>
+<tr><th>HTTP 状态</th><td><b>200</b></td></tr>
+<tr><th>finish_reason</th><td><code>stop</code></td></tr>
+<tr><th>模型输出</th><td><code>OK</code></td></tr>
+<tr><th>Token 用量</th><td>prompt 15 / completion 88 / total 103；reasoning_tokens 85</td></tr>
+<tr><th>CSMS 状态</th><td><code>maas-key</code> = <b>ENABLED</b>（不再是 14:27 快照中的 FROZEN）</td></tr>
+</table>
+<div class="callout ok"><b>结论：</b>MaaS Key 直连可用；<code>max_tokens=10</code> 时输出为空，是 reasoning 消耗了全部 token，不是 Key 失效。</div>
+  <div class="foot">本页由真实命令输出整理；不含 AK/SK、API Key、手机号或完整账号 ID，Key 仅显示长度与前缀。
+  每一项只代表对应检查项，不能据此写成“AgentArts 端到端全部通过”。</div>
+</div></body></html>
