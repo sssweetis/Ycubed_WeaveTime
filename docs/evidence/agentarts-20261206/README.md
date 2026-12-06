@@ -12,12 +12,12 @@
 | MaaS Key 直连 | **通过** | HTTP 200，模型返回 `OK`；`current/03-maas-direct-200.png` |
 | Runtime Invocation 鉴权 + 模型调用 | **通过** | “只回复 OK”返回 `assistant_message=OK`；`current/01-runtime-invocation-ok.png` |
 | Runtime Invocation 排程 Skill | **未通过** | `skill_tool` 返回 `Skill not found: weavetime-schedule-v2`；`current/02-schedule-blocked.png` |
-| v14 / Latest -> v14 | **未证实** | 同一 AK/SK 查询控制面仍为 v13，版本列表 v1–v13，没有 v14；`current/04-control-plane-v13.png` |
-| AgentArts Playground | **平台已知 Bug** | 工单 `BUG2026112604923`，当前未修复；不重复测试 |
+| v14 / Latest -> v14 | **未证实** | 控制台截图与 API 查询均显示 v13，版本列表 v1–v13，没有 v14；`current/04`、`current/06`、`current/07` |
+| AgentArts Playground | **平台已知 Bug** | 工单 `TS202612036HEWY7E6OW3U` / `BUG2026112604923`，当前未修复；不重复测试 |
 | 线上模式 | **仍为 local** | 未切 proxy；未改网站；未删 Agent/运行时/Skill |
 
 > 不能写成“AgentArts 已全部通过”或“端到端全部通过”。
-> 也不能把 `current/` 的接口实测页写成控制台截图；控制台截图仍由队长补交（见第 4 节）。
+> `current/01`~`05` 是接口实测页；`current/06`~`11` 是用户提供的控制台截图，两者分开标注。
 
 ### 0.1 与队长 2026-12-06 同步的差异
 
@@ -27,7 +27,7 @@
 
 - MaaS 直连 200、CSMS `maas-key` 状态 `ENABLED` —— **与同步一致**；
 - Runtime Invocation 模型调用可以返回 `OK` —— **鉴权链路已打通**；
-- 但控制面 `latest_version` 仍是 **v13**，版本列表只有 v1–v13，**没有 v14**；
+- 但控制台截图与 `latest_version` API 查询都显示 **v13**，版本列表只有 v1–v13，**没有 v14**；
 - 同一运行时的 `skill_tool` 明确返回 **`Skill not found: weavetime-schedule-v2`**；
 - 因此排程请求只能返回“排程服务调用失败”，`schedule_draft=[]`、`written=false`。
 
@@ -35,7 +35,7 @@
 
 1. v14 是否发布到了**另一个账号 / 工作空间 / 区域**，或尚未真正发布到本运行时；
 2. Skill 是否绑定在 v14 上、而当前实际运行的是 v13；
-3. 补 v14 版本详情与 Latest 的 `target_version_name = v14` 控制台截图。
+3. 如确实存在 v14，请补 v14 版本详情与 Latest 的 `target_version_name = v14` 控制台截图；否则以 v13 归档。
 
 ## 1. 当前证据（`current/`）
 
@@ -46,6 +46,14 @@
 | `current/03-maas-direct-200.png/html` | MaaS OpenAI 兼容接口直连 200，GLM-5.3 返回 `OK`，Key 长度 86、前缀 `8ho1` | **通过** |
 | `current/04-control-plane-v13.png/html` | 控制面只读查询：latest v13、版本 v1–v13、无 v14；`maas-key` ENABLED | **未证实 v14** |
 | `current/05-local-regression.png/html` | commit `f78b65a`、工作区干净；后端 292、桥 32、E2E 13/13、边界 20/20、评测 30/30、Fingerprint 一致 | **通过** |
+| `current/06-console-versions-v13.png` | 控制台版本列表：共 13 个版本，最新 v13，没有 v14 | **控制台原图** |
+| `current/07-console-runtime-latest-v13.jpg` | 运行时 `managed-weavetime-planner-v0`：Latest -> v13 | **控制台原图** |
+| `current/08-console-agent-model-glm53.jpg` | 智能体基本信息：模型 GLM-5.3，provider-dxssq73s | **控制台原图** |
+| `current/09-console-agent-skill-iam.png` | 工具与 Skill：`weavetime-schedule-v2`；入站认证 IAM | **控制台原图** |
+| `current/10-console-ticket-TS202612036HEWY7E6OW3U-1.jpg` | 工单 `TS202612036HEWY7E6OW3U`：Playground 卡住的问题描述与已排查项 | **控制台原图** |
+| `current/11-console-ticket-TS202612036HEWY7E6OW3U-2.jpg` | 工单回复：华为云工程师确认平台已知问题，已提交 `BUG2026112604923` | **控制台原图** |
+
+> `06`~`11` 由队长/用户于 2026-12-06 提供；截图内版本数据更新时间为 2026-12-03 01:03（GMT+8）。它们与 `04` 的 API 查询一致，证明当前可见版本是 v13。
 
 ## 2. 历史诊断快照（`historical/`，只说明过程，不作当前结论）
 
@@ -74,13 +82,16 @@
 
 > a12 只记录“队长说了什么”，不能替代 v14/Latest 的真实截图，也不能覆盖第 0 节的实测差异。
 
-## 4. 仍需队长补交的截图/证据
+## 4. 仍需补交的截图/证据
 
-1. **v14 版本详情**：控制台版本页，能看到 v14。
-2. **Latest 的 `target_version_name = v14`**：访问方式/版本绑定页。
-3. **当前 AgentArts 配置页**：运行时、Agent、模型、Skill 四个页面。
-4. **当前网站主流程截图**：`1.95.90.149:80` 首页 → 输入 “明天下午三点开会一小时” → proposal/确认 → 日历。本诊断机网络路径仍超时，未本地复测。
-5. 如果 v14 与 Skill 实际在另一个工作空间：请给出该工作空间的名称/ID，以及对应的运行时名称。
+已收到：控制台版本列表、运行时 Latest、Agent/模型/Skill、工单截图（`current/06`~`11`）。
+
+仍需补：
+
+1. **v14 版本详情**：如 v14 确实存在，请补控制台版本页截图；目前控制台与 API 都只有 v13。
+2. **Latest 的 `target_version_name = v14`**：仅当确实存在 v14 时需要；否则以 v13 归档。
+3. **当前网站主流程截图**：`1.95.90.149:80` 首页 → 输入 “明天下午三点开会一小时” → proposal/确认 → 日历。本诊断机网络路径仍超时，未本地复测。
+4. 如果 v14 与 Skill 实际在另一个工作空间：请给出该工作空间的名称/ID，以及对应的运行时名称。
 
 ## 5. 已知 Bug / 工单
 
@@ -88,12 +99,12 @@
 |---|---|---|
 | AA-01 | 此前 MaaS 401 / 空输出 | 已解决：Key 直连 200；空输出主要因 `max_tokens` 被 reasoning 消耗 + PowerShell 中文显示 |
 | AA-02 | 此前 LTS `Skill not found` | **仍未解决**：2026-12-06 16:xx 实测仍返回 `Skill not found: weavetime-schedule-v2` |
-| AA-03 | v14 未创建 | **仍未证实**：控制面仍为 v13，无 v14 |
-| AA-04 | AgentArts Playground 卡住；新建最小智能体也复现 | 平台已知 Bug；工单 `BUG2026112604923`；未修复 |
+| AA-03 | v14 未创建 | **仍未证实**：控制台与 API 均显示 v13，无 v14 |
+| AA-04 | AgentArts Playground 卡住；新建最小智能体也复现 | 平台已知 Bug；工单 `TS202612036HEWY7E6OW3U` / `BUG2026112604923`；未修复 |
 | AA-05 | 网站从本诊断机不可达 | 队长确认 `:80/:8000` 恢复；本机网络路径问题，未复测 |
 
 ```text
-工单：BUG2026112604923
+工单：TS202612036HEWY7E6OW3U / BUG2026112604923
 问题：AgentArts Playground 卡住；新建最小智能体也能复现。
 华为云工程师确认是平台已知问题，当前未修复。
 影响：不能依赖 Playground 做验收；改用 Runtime Invocation 接口测试。
@@ -126,7 +137,8 @@ Runtime Invocation 相关脚本：
 
 ## 7. 文件清单
 
-- `current/01` ~ `05`：2026-12-06 当前实测证据（PNG + HTML）
+- `current/01` ~ `05`：2026-12-06 当前接口实测证据（PNG + HTML）
+- `current/06` ~ `11`：用户提供的控制台截图（版本列表、运行时 Latest、Agent/模型/Skill、工单）
 - `historical/20261206-a01` ~ `a11`：14:27 控制面诊断快照（历史）
 - `historical/historical-01` ~ `06`：更早的控制台截图（历史）
 - `status/20261206-a12-*`：队长文字同步摘要（非控制台证据）

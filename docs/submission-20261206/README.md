@@ -13,7 +13,7 @@
 | `01-作品介绍-技术部分.pdf` | 作品简介与一句话价值、痛点/场景、Agent 编排、工作流架构、模型与资产、AgentArts 实测状态、指标、安全/成本/局限/规划 |
 | `02-最终回归与效果指标.pdf` | 后端 292、桥 32、E2E 13/13、边界 20/20、评测 30/30、Fingerprint；AgentArts 实测状态与 Playground 工单 |
 | `03-接口说明.pdf` | 现有接口冻结说明、`/api/plan` 契约、`/api/chat` 四态、错误码；不新增接口 |
-| `04-AgentArts证据目录.pdf` | current 当前实测、historical 历史诊断、status 队长同步、缺失项、已知 Bug、复现方式 |
+| `04-AgentArts证据目录.pdf` | current 当前实测 + 控制台截图、historical 历史诊断、status 队长同步、缺失项、已知 Bug、复现方式 |
 | `assets/architecture.png` | 工作流架构图 |
 | `build_docs.py` + `convert_pdf.py` | 文档生成源文件（DOCX → PDF） |
 | `../evidence/agentarts-20261206/` | 当前实测证据、历史诊断、队长同步摘要、`snapshot.json`、README |
@@ -28,8 +28,8 @@
 | MaaS Key 直连 | **通过** | HTTP 200，GLM-5.3 返回 `OK`；CSMS `maas-key` 状态 `ENABLED` |
 | Runtime Invocation（模型调用） | **通过** | “只回复 OK”返回 `assistant_message=OK` |
 | Runtime Invocation（排程 Skill） | **未通过** | `skill_tool` 返回 `Skill not found: weavetime-schedule-v2`；`schedule_draft=[]`，`written=false` |
-| v14 / Latest -> v14 | **未证实** | 控制面 `latest_version=v13`，版本列表 v1–v13，没有 v14 |
-| Playground | **平台已知 Bug** | 工单 `BUG2026112604923`，当前未修复；不重复测试 |
+| v14 / Latest -> v14 | **未证实** | 控制台截图与 API 查询均显示 v13，版本列表 v1–v13，没有 v14 |
+| Playground | **平台已知 Bug** | 工单 `TS202612036HEWY7E6OW3U` / `BUG2026112604923`，当前未修复；不重复测试 |
 | 网站主流程 | **队长确认恢复** | `1.95.90.149:22/:80/:8000` 恢复；本诊断机网络路径仍超时，未本地复测 |
 | 线上模式 | **仍为 local** | 未切 proxy；未改网站；未删 Agent/运行时/Skill |
 
@@ -37,13 +37,13 @@
 
 ### 2.1 与队长同步的差异
 
-队长同步称 Skill 已确认、Latest -> v14；但本次用同一 AK/SK 查询控制面仍为 v13，版本列表仅有 v1–v13，且同一运行时的 `skill_tool` 仍返回 `Skill not found`。需要队长确认 v14/Skill 是否在另一个账号、工作空间或区域，或尚未真正发布到本运行时。
+队长同步称 Skill 已确认、Latest -> v14；但控制台截图与同一 AK/SK 的 API 查询都显示 v13，版本列表仅有 v1–v13，且同一运行时的 `skill_tool` 仍返回 `Skill not found`。需要队长确认 v14/Skill 是否在另一个账号、工作空间或区域，或尚未真正发布到本运行时。
 
 ## 3. 证据目录结构
 
 ```text
 docs/evidence/agentarts-20261206/
-├─ current/      当前实测：01 短调用 OK、02 排程 Skill 缺失、03 MaaS 200、04 控制面 v13、05 本地回归
+├─ current/      当前实测 + 控制台截图：01 短调用 OK、02 排程 Skill 缺失、03 MaaS 200、04 控制面 v13、05 本地回归、06~11 控制台原图
 ├─ historical/   历史诊断：20261206-a01~a11、historical-01~06
 ├─ status/       队长文字同步摘要 a12（非控制台证据）
 ├─ README.md
@@ -58,13 +58,12 @@ a01–a11 只作为历史诊断过程，不再作为当前结论；a12 只是文
 
 | 缺失项 | 当前情况 | 补交方式 |
 |---|---|---|
-| v14 版本详情 | 控制面仍为 v13，无 v14 | 控制台版本页截图，能看到 v14 |
-| Latest -> v14 | 实测 Latest -> v13 | 访问方式/版本绑定页，`target_version_name=v14` |
-| 当前 AgentArts 配置 | 本次仅 API 实测 | 运行时、Agent、模型、Skill 四个页面截图 |
+| v14 版本详情 | 控制台与 API 均只有 v13 | 如确实存在 v14，补版本页截图；否则以 v13 归档 |
+| Latest -> v14 | 控制台 Latest -> v13 | 同上；如无 v14，请确认以 v13 归档 |
 | 网站主流程当前复测 | 队长确认恢复；本机超时 | 首页 → 开会需求 → proposal/确认 → 日历，完整截图 |
 | 工作空间确认 | 当前查询为 `default` | 若 v14 在别的空间，给出空间名称/ID 与运行时名称 |
 
-MaaS 直连 200 已有本机实测页 `current/03-maas-direct-200.png`；如评委强制要求控制台截图，再补 MaaS 侧截图。
+控制台配置截图已收到（版本列表、运行时 Latest、Agent/模型/Skill、工单），见 `current/06`~`11`。MaaS 直连 200 已有本机实测页 `current/03-maas-direct-200.png`；如评委强制要求控制台截图，再补 MaaS 侧截图。
 
 ## 5. 复现
 
