@@ -30,7 +30,7 @@
 | Runtime Invocation（排程 Skill） | **未通过** | `skill_tool` 返回 `Skill not found: weavetime-schedule-v2`；`schedule_draft=[]`，`written=false` |
 | v14 / Latest -> v14 | **未证实** | 控制台截图与 API 查询均显示 v13，版本列表 v1–v13，没有 v14 |
 | Playground | **平台已知 Bug** | 工单 `TS202612036HEWY7E6OW3U` / `BUG2026112604923`，当前未修复；不重复测试 |
-| 网站主流程 | **队长确认恢复** | `1.95.90.149:22/:80/:8000` 恢复；本诊断机网络路径仍超时，未本地复测 |
+| 网站主流程 | **local 模式通过** | 2026-12-06 本机复测：首页→真实模式方案→确认→周计划；线上 `planApi.mode=local`，未走 AgentArts proxy |
 | 线上模式 | **仍为 local** | 未切 proxy；未改网站；未删 Agent/运行时/Skill |
 
 > 不能写成“AgentArts 已全部通过”或“端到端全部通过”。
@@ -43,7 +43,7 @@
 
 ```text
 docs/evidence/agentarts-20261206/
-├─ current/      当前实测 + 控制台截图：01 短调用 OK、02 排程 Skill 缺失、03 MaaS 200、04 控制面 v13、05 本地回归、06~11 控制台原图
+├─ current/      当前实测 + 控制台截图 + 网站主流程：01 短调用 OK、02 排程 Skill 缺失、03 MaaS 200、04 控制面 v13、05 本地回归、06~11 控制台原图、12~15 网站流程
 ├─ historical/   历史诊断：20261206-a01~a11、historical-01~06
 ├─ status/       队长文字同步摘要 a12（非控制台证据）
 ├─ README.md
@@ -60,10 +60,9 @@ a01–a11 只作为历史诊断过程，不再作为当前结论；a12 只是文
 |---|---|---|
 | v14 版本详情 | 控制台与 API 均只有 v13 | 如确实存在 v14，补版本页截图；否则以 v13 归档 |
 | Latest -> v14 | 控制台 Latest -> v13 | 同上；如无 v14，请确认以 v13 归档 |
-| 网站主流程当前复测 | 队长确认恢复；本机超时 | 首页 → 开会需求 → proposal/确认 → 日历，完整截图 |
 | 工作空间确认 | 当前查询为 `default` | 若 v14 在别的空间，给出空间名称/ID 与运行时名称 |
 
-控制台配置截图已收到（版本列表、运行时 Latest、Agent/模型/Skill、工单），见 `current/06`~`11`。MaaS 直连 200 已有本机实测页 `current/03-maas-direct-200.png`；如评委强制要求控制台截图，再补 MaaS 侧截图。
+控制台配置截图已收到（版本列表、运行时 Latest、Agent/模型/Skill、工单），见 `current/06`~`11`。网站主流程截图已在本机实测并保存，见 `current/12`~`15`；线上后端为 local，不是 AgentArts proxy。MaaS 直连 200 已有本机实测页 `current/03-maas-direct-200.png`；如评委强制要求控制台截图，再补 MaaS 侧截图。
 
 ## 5. 复现
 

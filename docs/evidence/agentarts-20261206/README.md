@@ -14,10 +14,11 @@
 | Runtime Invocation 排程 Skill | **未通过** | `skill_tool` 返回 `Skill not found: weavetime-schedule-v2`；`current/02-schedule-blocked.png` |
 | v14 / Latest -> v14 | **未证实** | 控制台截图与 API 查询均显示 v13，版本列表 v1–v13，没有 v14；`current/04`、`current/06`、`current/07` |
 | AgentArts Playground | **平台已知 Bug** | 工单 `TS202612036HEWY7E6OW3U` / `BUG2026112604923`，当前未修复；不重复测试 |
+| 网站主流程（local 模式） | **通过** | 2026-12-06 本机复测首页→真实模式方案→确认→周计划；`current/12`~`15`。线上 `planApi.mode=local`，未走 AgentArts proxy |
 | 线上模式 | **仍为 local** | 未切 proxy；未改网站；未删 Agent/运行时/Skill |
 
 > 不能写成“AgentArts 已全部通过”或“端到端全部通过”。
-> `current/01`~`05` 是接口实测页；`current/06`~`11` 是用户提供的控制台截图，两者分开标注。
+> `current/01`~`05` 是接口实测页；`current/06`~`11` 是控制台截图；`current/12`~`15` 是网站 local 主流程截图。
 
 ### 0.1 与队长 2026-12-06 同步的差异
 
@@ -27,6 +28,7 @@
 
 - MaaS 直连 200、CSMS `maas-key` 状态 `ENABLED` —— **与同步一致**；
 - Runtime Invocation 模型调用可以返回 `OK` —— **鉴权链路已打通**；
+- 网站可访问，local 模式完成“输入→方案→确认→周计划” —— **网站主流程通过，但不是 AgentArts proxy**；
 - 但控制台截图与 `latest_version` API 查询都显示 **v13**，版本列表只有 v1–v13，**没有 v14**；
 - 同一运行时的 `skill_tool` 明确返回 **`Skill not found: weavetime-schedule-v2`**；
 - 因此排程请求只能返回“排程服务调用失败”，`schedule_draft=[]`、`written=false`。
@@ -52,8 +54,13 @@
 | `current/09-console-agent-skill-iam.png` | 工具与 Skill：`weavetime-schedule-v2`；入站认证 IAM | **控制台原图** |
 | `current/10-console-ticket-TS202612036HEWY7E6OW3U-1.jpg` | 工单 `TS202612036HEWY7E6OW3U`：Playground 卡住的问题描述与已排查项 | **控制台原图** |
 | `current/11-console-ticket-TS202612036HEWY7E6OW3U-2.jpg` | 工单回复：华为云工程师确认平台已知问题，已提交 `BUG2026112604923` | **控制台原图** |
+| `current/12-website-homepage-mock.jpg` | 网站首页：`1.95.90.149` 可达，默认 Mock 演示模式 | **网站截图** |
+| `current/13-website-real-proposal.jpg` | 真实模式：输入“明天下午三点开会一小时”，返回 12-07 15:00–16:00 方案，等待确认 | **网站截图** |
+| `current/14-website-real-confirmed.jpg` | 点击“确认方案”后：轨迹显示已确认，提示已确认并写入日历 | **网站截图** |
+| `current/15-website-week-plan.jpg` | 本周计划：12-07 15:00–16:00「开会」已写入 | **网站截图** |
 
 > `06`~`11` 由队长/用户于 2026-12-06 提供；截图内版本数据更新时间为 2026-12-03 01:03（GMT+8）。它们与 `04` 的 API 查询一致，证明当前可见版本是 v13。
+> `12`~`15` 为 2026-12-06 本机浏览器实测。线上后端 health 显示 `planApi.mode=local`，因此写入走本地确定性排程，不是 AgentArts proxy。
 
 ## 2. 历史诊断快照（`historical/`，只说明过程，不作当前结论）
 
@@ -84,14 +91,13 @@
 
 ## 4. 仍需补交的截图/证据
 
-已收到：控制台版本列表、运行时 Latest、Agent/模型/Skill、工单截图（`current/06`~`11`）。
+已收到：控制台版本列表、运行时 Latest、Agent/模型/Skill、工单截图（`current/06`~`11`）；网站首页、真实模式方案、确认、周计划截图（`current/12`~`15`，2026-12-06 本机实测）。
 
 仍需补：
 
 1. **v14 版本详情**：如 v14 确实存在，请补控制台版本页截图；目前控制台与 API 都只有 v13。
 2. **Latest 的 `target_version_name = v14`**：仅当确实存在 v14 时需要；否则以 v13 归档。
-3. **当前网站主流程截图**：`1.95.90.149:80` 首页 → 输入 “明天下午三点开会一小时” → proposal/确认 → 日历。本诊断机网络路径仍超时，未本地复测。
-4. 如果 v14 与 Skill 实际在另一个工作空间：请给出该工作空间的名称/ID，以及对应的运行时名称。
+3. 如果 v14 与 Skill 实际在另一个工作空间：请给出该工作空间的名称/ID，以及对应的运行时名称。
 
 ## 5. 已知 Bug / 工单
 
@@ -139,6 +145,7 @@ Runtime Invocation 相关脚本：
 
 - `current/01` ~ `05`：2026-12-06 当前接口实测证据（PNG + HTML）
 - `current/06` ~ `11`：用户提供的控制台截图（版本列表、运行时 Latest、Agent/模型/Skill、工单）
+- `current/12` ~ `15`：2026-12-06 本机实测网站主流程（首页、真实模式方案、确认、周计划）
 - `historical/20261206-a01` ~ `a11`：14:27 控制面诊断快照（历史）
 - `historical/historical-01` ~ `06`：更早的控制台截图（历史）
 - `status/20261206-a12-*`：队长文字同步摘要（非控制台证据）
