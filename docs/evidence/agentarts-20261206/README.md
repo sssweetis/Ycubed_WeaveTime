@@ -9,7 +9,7 @@
 | 检查项 | 当前结论 | 依据 |
 |---|---|---|
 | 本地回归（后端 / 桥 / E2E / 边界 / 评测 / Fingerprint） | **通过** | commit `f78b65a`，回归时工作区干净；`current/05-local-regression.png` |
-| MaaS Key 直连 | **通过** | HTTP 200，模型返回 `OK`；`current/03-maas-direct-200.png` |
+| MaaS 连通性 | **通过** | HTTP 200，模型返回 `OK`；`current/03-maas-direct-200.png` + `03-maas-raw-response.json` |
 | Runtime Invocation 鉴权 + 模型调用 | **通过** | “只回复 OK”返回 `assistant_message=OK`；`current/01-runtime-invocation-ok.png` |
 | Runtime Invocation 排程 Skill | **未通过** | `skill_tool` 返回 `Skill not found: weavetime-schedule-v2`；`current/02-schedule-blocked.png` |
 | v14 / Latest -> v14 | **未证实** | 控制台截图与 API 查询均显示 v13，版本列表 v1–v13，没有 v14；`current/04`、`current/06`、`current/07` |
@@ -45,7 +45,7 @@
 |---|---|---|
 | `current/01-runtime-invocation-ok.png/html` | WebSocket E2A `chat.send`，“只回复 OK”，结束帧 `succeeded/e2a.complete`，返回 `OK` | **通过** |
 | `current/02-schedule-blocked.png/html` | “明天下午三点开会一小时”，ToolOutput 计数 1/1/1，`skill_tool` 返回 Skill not found；`/plan` 与 `/api/chat` 均安全失败 | **未通过**（Skill 未加载） |
-| `current/03-maas-direct-200.png/html` | MaaS OpenAI 兼容接口直连 200，GLM-5.3 返回 `OK`，Key 长度 86、前缀 `8ho1` | **通过** |
+| `current/03-maas-direct-200.png/html` | MaaS 连通性测试记录（脱敏整理版）：HTTP 200，GLM-5.3 返回 `OK`，含响应 ID/记录时间；原始响应见 `03-maas-raw-response.json` | **通过** |
 | `current/04-control-plane-v13.png/html` | 控制面只读查询：latest v13、版本 v1–v13、无 v14；`maas-key` ENABLED | **未证实 v14** |
 | `current/05-local-regression.png/html` | commit `f78b65a`、工作区干净；后端 292、桥 32、E2E 13/13、边界 20/20、评测 30/30、Fingerprint 一致 | **通过** |
 | `current/06-console-versions-v13.png` | 控制台版本列表：共 13 个版本，最新 v13，没有 v14 | **控制台原图** |
@@ -125,6 +125,9 @@ cd D:\huawei-ict\Ycubed_WeaveTime
 # 当前实测证据页与 PNG
 python docs\evidence\agentarts-20261206\make_current_evidence.py
 
+# 重新记录一次 MaaS 直连原始响应（脱敏保存）
+python docs\evidence\agentarts-20261206\record_maas_call.py
+
 # 历史 14:27 快照（只读；会重写 snapshot.json，默认不要覆盖历史数据）
 python docs\evidence\agentarts-20261206\collect_snapshot.py
 python docs\evidence\agentarts-20261206\make_evidence.py
@@ -143,7 +146,7 @@ Runtime Invocation 相关脚本：
 
 ## 7. 文件清单
 
-- `current/01` ~ `05`：2026-12-06 当前接口实测证据（PNG + HTML）
+- `current/01` ~ `05`：2026-12-06 当前接口实测证据（PNG + HTML）；`03-maas-raw-response.json` 为 MaaS 原始响应（已脱敏）
 - `current/06` ~ `11`：用户提供的控制台截图（版本列表、运行时 Latest、Agent/模型/Skill、工单）
 - `current/12` ~ `15`：2026-12-06 本机实测网站主流程（首页、真实模式方案、确认、周计划）
 - `historical/20261206-a01` ~ `a11`：14:27 控制面诊断快照（历史）
@@ -152,3 +155,4 @@ Runtime Invocation 相关脚本：
 - `snapshot.json`：14:27 只读快照（脱敏，历史）
 - `collect_snapshot.py` / `make_evidence.py`：历史快照采集与生成
 - `make_current_evidence.py`：当前实测证据页生成
+- `record_maas_call.py`：真实 MaaS 直连调用记录（原始响应脱敏保存）

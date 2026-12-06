@@ -25,7 +25,7 @@
 | 检查项 | 结论 | 依据 |
 |---|---|---|
 | 本地回归 | **通过** | commit `f78b65a`（合并 main `42b2c22` 后），回归时工作区干净；后端 292、桥 32、E2E 13/13、边界 20/20、评测 30/30、Fingerprint 一致 |
-| MaaS Key 直连 | **通过** | HTTP 200，GLM-5.3 返回 `OK`；CSMS `maas-key` 状态 `ENABLED` |
+| MaaS 连通性 | **通过** | HTTP 200，GLM-5.3 返回 `OK`；CSMS `maas-key` 状态 `ENABLED`；原始响应见 `03-maas-raw-response.json` |
 | Runtime Invocation（模型调用） | **通过** | “只回复 OK”返回 `assistant_message=OK` |
 | Runtime Invocation（排程 Skill） | **未通过** | `skill_tool` 返回 `Skill not found: weavetime-schedule-v2`；`schedule_draft=[]`，`written=false` |
 | v14 / Latest -> v14 | **未证实** | 控制台截图与 API 查询均显示 v13，版本列表 v1–v13，没有 v14 |

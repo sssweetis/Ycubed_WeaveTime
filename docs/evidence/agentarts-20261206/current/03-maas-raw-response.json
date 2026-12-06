@@ -1,0 +1,49 @@
+{
+  "recorded_at": "2026-12-06T23:12:01+08:00",
+  "endpoint": "https://api.modelarts-maas.com/openai/v1/chat/completions",
+  "method": "POST",
+  "request": {
+    "model": "GLM-5.3",
+    "messages": [
+      {
+        "role": "user",
+        "content": "只回复 OK"
+      }
+    ],
+    "max_tokens": 100
+  },
+  "http_status": 200,
+  "elapsed_seconds": 1.492,
+  "auth": "Bearer ***hidden***",
+  "response": {
+    "id": "c4565e694583424db359030a65ec57bb",
+    "object": "chat.completion",
+    "created": 1796569920,
+    "model": "glm-5.3",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "reasoning_content": "The user has written \"只回复 OK\" which is Chinese for \"Only reply OK\". This is a simple instruction to only reply with \"OK\".\n\nThis seems like a harmless request. The user wants me to just reply with \"OK\". I should comply with this simple instruction.",
+          "content": "OK"
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 15,
+      "total_tokens": 74,
+      "completion_tokens": 59,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 56
+      }
+    },
+    "service_tier": "default",
+    "kv_transfer_params": null
+  }
+}

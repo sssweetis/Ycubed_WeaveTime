@@ -666,7 +666,7 @@ def build_evidence() -> None:
     h1(doc, "0. 先看结论：哪些通过、哪些没通过")
     table(doc, ["检查项", "当前结论", "依据"], [
         ["本地回归", "通过", "commit f78b65a，工作区干净；后端 292、桥 32、E2E 13/13、边界 20/20、评测 30/30、Fingerprint 一致"],
-        ["MaaS Key 直连", "通过", "HTTP 200，GLM-5.3 返回 OK；CSMS maas-key 状态 ENABLED"],
+        ["MaaS 连通性", "通过", "HTTP 200，GLM-5.3 返回 OK；CSMS maas-key 状态 ENABLED"],
         ["Runtime Invocation（模型调用）", "通过", "“只回复 OK”返回 assistant_message=OK"],
         ["Runtime Invocation（排程 Skill）", "未通过", "skill_tool 返回 Skill not found: weavetime-schedule-v2"],
         ["v14 / Latest -> v14", "未证实", "控制面 latest_version=v13，版本列表 v1–v13，没有 v14"],
@@ -679,7 +679,7 @@ def build_evidence() -> None:
     for name, cap in [
         ("current/01-runtime-invocation-ok.png", "图 1　Runtime Invocation 短调用：WebSocket E2A chat.send，“只回复 OK”返回 200/OK"),
         ("current/02-schedule-blocked.png", "图 2　排程调用：ToolOutput 计数 1/1/1，但 skill_tool 返回 Skill not found；/plan 与 /api/chat 安全失败"),
-        ("current/03-maas-direct-200.png", "图 3　MaaS Key 直连 200：GLM-5.3 返回 OK；Key 仅显示长度与前缀"),
+        ("current/03-maas-direct-200.png", "图 3　MaaS 连通性测试记录（脱敏整理版）：HTTP 200，GLM-5.3 返回 OK；认证信息已隐藏，原始响应见 03-maas-raw-response.json"),
         ("current/04-control-plane-v13.png", "图 4　控制面实测：latest_version=v13，版本 v1–v13，无 v14；maas-key ENABLED"),
         ("current/05-local-regression.png", "图 5　本地最终回归：commit f78b65a、工作区干净；292/32/13/20/30 全通过"),
     ]:

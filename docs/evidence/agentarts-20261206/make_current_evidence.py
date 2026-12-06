@@ -53,15 +53,16 @@ def esc(value) -> str:
     return html.escape(str(value if value is not None else ""))
 
 
-def page(title: str, badge: str, badge_class: str, subtitle: str, body: str) -> str:
+def page(title: str, badge: str, badge_class: str, subtitle: str, body: str,
+         source: str = "Runtime Invocation 实测 / 控制面只读 API", stamp: str = STAMP) -> str:
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>{esc(title)}</title><style>{CSS}</style></head>
 <body><div class="card">
   <div class="top"><div><h1>{esc(title)}</h1><div class="sub">{esc(subtitle)}<br>
-  采集时间：{esc(STAMP)}　来源：Runtime Invocation 实测 / 控制面只读 API</div></div>
+  采集时间：{esc(stamp)}　来源：{esc(source)}</div></div>
   <div class="badge {badge_class}">{esc(badge)}</div></div>
   {body}
-  <div class="foot">本页由真实命令输出整理；不含 AK/SK、API Key、手机号或完整账号 ID，Key 仅显示长度与前缀。
+  <div class="foot">本页由真实命令输出整理；不含 AK/SK、API Key、手机号或完整账号 ID，认证信息已隐藏。
   每一项只代表对应检查项，不能据此写成“AgentArts 端到端全部通过”。</div>
 </div></body></html>"""
 
@@ -110,22 +111,28 @@ def render() -> None:
     )
 
     pages["03-maas-direct-200.html"] = page(
-        "MaaS Key 直连成功",
+        "MaaS 连通性测试记录（脱敏整理版）",
         "HTTP 200",
         "ok",
-        "直连华为云 MaaS OpenAI 兼容接口，验证 Key 可用、模型可响应；仅显示 Key 长度与前缀",
+        "直连华为云 MaaS OpenAI 兼容接口，验证认证可用、模型可响应；认证信息已隐藏",
         """<table>
 <tr><th>接口</th><td><code>POST https://api.modelarts-maas.com/openai/v1/chat/completions</code></td></tr>
 <tr><th>模型</th><td><code>GLM-5.3</code></td></tr>
 <tr><th>请求</th><td><code>{"model":"GLM-5.3","messages":[{"role":"user","content":"只回复 OK"}],"max_tokens":100}</code></td></tr>
-<tr><th>认证</th><td><code>Authorization: Bearer ****</code>（已脱敏；Key 长度 86，前缀 <code>8ho1</code>）</td></tr>
+<tr><th>认证</th><td><code>Authorization: Bearer ****</code>（认证信息已隐藏）</td></tr>
+<tr><th>记录时间</th><td><code>2026-12-06T23:12:01+08:00</code></td></tr>
+<tr><th>响应 ID</th><td><code>c4565e694583424db359030a65ec57bb</code></td></tr>
 <tr><th>HTTP 状态</th><td><b>200</b></td></tr>
+<tr><th>耗时</th><td>1.492 s</td></tr>
 <tr><th>finish_reason</th><td><code>stop</code></td></tr>
 <tr><th>模型输出</th><td><code>OK</code></td></tr>
-<tr><th>Token 用量</th><td>prompt 15 / completion 88 / total 103；reasoning_tokens 85</td></tr>
+<tr><th>Token 用量</th><td>prompt 15 / completion 59 / total 74；reasoning_tokens 56</td></tr>
 <tr><th>CSMS 状态</th><td><code>maas-key</code> = <b>ENABLED</b>（不再是 14:27 快照中的 FROZEN）</td></tr>
 </table>
-<div class="callout ok"><b>结论：</b>MaaS Key 直连可用；<code>max_tokens=10</code> 时输出为空，是 reasoning 消耗了全部 token，不是 Key 失效。</div>""",
+<div class="callout ok"><b>结论：</b>MaaS 认证与模型调用成功。较短 token 限制会被 reasoning 消耗；本次已提高上限并返回 <code>OK</code>。
+原始响应已脱敏保存为 <code>03-maas-raw-response.json</code>，可与本页对照。</div>""",
+        source="本机直连 MaaS OpenAI 接口测试 + 控制面只读核验",
+        stamp="2026-12-06 23:12（Asia/Shanghai）",
     )
 
     pages["04-control-plane-v13.html"] = page(
