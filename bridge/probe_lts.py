@@ -32,10 +32,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--keyword", default="")
     parser.add_argument("--limit", type=int, default=1000)
+    parser.add_argument("--hours", type=int, default=3)
     args = parser.parse_args()
     load_env_file(r"D:\huawei-ict\agentarts.local.env")
     now = datetime.now(timezone.utc)
-    start = str(int((now - timedelta(hours=3)).timestamp() * 1000))
+    start = str(int((now - timedelta(hours=args.hours)).timestamp() * 1000))
     end = str(int((now + timedelta(minutes=5)).timestamp() * 1000))
     url = f"{ENDPOINT}/v2/{PROJECT_ID}/groups/{GROUP_ID}/streams/{STREAM_ID}/content/query"
     body_obj = {
