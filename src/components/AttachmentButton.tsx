@@ -1,4 +1,4 @@
-import {
+﻿import {
   createContext,
   useContext,
   useEffect,
@@ -114,6 +114,25 @@ function defaultDeadline(): string {
     value.getDate(),
   )}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
 }
+
+function toDateTimeLocal(value?: string | null): string {
+  if (!value) {
+    return '';
+  }
+  const matched = value.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+  if (matched) {
+    return `${matched[1]}T${matched[2]}`;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+  const pad = (input: number) => String(input).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
+    parsed.getDate(),
+  )}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 
 function parseDurationMinutes(line: string): number | null {
   const hour = line.match(/(\d+(?:\.\d+)?)\s*(?:小时|h|钟头)/i);

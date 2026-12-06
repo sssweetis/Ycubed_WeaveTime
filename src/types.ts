@@ -93,9 +93,21 @@ export interface ValidationResult {
   warnings: ValidationIssue[];
 }
 
+export interface ClarificationPartial {
+  intent?: string;
+  title?: string | null;
+  duration_minutes?: number | null;
+  target_date?: string | null;
+  deadline?: string | null;
+  explicit_start?: string | null;
+  missing?: string[];
+  allowed_dates?: string[];
+}
+
 export interface PlanResponse {
   assistant_message: string;
   clarifying_questions: ClarifyingQuestion[];
+  partial?: ClarificationPartial;
   tasks: Task[];
   schedule_draft: ScheduleBlock[];
   unscheduled: UnscheduledTask[];

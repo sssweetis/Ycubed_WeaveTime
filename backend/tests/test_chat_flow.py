@@ -75,6 +75,99 @@ class TestIntentAndSlots(Base):
         self.assertEqual(second["tasks_preview"][0]["estimated_minutes"], 240)
         self.assertTrue(second["tasks_preview"][0]["deadline"].startswith("2026-11-20"))
 
+    def test_requested_weekday_period_stays_inside_that_period(self):
+        result = self.turn("周五下午交实验报告，大概2小时")
+        self.assertEqual(result["type"], "proposal", result)
+        blocks = result["schedule_draft"]
+        self.assertTrue(blocks)
+        self.assertTrue(all(block["date"] == "2026-11-20" for block in blocks), blocks)
+        self.assertTrue(all("12:00" <= block["start_time"] < block["end_time"] <= "18:00" for block in blocks), blocks)
+
+    def test_next_week_period_does_not_move_to_current_week(self):
+        result = self.turn("下周三上午开会1小时")
+        self.assertEqual(result["type"], "proposal", result)
+        blocks = result["schedule_draft"]
+        self.assertTrue(blocks)
+        self.assertTrue(all(block["date"] == "2026-11-25" for block in blocks), blocks)
+        self.assertTrue(all("08:00" <= block["start_time"] < block["end_time"] <= "12:00" for block in blocks), blocks)
+
+    def test_explicit_day_without_period_keeps_the_day(self):
+        result = self.turn("这周六整理比赛材料，3小时")
+        self.assertEqual(result["type"], "proposal", result)
+        blocks = result["schedule_draft"]
+        self.assertEqual({block["date"] for block in blocks}, {"2026-11-21"}, blocks)
+
+    def test_scheduling_question_is_not_part_of_task_title(self):
+        analysis = analyze_message("本周复习6小时怎么排", now=NOW)
+        self.assertEqual(analysis.title, "复习")
+        self.assertEqual(analysis.duration_minutes, 360)
+        self.assertEqual(analysis.missing, [])
+        self.assertEqual(analysis.allowed_dates, [
+            "2026-11-17",
+            "2026-11-18",
+            "2026-11-19",
+            "2026-11-20",
+            "2026-11-21",
+            "2026-11-22",
+        ])
+
+    def test_exact_start_only_asks_duration_then_keeps_the_time(self):
+        first = self.turn("我周五17:30要吃饭")
+        self.assertEqual(first["type"], "clarification", first)
+        self.assertEqual(first["partial"]["missing"], ["duration"])
+        self.assertTrue(first["partial"]["explicit_start"].startswith("2026-11-20T17:30"))
+        second = self.turn("30分钟", sid=first["session_id"])
+        self.assertEqual(second["type"], "proposal", second)
+        self.assertEqual(
+            [(b["date"], b["start_time"], b["end_time"]) for b in second["schedule_draft"]],
+            [("2026-11-20", "17:30", "18:00")],
+        )
+
+    def test_noon_one_oclock_is_13_not_01(self):
+        result = self.turn("明天中午我和朋友吃饭，一点钟开始，吃两小时")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertEqual(
+            [(b["date"], b["start_time"], b["end_time"]) for b in result["schedule_draft"]],
+            [("2026-11-18", "13:00", "15:00")],
+        )
+
+    def test_time_correction_updates_existing_task_instead_of_duplicating(self):
+        first = self.turn("明天中午我和朋友吃饭，一点钟开始，吃两小时")
+        self.assertEqual(first["type"], "proposal", first)
+        corrected = self.turn("从下午两点开始", sid=first["session_id"])
+        self.assertEqual(corrected["type"], "proposal", corrected)
+        self.assertEqual(len(corrected["tasks_preview"]), 1)
+        self.assertEqual(
+            [(b["date"], b["start_time"], b["end_time"]) for b in corrected["schedule_draft"]],
+            [("2026-11-18", "14:00", "16:00")],
+        )
+
+    def test_alt_separator_generates_two_tasks(self):
+        result = self.turn("这周三下午两点到四点上体育课，另外周五晚上复习高数2小时")
+        self.assertEqual(result["type"], "proposal", result)
+        titles = [task["title"] for task in result["tasks_preview"]]
+        self.assertEqual(titles, ["体育课", "复习高数"])
+        self.assertEqual({block["date"] for block in result["schedule_draft"]}, {
+            "2026-11-18", "2026-11-20",
+        })
+
+    def test_week_scope_splits_long_task_across_remaining_days(self):
+        result = self.turn("本周复习6小时怎么排")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertEqual(sum(block["minutes"] for block in result["schedule_draft"]), 360)
+        self.assertGreater(len({block["date"] for block in result["schedule_draft"]}), 1)
+
+    def test_weekday_range_respects_evening_and_chunk_limit(self):
+        result = self.turn("本周学习6小时，安排在周一到周日晚上，每次不超过1小时")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertTrue(result["schedule_draft"])
+        self.assertTrue(all(block["start_time"] >= "18:00" for block in result["schedule_draft"]))
+        self.assertTrue(all(block["minutes"] <= 60 for block in result["schedule_draft"]))
+        self.assertTrue(all(block["date"] in {
+            "2026-11-17", "2026-11-18", "2026-11-19",
+            "2026-11-20", "2026-11-21", "2026-11-22"
+        } for block in result["schedule_draft"]))
+
     def test_duration_only_merges_current_draft(self):
         first = self.propose()
         sid = first["session_id"]
@@ -94,6 +187,19 @@ class TestIntentAndSlots(Base):
         self.assertIn("健身", "".join(titles))
         self.assertIn("训练", "".join(titles))
         self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
+
+    def test_regenerate_migrates_old_task_to_explicit_window(self):
+        first = self.propose("周五下午交实验报告，大概2小时")
+        sid = first["session_id"]
+        session = sessions.get(sid)
+        session["tasks"][0].pop("window_start", None)
+        session["tasks"][0].pop("window_end", None)
+        sessions.save(session)
+        regenerated = regenerate_proposal(sid, mode="reschedule", now=NOW)
+        blocks = regenerated["schedule_draft"]
+        self.assertTrue(blocks)
+        self.assertTrue(all(block["date"] == "2026-11-20" for block in blocks), blocks)
+        self.assertTrue(all("12:00" <= block["start_time"] < block["end_time"] <= "18:00" for block in blocks), blocks)
 
     def test_update_task_generates_update_proposal(self):
         first = self.turn("周五前复习高数，2小时")
@@ -134,6 +240,38 @@ class TestIntentAndSlots(Base):
 
     def test_server_timezone_is_fixed(self):
         self.assertEqual(week_context()["timezone"], "Asia/Shanghai")
+
+
+    def test_fixed_time_range_creates_one_locked_block(self):
+        result = self.turn("周三上午十点到十二点上体育课")
+        self.assertEqual(result["type"], "proposal", result)
+        self.assertEqual(len(result["tasks_preview"]), 1)
+        task = result["tasks_preview"][0]
+        self.assertEqual(task["title"], "体育课")
+        self.assertEqual(task["date"], "2026-11-18")
+        self.assertEqual(task["start_time"], "10:00")
+        self.assertEqual(task["end_time"], "12:00")
+        self.assertEqual(task["estimated_minutes"], 120)
+        self.assertEqual(len(result["schedule_draft"]), 1)
+        block = result["schedule_draft"][0]
+        self.assertEqual(block["start_time"], "10:00")
+        self.assertEqual(block["end_time"], "12:00")
+        self.assertIn("锁定任务", block["reason"])
+
+
+    def test_too_short_duration_returns_clarification(self):
+        result = self.turn("请安排：12月3日 全天，预计2分钟，截止 2026-12-03 23:59")
+        self.assertEqual(result["type"], "clarification")
+        self.assertEqual(result["tasks_preview"], [])
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
+        self.assertIn("15 分钟", result["assistant_message"])
+
+    def test_all_day_returns_clarification(self):
+        result = self.turn("学习高数，12月3日全天，预计20分钟，截止 2026-12-03 23:59")
+        self.assertEqual(result["type"], "clarification")
+        self.assertEqual(result["tasks_preview"], [])
+        self.assertIn("全天安排暂不支持", result["assistant_message"])
+        self.assertEqual(len(store.get_calendar(None)["tasks"]), 0)
 
 
 class TestProposalAndConfirm(Base):
@@ -386,6 +524,39 @@ class TestHttpChat(Base):
         self.assertEqual(status, 200)
         self.assertEqual(confirmed["type"], "confirmed")
         self.assertTrue(confirmed["written"])
+
+    def test_chat_profile_context_is_sanitized_and_saved(self):
+        status, payload = self._post(
+            "/api/chat",
+            {
+                "text": "你好",
+                "profile_context": {
+                    "gender": "female",
+                    "age": 20,
+                    "school": "  陕西师范大学  ",
+                    "grade": "大三",
+                    "major": "计算机科学学院",
+                    "nickname": "不应保存",
+                },
+            },
+        )
+        self.assertEqual(status, 200)
+        saved = sessions.get(payload["session_id"])
+        self.assertEqual(saved["profile_context"], {
+            "gender": "female",
+            "age": 20,
+            "school": "陕西师范大学",
+            "grade": "大三",
+            "major": "计算机科学学院",
+        })
+
+    def test_chat_rejects_invalid_profile_age(self):
+        status, payload = self._post(
+            "/api/chat",
+            {"text": "你好", "profile_context": {"age": 0}},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("age", payload["error"]["message"])
 
     def test_chat_clarification_over_http(self):
         status, payload = self._post("/api/chat", {"text": "你好"})

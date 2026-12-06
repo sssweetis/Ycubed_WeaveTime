@@ -39,6 +39,19 @@ class NaturalLanguageAdapterTest(unittest.TestCase):
         self.assertEqual(response["schedule_draft"][0]["date"], target.isoformat())
         self.assertEqual(response["schedule_draft"][0]["start_time"], "19:00")
 
+    def test_explicit_period_creates_scheduling_window(self):
+        analysis = analyze_message("周五下午交实验报告，大概2小时", now=NOW)
+        self.assertEqual(analysis.target_date, "2026-11-13")
+        self.assertEqual(analysis.window, {
+            "start": "2026-11-13T12:00:00+08:00",
+            "end": "2026-11-13T18:00:00+08:00",
+        })
+
+    def test_deadline_wording_does_not_lock_to_the_deadline_day(self):
+        analysis = analyze_message("周五前交实验报告，大概2小时", now=NOW)
+        self.assertEqual(analysis.target_date, "2026-11-13")
+        self.assertIsNone(analysis.window)
+
     def test_review_subject_keeps_context(self):
         analysis = analyze_message("明天下午3点复习高数，预计1小时")
         self.assertTrue(analysis.complete)

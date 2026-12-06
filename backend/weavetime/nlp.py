@@ -50,6 +50,11 @@ class MessageAnalysis:
     target_title: str | None = None
     operation: str = "create"
     confidence: float = 0.9
+    allowed_dates: list[str] = field(default_factory=list)
+    day_window_start: str | None = None
+    day_window_end: str | None = None
+    max_chunk_minutes: int | None = None
+    daily_cap_minutes: int | None = None
 
     @property
     def complete(self) -> bool:
@@ -71,6 +76,11 @@ class MessageAnalysis:
             "target_title": self.target_title,
             "operation": self.operation,
             "confidence": self.confidence,
+            "allowed_dates": list(self.allowed_dates),
+            "day_window_start": self.day_window_start,
+            "day_window_end": self.day_window_end,
+            "max_chunk_minutes": self.max_chunk_minutes,
+            "daily_cap_minutes": self.daily_cap_minutes,
         }
 
 
@@ -82,7 +92,7 @@ def _safe_date(year: int, month: int, day: int, fallback: datetime) -> datetime:
 
 
 _CN_DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
-_CN_NUM = r"(?:\d{1,2}|[零一二三四五六七八九十]{1,3})"
+_CN_NUM = r"(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})"
 
 
 def _cn_number(value: str) -> int:
@@ -158,15 +168,24 @@ def _parse_duration(text: str) -> tuple[int, bool]:
 
 def _parse_title(text: str) -> str:
     cleaned = re.sub(r"20\d{2}\s*[年./-]\s*\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", text)
-    cleaned = re.sub(r"\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", cleaned)
-    cleaned = re.sub(r"(下)?(?:周|星期)[一二三四五六日天]", "", cleaned)
-    cleaned = re.sub(r"今天|明天|后天|今晚|明晚", "", cleaned)
+    cleaned = re.sub(r"^(?:这周|本周|下周|每周)(?![一二三四五六日天])", "", cleaned.strip())
+    cleaned = re.sub(r"(?<![\d:])\d{1,2}\s*[月./-]\s*\d{1,2}\s*日?", "", cleaned)
+    cleaned = re.sub(r"(?:这|下)?(?:周|星期)[一二三四五六日天]", "", cleaned)
+    cleaned = re.sub(r"今天|明天|后天|今晚|明晚|全天|整天", "", cleaned)
+    cleaned = re.sub(
+        rf"(?:上午|下午|晚上|傍晚|中午|早上|凌晨)?\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?\s*(?:到|至|-|~|—)\s*{_CN_NUM}\s*(?::|点|時|时)\s*(?:{_CN_NUM})?",
+        "",
+        cleaned,
+    )
     cleaned = re.sub(r"\d{1,2}\s*[:：]\s*\d{2}", "", cleaned)
-    cleaned = re.sub(r"(上午|下午|晚上|傍晚|中午|早上)?\s*\d{1,2}\s*[点時时](?:\d{1,2}分?)?", "", cleaned)
+    cleaned = re.sub(rf"(上午|下午|晚上|傍晚|中午|早上)?\s*{_CN_NUM}\s*[点時时](?:{_CN_NUM}分?)?", "", cleaned)
     cleaned = re.sub(r"\d+(?:\.\d+)?\s*个?\s*小时|\d+\s*分钟|半小时|预计", "", cleaned)
+    cleaned = re.sub(r"(?:应该|该|要)?(?:怎么|如何|怎样)(?:排|安排|规划|做)?[？?]?$", "", cleaned.strip())
+    if "上课" in cleaned:
+        return "上课"
     cleaned = re.split(r"[，。；;,.!?！？]", cleaned)[0]
-    cleaned = re.sub(r"^(请帮我安排|请帮我|帮我安排|我要|我想|请|帮我|安排|去|在|于)[：:\s]*", "", cleaned.strip())
-    cleaned = re.sub(r"^(交|完成|写|做)\s*", "", cleaned)
+    cleaned = re.sub(r"^(请帮我安排|请帮我|帮我安排|我要|我想|请|帮我|安排|去|在|于|到|上|有|参加|进行)[：:\s]*", "", cleaned.strip())
+    cleaned = re.sub(r"^(交|完成|写|做|上|有|参加|进行)\s*", "", cleaned)
     cleaned = re.sub(r"(之前|以前|前)$", "", cleaned)
     cleaned = cleaned.replace("*", "").replace("`", "").replace("**", "")
     cleaned = re.sub(r"^(以下信息均为|信息均为)", "", cleaned).strip(" ：:，。")
@@ -303,6 +322,16 @@ def _parse_period(text: str) -> tuple[str, int, int] | None:
     return None
 
 
+def _time_source(text: str) -> str:
+    """移除截止时间从句，避免把截止 23:59 误当成开始时间。"""
+    return re.sub(
+        r"(?:截止|deadline|due)\s*(?:到|至|于)?[^，。；;\n]*",
+        "",
+        text,
+        flags=re.I,
+    ).strip()
+
+
 def _parse_time_range(text: str) -> tuple[int, int, int, int] | None:
     match = re.search(
         rf"(?P<h1>{_CN_NUM})\s*(?::|点|時|时)\s*(?P<m1>{_CN_NUM})?\s*(?:到|至|-|~|—)\s*"
@@ -314,9 +343,9 @@ def _parse_time_range(text: str) -> tuple[int, int, int, int] | None:
     h1, m1 = _cn_number(match.group("h1")), _cn_number(match.group("m1") or "0")
     h2, m2 = _cn_number(match.group("h2")), _cn_number(match.group("m2") or "0")
     period = _parse_period(text[: match.start()])
-    if period and period[0] in ("下午", "晚上", "傍晚") and h1 < 12:
+    if period and period[0] in ("中午", "下午", "晚上", "傍晚") and h1 < 12:
         h1 += 12
-    if period and period[0] in ("下午", "晚上", "傍晚") and h2 < 12:
+    if period and period[0] in ("中午", "下午", "晚上", "傍晚") and h2 < 12:
         h2 += 12
     if not (0 <= h1 <= 23 and 0 <= h2 <= 23 and 0 <= m1 <= 59 and 0 <= m2 <= 59):
         return None
@@ -336,9 +365,55 @@ def _parse_exact_time(text: str) -> tuple[int, int] | None:
         return None
     hour = _cn_number(match.group("hour"))
     minute = _cn_number(match.group("minute") or "0")
-    if match.group("period") in ("下午", "晚上", "傍晚") and hour < 12:
+    if match.group("period") in ("中午", "下午", "晚上", "傍晚") and hour < 12:
         hour += 12
     return (hour, minute) if 0 <= hour <= 23 and 0 <= minute <= 59 else None
+
+
+def _parse_max_chunk_exact(text: str) -> int | None:
+    match = re.search(
+        rf"(?:每次|单次|每段)?\s*(?:不超过|最多|最多安排|控制在)\s*(?P<num>{_CN_NUM})\s*个?\s*(?:小时|钟头|分钟)",
+        text,
+    )
+    if not match:
+        return None
+    unit = match.group(0)
+    value = _cn_number(match.group("num"))
+    return value * 60 if ("小时" in unit or "钟头" in unit) else value
+
+
+def _scope_dates(text: str, now: datetime) -> list[str]:
+    """解析“本周/下周”或“周一到周五”这类多日范围。"""
+    this_monday = monday_of(now).date()
+    next_monday = this_monday + timedelta(days=7)
+
+    range_match = re.search(
+        r"(?:(下周|这周|本周)\s*)?(?:周|星期)([一二三四五六日天])\s*(?:到|至|-|~)\s*(?:周|星期)([一二三四五六日天])",
+        text,
+    )
+    if range_match:
+        prefix = range_match.group(1)
+        start_idx = _WEEKDAY[range_match.group(2)]
+        end_idx = _WEEKDAY[range_match.group(3)]
+        if end_idx < start_idx:
+            end_idx += 7
+        monday = next_monday if prefix == "下周" else this_monday
+        dates = [monday + timedelta(days=start_idx + offset) for offset in range(end_idx - start_idx + 1)]
+        if prefix != "下周":
+            dates = [day for day in dates if day >= now.date()]
+            if not dates:
+                dates = [monday + timedelta(days=7 + start_idx + offset) for offset in range(end_idx - start_idx + 1)]
+        return [day.isoformat() for day in dates]
+
+    if re.search(r"(?<![周星期])(?:本周|这周|下周)(?![一二三四五六日天])", text):
+        monday = next_monday if "下周" in text else this_monday
+        dates = [monday + timedelta(days=offset) for offset in range(7)]
+        if "下周" not in text:
+            dates = [day for day in dates if day >= now.date()]
+        if not dates:
+            dates = [monday + timedelta(days=7 + offset) for offset in range(7)]
+        return [day.isoformat() for day in dates]
+    return []
 
 
 def _parse_duration_exact(text: str) -> int | None:
@@ -352,6 +427,46 @@ def _parse_duration_exact(text: str) -> int | None:
     if match:
         return _cn_number(match.group("num"))
     return None
+
+
+def _has_deadline_wording(text: str) -> bool:
+    """判断日期是在说截止期限，而不是指定当天执行。"""
+    return bool(re.search(
+        r"(?:截止|最晚|不晚于|ddl|due|(?:周|星期)[一二三四五六日天](?:之前|以前|前))",
+        text,
+        re.I,
+    ))
+
+
+def infer_schedule_window(text: str, deadline: str | None, duration_minutes: int | None = None) -> dict | None:
+    """为旧会话中的任务补出“指定日/时段”窗口，不改变明确的截止期限。"""
+    if not text or not deadline or _has_deadline_wording(text):
+        return None
+    try:
+        deadline_dt = datetime.fromisoformat(str(deadline))
+    except ValueError:
+        return None
+    day = deadline_dt.date()
+    time_text = _time_source(text)
+    time_range = _parse_time_range(time_text)
+    if time_range:
+        sh, sm, eh, em = time_range
+        start = datetime(day.year, day.month, day.day, sh, sm, tzinfo=TZ)
+        end = datetime(day.year, day.month, day.day, eh, em, tzinfo=TZ)
+        return {"start": start.isoformat(), "end": end.isoformat()} if end > start else None
+    exact = _parse_exact_time(time_text)
+    if exact and duration_minutes:
+        start = datetime(day.year, day.month, day.day, exact[0], exact[1], tzinfo=TZ)
+        return {"start": start.isoformat(), "end": (start + timedelta(minutes=duration_minutes)).isoformat()}
+    period = _parse_period(time_text)
+    if period:
+        _, start_h, end_h = period
+        start = datetime(day.year, day.month, day.day, start_h, 0, tzinfo=TZ)
+        end = datetime(day.year, day.month, day.day, end_h, 0, tzinfo=TZ)
+        return {"start": start.isoformat(), "end": end.isoformat()}
+    start = datetime(day.year, day.month, day.day, 0, 0, tzinfo=TZ)
+    end = datetime(day.year, day.month, day.day, 23, 59, tzinfo=TZ)
+    return {"start": start.isoformat(), "end": end.isoformat()}
 
 
 def _parse_target_date(text: str, now: datetime) -> tuple[date | None, str | None]:
@@ -405,7 +520,11 @@ def _clean_title(text: str) -> str | None:
     cleaned = re.sub(r"(上午|下午|晚上|傍晚|中午|早上|凌晨)", "", cleaned)
     cleaned = re.sub(r"^(完|好)", "", cleaned.strip())
     cleaned = re.sub(r"^(前|在|于|到|去)", "", cleaned.strip())
+    cleaned = re.sub(r"(?:应该|该|要)?(?:怎么|如何|怎样)(?:排|安排|规划|做)?[？?]?$", "", cleaned.strip())
     cleaned = cleaned.strip(" ：:，。！？、,.!?")
+    # “学习/复习”单独出现也可以作为任务名，避免把“学习怎么排”误判成缺任务名。
+    if cleaned in {"学习", "复习"}:
+        return cleaned
     if not cleaned or cleaned in VAGUE_TITLES or cleaned == "安排任务" or len(cleaned) < 2:
         return None
     return cleaned[:40]
@@ -543,6 +662,11 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         if target is not None and title and duration and not date_error and target >= now.date():
             deadline_dt = datetime(target.year, target.month, target.day, 23, 59, tzinfo=TZ)
             if deadline_dt > now:
+                window = None
+                if not _has_deadline_wording(text):
+                    day_start = datetime(target.year, target.month, target.day, 0, 0, tzinfo=TZ)
+                    day_end = datetime(target.year, target.month, target.day, 23, 59, tzinfo=TZ)
+                    window = {"start": day_start.isoformat(), "end": day_end.isoformat()}
                 return MessageAnalysis(
                     intent="task",
                     text=text,
@@ -550,6 +674,7 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
                     duration_minutes=duration,
                     target_date=target.isoformat(),
                     deadline=deadline_dt.isoformat(),
+                    window=window,
                     questions=[],
                     note="date_only_with_draft",
                 )
@@ -563,32 +688,85 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             note=date_error or "date_only",
         )
 
-    if intent == "amend_duration":
+    correction_match = re.fullmatch(
+        r"(?:改到|改成|调整到|调整成|挪到|移到|从)?\s*"
+        r"(?:(?:今天|明天|后天|本周|下周|周[一二三四五六日天]|星期[一二三四五六日天]|上午|下午|中午|晚上)?\s*)?"
+        r"(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*(?::|点|时)\s*"
+        r"(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})?\s*(?:开始|起)?[。！？!?]*",
+        text.strip(),
+    )
+    draft_correction = bool(draft.get("title") and correction_match)
+    if draft_correction:
+        title = draft.get("title")
+    elif intent == "amend_duration":
         title = draft.get("title") or _clean_title(text)
     else:
         title = _clean_title(text) or draft.get("title")
     duration = _parse_duration_exact(text)
     if duration is None:
         duration = draft.get("duration_minutes")
+    max_chunk_minutes = _parse_max_chunk_exact(text) or draft.get("max_chunk_minutes")
+    daily_cap_minutes = None
+    duration_error = None
+    if duration is not None and duration < 15:
+        duration_error = "单次任务至少 15 分钟，请重新确认时长。"
+        duration = None
     target, date_error = _parse_target_date(text, now)
-    if target is None and draft.get("target_date"):
+    scope_dates = _scope_dates(text, now)
+    if scope_dates:
+        target = date.fromisoformat(scope_dates[0])
+    elif target is None and draft.get("target_date"):
         try:
             target = date.fromisoformat(str(draft["target_date"]))
         except ValueError:
             target = None
-    explicit_start = _parse_exact_time(text)
-    time_range = _parse_time_range(text)
-    period = _parse_period(text)
+    time_text = _time_source(text)
+    all_day = "全天" in time_text or "整天" in time_text
+    explicit_start = _parse_exact_time(time_text)
+    time_range = _parse_time_range(time_text)
+    period = _parse_period(time_text)
+    if explicit_start and period and period[0] in ("中午", "下午", "晚上", "傍晚") and explicit_start[0] < 12:
+        explicit_start = (explicit_start[0] + 12, explicit_start[1])
+    if not time_range and not explicit_start and not period and draft.get("explicit_start"):
+        try:
+            drafted_start = datetime.fromisoformat(str(draft["explicit_start"]))
+            if target is None or drafted_start.date() == target:
+                explicit_start = (drafted_start.hour, drafted_start.minute)
+                target = drafted_start.date()
+        except ValueError:
+            pass
     window = None
     deadline_dt: datetime | None = None
     past_reason = None
     explicit_iso = None
+    allowed_dates: list[str] = list(scope_dates)
+    day_window_start: str | None = None
+    day_window_end: str | None = None
+    deadline_wording = _has_deadline_wording(text)
 
     if date_error:
         past_reason = f"{date_error}，换一个日期？"
+    elif allowed_dates:
+        last_day = date.fromisoformat(allowed_dates[-1])
+        if period:
+            _, start_h, end_h = period
+            day_window_start = f"{start_h:02d}:00"
+            day_window_end = f"{end_h:02d}:00"
+            deadline_dt = datetime(last_day.year, last_day.month, last_day.day, end_h, 0, tzinfo=TZ)
+        else:
+            day_window_start = "08:00"
+            day_window_end = "23:00"
+            deadline_dt = datetime(last_day.year, last_day.month, last_day.day, 23, 59, tzinfo=TZ)
+        if duration and allowed_dates:
+            raw_daily = duration / len(allowed_dates)
+            daily_cap_minutes = max(30, int((raw_daily + 29) // 30 * 30))
+        if deadline_dt <= now:
+            past_reason = "这个时间范围已经过去，换一个日期范围？"
     elif target is not None:
         if target < now.date():
             past_reason = f"{target.isoformat()} 已经过去，换一个日期？"
+        elif all_day:
+            past_reason = "全天安排暂不支持，请给一个具体时间段，例如 10:00–12:00。"
         elif time_range:
             sh, sm, eh, em = time_range
             start_dt = datetime(target.year, target.month, target.day, sh, sm, tzinfo=TZ)
@@ -600,22 +778,24 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             else:
                 deadline_dt = end_dt
                 window = {"start": start_dt.isoformat(), "end": end_dt.isoformat()}
-                duration = duration or int((end_dt - start_dt).total_seconds() // 60)
+                duration = int((end_dt - start_dt).total_seconds() // 60)
+                explicit_iso = start_dt.isoformat()
         elif explicit_start:
             hour, minute = explicit_start
             start_dt = datetime(target.year, target.month, target.day, hour, minute, tzinfo=TZ)
             if start_dt <= now:
                 past_reason = "这个时间已经过去，换一个时间？"
-            elif duration:
-                deadline_dt = start_dt + timedelta(minutes=duration)
-                window = {"start": start_dt.isoformat(), "end": deadline_dt.isoformat()}
+            else:
                 explicit_iso = start_dt.isoformat()
+                if duration:
+                    deadline_dt = start_dt + timedelta(minutes=duration)
+                    window = {"start": start_dt.isoformat(), "end": deadline_dt.isoformat()}
         elif period:
             _, start_h, end_h = period
             deadline_dt = datetime(target.year, target.month, target.day, end_h, 0, tzinfo=TZ)
             if deadline_dt <= now:
                 past_reason = "这个时间段已经过去，换一个时间？"
-            else:
+            elif not deadline_wording:
                 window = {
                     "start": datetime(target.year, target.month, target.day, start_h, 0, tzinfo=TZ).isoformat(),
                     "end": deadline_dt.isoformat(),
@@ -624,6 +804,11 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
             deadline_dt = datetime(target.year, target.month, target.day, 23, 59, tzinfo=TZ)
             if deadline_dt <= now:
                 past_reason = "这个日期已经过去，换一个日期？"
+            elif not deadline_wording:
+                window = {
+                    "start": datetime(target.year, target.month, target.day, 0, 0, tzinfo=TZ).isoformat(),
+                    "end": deadline_dt.isoformat(),
+                }
 
     missing: list[str] = []
     if not title:
@@ -632,11 +817,26 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         missing.append("duration")
     if past_reason:
         missing.append("target_date_range")
-    elif deadline_dt is None:
+    elif deadline_dt is None and not explicit_iso and not allowed_dates:
         missing.append("target_date_range")
 
     questions = _make_questions(missing, past_reason=past_reason)
-    if title and duration and deadline_dt and not past_reason:
+    if duration_error:
+        questions = [q for q in questions if q.get("id") != "q_duration"]
+        questions.insert(
+            0,
+            {
+                "id": "q_duration_min",
+                "question": duration_error,
+                "options": [
+                    {"id": "q_duration_min_15", "label": "15 分钟"},
+                    {"id": "q_duration_min_30", "label": "30 分钟"},
+                    {"id": "q_duration_min_60", "label": "1 小时"},
+                ],
+                "free_input": True,
+            },
+        )
+    if title and duration and (deadline_dt or explicit_iso or allowed_dates) and not past_reason:
         questions = []
 
     return MessageAnalysis(
@@ -651,7 +851,12 @@ def analyze_message(text: str, now: datetime | None = None, draft: dict | None =
         missing=missing,
         questions=questions,
         past=bool(past_reason),
-        note=past_reason or "",
+        note=duration_error or past_reason or ("draft_correction" if draft_correction else ""),
+        allowed_dates=allowed_dates,
+        day_window_start=day_window_start,
+        day_window_end=day_window_end,
+        max_chunk_minutes=max_chunk_minutes if isinstance(max_chunk_minutes, int) else None,
+        daily_cap_minutes=daily_cap_minutes,
     )
 
 
@@ -687,6 +892,19 @@ def analysis_to_contract(
                 "end_time": (start + timedelta(minutes=analysis.duration_minutes)).strftime("%H:%M"),
             }
         )
+    if analysis.window:
+        task["window_start"] = analysis.window["start"]
+        task["window_end"] = analysis.window["end"]
+    if analysis.allowed_dates:
+        task["allowed_dates"] = list(analysis.allowed_dates)
+    if analysis.day_window_start:
+        task["day_window_start"] = analysis.day_window_start
+    if analysis.day_window_end:
+        task["day_window_end"] = analysis.day_window_end
+    if analysis.max_chunk_minutes:
+        task["max_chunk_minutes"] = analysis.max_chunk_minutes
+    if analysis.daily_cap_minutes:
+        task["daily_cap_minutes"] = analysis.daily_cap_minutes
     existing = [dict(item) for item in (existing_tasks or []) if isinstance(item, dict)]
     first = date.fromisoformat(analysis.target_date) if analysis.target_date else date.today()
     week = monday_of(datetime.combine(first, datetime.min.time(), tzinfo=TZ)).date()
@@ -722,5 +940,16 @@ def analyze_message_set(text: str, now: datetime | None = None, draft: dict | No
             for title in (first, second)
         ]
         if all(analysis.complete for analysis in analyses):
+            return analyses
+    parts = [
+        part.strip("，,。；; ")
+        for part in re.split(r"(?:[，,；;]\s*)?(?:另外|还有|同时|以及)\s*", raw)
+        if part.strip("，,。；; ")
+    ]
+    if len(parts) <= 1 and "；" in raw:
+        parts = [part.strip() for part in raw.split("；") if part.strip()]
+    if len(parts) > 1:
+        analyses = [analyze_message(part, now=now, draft=draft) for part in parts]
+        if sum(1 for analysis in analyses if analysis.title) >= 2:
             return analyses
     return [analyze_message(raw, now=now, draft=draft)]

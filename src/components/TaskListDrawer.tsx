@@ -134,7 +134,7 @@ export default function TaskListDrawer({
         style={{ marginBottom: 14 }}
         onClick={onOpenCalendarToday}
       >
-        打开日历并定位到今天
+        打开日历
       </Button>
 
       <div className="drawer-toolbar">

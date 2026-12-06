@@ -36,6 +36,7 @@ interface WeekPlanBoardProps {
   onDelete: (block: PlanBlockView) => void;
   onRegenerate?: () => void;
   onAdjustConflict?: (taskId: string) => void;
+  readOnly?: boolean;
 }
 
 const statusLabel: Record<TaskStatus, string> = {
@@ -108,6 +109,7 @@ export default function WeekPlanBoard({
   onDelete,
   onRegenerate,
   onAdjustConflict,
+  readOnly = false,
 }: WeekPlanBoardProps) {
   const confirmedSet = new Set(confirmedKeys);
   const allBlocks = days.flatMap((day) => day.blocks);
@@ -179,12 +181,6 @@ export default function WeekPlanBoard({
       startLeft: node.scrollLeft,
       moved: false,
     };
-    node.classList.add('is-dragging');
-    try {
-      node.setPointerCapture(event.pointerId);
-    } catch {
-      // 某些浏览器在指针已释放时会抛错，忽略即可。
-    }
   };
 
   const handleWeekPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -198,6 +194,12 @@ export default function WeekPlanBoard({
     }
     drag.moved = true;
     event.preventDefault();
+    event.currentTarget.classList.add('is-dragging');
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些浏览器在指针已释放时会抛错，忽略即可。
+    }
     event.currentTarget.scrollLeft = drag.startLeft - dx;
   };
 
@@ -270,14 +272,16 @@ export default function WeekPlanBoard({
             {pending && <Spin size="small" />}
             {syncLabel}
           </span>
-          <Button
-            size="small"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={onAddTask}
-          >
-            新增任务
-          </Button>
+          {!readOnly && (
+            <Button
+              size="small"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={onAddTask}
+            >
+              新增任务
+            </Button>
+          )}
         </div>
       </div>
 
@@ -475,7 +479,8 @@ export default function WeekPlanBoard({
                         </span>
                       )}
 
-                      <span className="block-actions">
+                      {!readOnly && (
+                        <span className="block-actions">
                         <button
                           type="button"
                           className="block-action is-complete"
@@ -500,7 +505,8 @@ export default function WeekPlanBoard({
                         >
                           删除
                         </button>
-                      </span>
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

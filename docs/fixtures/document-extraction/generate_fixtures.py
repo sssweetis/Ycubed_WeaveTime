@@ -167,13 +167,17 @@ def main() -> None:
 
     scan_png = ROOT / "case-03-scanned-competition-notice.png"
     make_scan_png(scan_png)
-    case3 = write_html(
+    write_html(
         "case-03-scanned-competition-notice.html",
         "扫描件测试",
         "",
         image=scan_png.name,
     )
-    html_to_pdf(case3, ROOT / "case-03-scanned-competition-notice.pdf")
+    Image.open(scan_png).convert("RGB").save(
+        ROOT / "case-03-scanned-competition-notice.pdf",
+        "PDF",
+        resolution=150,
+    )
 
     case4 = write_html(
         "case-04-social-practice-no-duration.html",

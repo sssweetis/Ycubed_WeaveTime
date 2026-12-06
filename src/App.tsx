@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, DatePicker, Drawer, Input, InputNumber, Modal, Select, TimePicker, message as antdMessage } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -34,7 +34,11 @@ import {
   requestChat,
   updateCalendarTask,
 } from './api/realPlanApi';
-import type { AttachmentCapability, ChatTurnResult } from './api/realPlanApi';
+import type {
+  AttachmentCapability,
+  ChatProfileContext,
+  ChatTurnResult,
+} from './api/realPlanApi';
 import { adaptPlanResponse, getBlockKey } from './api/contractAdapter';
 import {
   demoPlanResponse,
@@ -349,11 +353,12 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
   const [profileOpen, setProfileOpen] = useState(false);
-  const [profileDraftNickname, setProfileDraftNickname] = useState('');
-  const [profileDraftAvatar, setProfileDraftAvatar] = useState<string | null>(
-    null,
+  const [profileDraft, setProfileDraft] = useState<UserProfile>(() =>
+    loadProfile(),
   );
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedCalendarBlock, setSelectedCalendarBlock] =
+    useState<PlanBlockView | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmedKeys, setConfirmedKeys] = useState<string[]>([]);
@@ -389,6 +394,9 @@ export default function App() {
   const staleToastRef = useRef(false);
   const [taskListOpen, setTaskListOpen] = useState(false);
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
+  const [calendarScope, setCalendarScope] = useState<'current' | 'all'>(
+    'current',
+  );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [blockOverrides, setBlockOverrides] = useState<Record<string, BlockOverride>>(
     () => ({}),
@@ -485,6 +493,17 @@ export default function App() {
     () => adaptPlanResponse(globalPlan, {}),
     [globalPlan],
   );
+  const mergedCalendarPlanView = useMemo(
+    () => adaptPlanResponse(mergeIntoGlobalPlan(globalPlan, response), {}),
+    [globalPlan, response],
+  );
+  const calendarPlan =
+    calendarScope === 'all' ? mergedCalendarPlanView : plan;
+  const calendarSelected =
+    calendarPlan.blocks.find((block) => block.key === selectedKey) ??
+    (selectedCalendarBlock?.key === selectedKey
+      ? selectedCalendarBlock
+      : null);
 
   // 页面重新获得焦点时刷新计划过期状态，避免使用旧缓存。
   useEffect(() => {
@@ -506,8 +525,6 @@ export default function App() {
     return () => window.removeEventListener('focus', onFocus);
   }, [mode, plan.days, serverToday, chatSessionId]);
 
-  const selected =
-    plan.blocks.find((block) => block.key === selectedKey) ?? null;
   const allConfirmed =
     plan.blocks.length > 0 &&
     plan.blocks.every((block) => confirmedKeys.includes(block.key));
@@ -829,6 +846,15 @@ export default function App() {
       let nextResponse: PlanResponse;
       let chatMeta: ChatTurnResult | null = null;
       if (mode === 'real') {
+        const chatProfileContext: ChatProfileContext | undefined =
+          profile.personalizationEnabled
+            ? {
+                age: profile.age ?? undefined,
+                school: profile.school || undefined,
+                grade: profile.grade || undefined,
+                major: profile.major || undefined,
+              }
+            : undefined;
         const chat = options?.freshPlan && chatSessionId
           ? await regenerateChat(
               chatSessionId,
@@ -839,6 +865,8 @@ export default function App() {
           : await requestChat(
               requestText,
               options?.freshPlan ? undefined : chatSessionId ?? undefined,
+              undefined,
+              chatProfileContext,
             );
         nextResponse = chat.plan;
         chatMeta = chat;
@@ -939,7 +967,10 @@ export default function App() {
       };
       let agentText = nextResponse.assistant_message;
       if (hasClarify) {
-        agentText = friendlyClarification(nextResponse.clarifying_questions);
+        agentText = friendlyClarification(
+          nextResponse.clarifying_questions,
+          nextResponse.partial,
+        );
       } else {
         agentText = needsFriendlyCopy(agentText)
           ? friendlyPlanCopy(appliedResponse, { hasOverlap })
@@ -1085,6 +1116,7 @@ export default function App() {
 
   const handleSelect = (block: PlanBlockView) => {
     setSelectedKey(block.key);
+    setSelectedCalendarBlock(block);
   };
 
   const resetConversationState = (targetMode: PlanMode = mode, keepPlan = false) => {
@@ -1097,6 +1129,7 @@ export default function App() {
     if (!keepPlan) {
       setResponse(baseResponse);
       setSelectedKey(adaptPlanResponse(baseResponse, overrides).selectedDefaultKey);
+    setSelectedCalendarBlock(null);
       setBlockOverrides(overrides);
     } else {
       setSelectedKey(adaptPlanResponse(response, blockOverrides).selectedDefaultKey);
@@ -1460,22 +1493,24 @@ export default function App() {
   };
 
   const openProfileEditor = () => {
-    setProfileDraftNickname(profile.nickname);
-    setProfileDraftAvatar(profile.avatar);
+    setProfileDraft(profile);
     setProfileOpen(true);
     setMobileNavOpen(false);
   };
 
   const handleSaveProfile = () => {
-    const nickname = profileDraftNickname.trim() || '用户';
+    const nickname = profileDraft.nickname.trim() || '用户';
     const next: UserProfile = {
+      ...profileDraft,
       nickname: nickname.slice(0, 20),
-      avatar: profileDraftAvatar,
+      school: profileDraft.school.trim(),
+      grade: profileDraft.grade.trim(),
+      major: profileDraft.major.trim(),
     };
     setProfile(next);
     saveProfile(next);
     setProfileOpen(false);
-    antdMessage.success('个人信息已保存');
+    antdMessage.success('个人资料已保存');
   };
 
   const handleWelcomeSend = (text: string) => {
@@ -2052,7 +2087,13 @@ export default function App() {
     );
   };
 
-  const openPlanDrawer = () => {
+  const openPlanDrawerAt = (
+    date: string,
+    key = '',
+    scope: 'current' | 'all' = 'current',
+  ) => {
+    setCalendarScope(scope);
+    setJumpTarget({ date, key, nonce: Date.now() });
     setPlanDrawerOpen(true);
     refreshPlanStale();
   };
@@ -2061,8 +2102,34 @@ export default function App() {
     const date = serverToday ?? dayjs().format('YYYY-MM-DD');
     setTaskListOpen(false);
     setSelectedKey(null);
-    setJumpTarget({ date, key: '', nonce: Date.now() });
-    openPlanDrawer();
+    setSelectedCalendarBlock(null);
+    openPlanDrawerAt(date, '', 'all');
+  };
+
+  const handleOpenCurrentWeek = () => {
+    const date = serverToday ?? dayjs().format('YYYY-MM-DD');
+    setTaskListOpen(false);
+    setSelectedKey(null);
+    setSelectedCalendarBlock(null);
+    openPlanDrawerAt(date, '', 'current');
+  };
+
+  const handleOpenCalendarForPlan = () => {
+    const ordered = [...plan.blocks].sort((left, right) =>
+      `${left.date} ${left.start_time}`.localeCompare(
+        `${right.date} ${right.start_time}`,
+      ),
+    );
+    const firstActionable =
+      ordered.find((block) => block.status !== 'done') ?? ordered[0];
+    if (!firstActionable) {
+      handleOpenCalendarToday();
+      return;
+    }
+    setTaskListOpen(false);
+    setSelectedKey(firstActionable.key);
+    setSelectedCalendarBlock(firstActionable);
+    openPlanDrawerAt(firstActionable.date, firstActionable.key, 'all');
   };
 
   const handleContinueAdjust = () => {
@@ -2100,17 +2167,24 @@ export default function App() {
   };
 
   const handleLocateTask = (taskId: string) => {
+    const candidates = [
+      ...plan.blocks.filter((item) => item.task_id === taskId),
+      ...globalPlanView.blocks.filter((item) => item.task_id === taskId),
+    ].sort((left, right) =>
+      `${left.date} ${left.start_time}`.localeCompare(
+        `${right.date} ${right.start_time}`,
+      ),
+    );
     const block =
-      plan.blocks.find((item) => item.task_id === taskId) ??
-      globalPlanView.blocks.find((item) => item.task_id === taskId);
+      candidates.find((item) => item.status !== 'done') ?? candidates[0];
     if (!block) {
       setNotice('这个任务还没有排入日历，请先调整计划或重新生成。');
       return;
     }
     setSelectedKey(block.key);
-    setJumpTarget({ date: block.date, key: block.key, nonce: Date.now() });
+    setSelectedCalendarBlock(block);
     setTaskListOpen(false);
-    openPlanDrawer();
+    openPlanDrawerAt(block.date, block.key, 'all');
     setNotice(
       `已定位到「${block.taskTitle}」：${block.date} ${block.start_time}–${block.end_time}。`,
     );
@@ -2301,6 +2375,7 @@ export default function App() {
         editPriority !== editTarget.priority),
   );
   const unplacedCount = plan.unscheduledTasks.length;
+  const calendarUnplacedCount = calendarPlan.unscheduledTasks.length;
   const unplacedTitles = plan.unscheduledTasks
     .map(
       (item) =>
@@ -2467,7 +2542,7 @@ export default function App() {
               <Button
                 icon={<CalendarOutlined />}
                 className="plan-toggle"
-                onClick={openPlanDrawer}
+                onClick={handleOpenCurrentWeek}
                 aria-label="查看本周计划"
               >
                 本周计划
@@ -2525,7 +2600,7 @@ export default function App() {
                 </div>
               )}
 
-              {planStale && !staleBarHidden && (
+              {calendarScope === 'current' && planStale && !staleBarHidden && (
                 <div className="plan-stale-bar" role="status">
                   <WarningOutlined />
                   <span>计划已过期，请重新生成。</span>
@@ -2599,7 +2674,7 @@ export default function App() {
                 attachmentMaxBytes={
                   attachmentCapability?.maxBytes ?? 64 * 1024
                 }
-                onOpenPlan={openPlanDrawer}
+                onOpenPlan={handleOpenCalendarForPlan}
                 onConfirmPlan={confirmPlan}
                 onAdjustPlan={handleContinueAdjust}
                 onSend={(text) => void send(text)}
@@ -2620,15 +2695,19 @@ export default function App() {
         rootClassName="plan-drawer-root"
         title={
           <div className="plan-drawer-title">
-            <span>本周计划</span>
-            <em>计划范围 {plan.rangeLabel}</em>
-            <span className={`plan-drawer-state${unplacedCount > 0 || planStale ? ' is-warn' : ''}`}>
-              {planStale
-                ? '计划已过期 · 请重新生成'
-                : phase === 'confirmed'
-                  ? '已确认'
-                  : `${phaseLabel[phase]} · ${statusText}`}
-              {!planStale && unplacedCount > 0 ? ` · 未排 ${unplacedCount}` : ''}
+            <span>{calendarScope === 'all' ? '全部任务' : '本周计划'}</span>
+            <em>计划范围 {calendarPlan.rangeLabel}</em>
+            <span className={`plan-drawer-state${calendarUnplacedCount > 0 || (calendarScope === 'current' && planStale) ? ' is-warn' : ''}`}>
+              {calendarScope === 'all'
+                ? `全部会话 · ${calendarPlan.stats.taskCount} 件事`
+                : planStale
+                  ? '计划已过期 · 请重新生成'
+                  : phase === 'confirmed'
+                    ? '已确认'
+                    : `${phaseLabel[phase]} · ${statusText}`}
+              {calendarScope === 'current' && !planStale && calendarUnplacedCount > 0
+                ? ` · 未排 ${calendarUnplacedCount}`
+                : ''}
             </span>
           </div>
         }
@@ -2667,14 +2746,17 @@ export default function App() {
             >
               任务列表 ({globalPlan.tasks.length})
             </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              loading={pending}
-              disabled={pending}
-              onClick={handleRegenerate}
-            >
-              重新生成
-            </Button>
+            {calendarScope === 'current' && (
+              <Button
+                icon={<ReloadOutlined />}
+                loading={pending}
+                disabled={pending}
+                onClick={handleRegenerate}
+              >
+                重新生成
+              </Button>
+            )}
+            {calendarScope === 'current' && (
             <Button
               type="primary"
               icon={<CheckOutlined />}
@@ -2704,25 +2786,26 @@ export default function App() {
                         ? '已确认'
                         : '确认写入'}
             </Button>
+            )}
           </div>
 
-          {unplacedCount > 0 && (
+          {calendarUnplacedCount > 0 && (
             <section className="unscheduled-inline" aria-label="未排任务">
               <div className="unscheduled-inline-head">
                 <span>未排任务（unscheduled）</span>
                 <div className="unscheduled-inline-head-right">
-                  <strong>{plan.unscheduledTasks.length}</strong>
+                  <strong>{calendarPlan.unscheduledTasks.length}</strong>
                   <Button
                     size="small"
-                    onClick={() => handleOpenAdjust(plan.unscheduledTasks[0])}
+                    onClick={() => handleOpenAdjust(calendarPlan.unscheduledTasks[0])}
                   >
                     调整计划
                   </Button>
                 </div>
               </div>
               <ul>
-                {plan.unscheduledTasks.map((item) => {
-                  const itemTask = plan.tasks.find(
+                {calendarPlan.unscheduledTasks.map((item) => {
+                  const itemTask = calendarPlan.tasks.find(
                     (task) => task.task_id === item.task_id,
                   );
                   return (
@@ -2752,8 +2835,8 @@ export default function App() {
               key={`${jumpTarget?.nonce ?? 'week-plan'}-${
                 mode === 'real' ? serverToday ?? 'local' : 'mock'
               }`}
-              days={plan.days}
-              today={mode === 'real' ? serverToday ?? todayIso : plan.today}
+              days={calendarPlan.days}
+              today={mode === 'real' ? serverToday ?? todayIso : calendarPlan.today}
               isReal={mode === 'real'}
               pending={pending}
               mutating={taskMutationPending}
@@ -2762,16 +2845,17 @@ export default function App() {
               jumpKey={jumpTarget?.key ?? null}
               jumpNonce={jumpTarget?.nonce ?? 0}
               emptyTitle={
-                unplacedCount > 0 && plan.blocks.length === 0
+                calendarUnplacedCount > 0 && calendarPlan.blocks.length === 0
                   ? '当前任务过多，暂无排程'
                   : undefined
               }
               emptyDescription={
-                unplacedCount > 0 && plan.blocks.length === 0
+                calendarUnplacedCount > 0 && calendarPlan.blocks.length === 0
                   ? '请调整任务时长或删除部分任务，然后重新生成日历。'
                   : undefined
               }
               selectedKey={selectedKey}
+              readOnly={calendarScope === 'all'}
               confirmedKeys={confirmedKeys}
               onSelect={handleSelect}
               onAddTask={() => setAddTaskOpen(true)}
@@ -2779,7 +2863,7 @@ export default function App() {
               onDelete={openBlockDelete}
               onRegenerate={handleRegenerate}
               onAdjustConflict={(taskId) => {
-                const task = plan.tasks.find(
+                const task = calendarPlan.tasks.find(
                   (item) => item.task_id === taskId,
                 );
                 if (task) {
@@ -2788,14 +2872,15 @@ export default function App() {
               }}
             />
             <ExplanationPanel
-              block={selected}
-              tasks={plan.tasks}
-              validation={plan.validation}
-              validationStatus={plan.validationStatus}
-              unscheduledTasks={plan.unscheduledTasks}
-              needConfirmation={plan.needConfirmation}
-              stale={planStale}
+              block={calendarSelected}
+              tasks={calendarPlan.tasks}
+              validation={calendarPlan.validation}
+              validationStatus={calendarPlan.validationStatus}
+              unscheduledTasks={calendarPlan.unscheduledTasks}
+              needConfirmation={calendarPlan.needConfirmation}
+              stale={calendarScope === 'current' && planStale}
               onEditTask={openTaskEditor}
+              readOnly={calendarScope === 'all'}
             />
           </div>
         </div>
@@ -2858,10 +2943,8 @@ export default function App() {
 
       <ProfileModal
         open={profileOpen}
-        nickname={profileDraftNickname}
-        avatar={profileDraftAvatar}
-        onNicknameChange={setProfileDraftNickname}
-        onAvatarChange={setProfileDraftAvatar}
+        profile={profileDraft}
+        onChange={setProfileDraft}
         onCancel={() => setProfileOpen(false)}
         onSave={handleSaveProfile}
       />

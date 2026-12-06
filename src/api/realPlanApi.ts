@@ -50,6 +50,14 @@ function isValidationResult(value: unknown): boolean {
   );
 }
 
+export interface ChatProfileContext {
+  gender?: string;
+  age?: number;
+  school?: string;
+  grade?: string;
+  major?: string;
+}
+
 export interface ChatTurnResult {
   plan: PlanResponse;
   phase: ConversationPhase;
@@ -117,12 +125,51 @@ function normalizeChatPayload(value: unknown): ChatTurnResult {
     throw new RealPlanApiError('对话接口没有返回 session_id。');
   }
 
+  const partialRecord = isRecord(value.partial) ? value.partial : undefined;
   const plan: PlanResponse = {
     assistant_message:
       typeof value.assistant_message === 'string'
         ? value.assistant_message
         : '',
     clarifying_questions: questions,
+    partial: partialRecord
+      ? {
+          intent:
+            typeof partialRecord.intent === 'string'
+              ? partialRecord.intent
+              : undefined,
+          title:
+            typeof partialRecord.title === 'string'
+              ? partialRecord.title
+              : null,
+          duration_minutes:
+            typeof partialRecord.duration_minutes === 'number'
+              ? partialRecord.duration_minutes
+              : null,
+          target_date:
+            typeof partialRecord.target_date === 'string'
+              ? partialRecord.target_date
+              : null,
+          deadline:
+            typeof partialRecord.deadline === 'string'
+              ? partialRecord.deadline
+              : null,
+          explicit_start:
+            typeof partialRecord.explicit_start === 'string'
+              ? partialRecord.explicit_start
+              : null,
+          missing: Array.isArray(partialRecord.missing)
+            ? partialRecord.missing.filter(
+                (item): item is string => typeof item === 'string',
+              )
+            : [],
+          allowed_dates: Array.isArray(partialRecord.allowed_dates)
+            ? partialRecord.allowed_dates.filter(
+                (item): item is string => typeof item === 'string',
+              )
+            : [],
+        }
+      : undefined,
     tasks,
     schedule_draft: scheduleDraft,
     unscheduled,
@@ -155,6 +202,7 @@ export async function requestChat(
   text: string,
   sessionId?: string,
   weekStart?: string,
+  profileContext?: ChatProfileContext,
 ): Promise<ChatTurnResult> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 20000);
@@ -170,6 +218,7 @@ export async function requestChat(
         text,
         ...(sessionId ? { session_id: sessionId } : {}),
         ...(weekStart ? { week_start: weekStart } : {}),
+        ...(profileContext ? { profile_context: profileContext } : {}),
       }),
       signal: controller.signal,
     });

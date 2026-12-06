@@ -18,7 +18,14 @@ from datetime import datetime, timedelta
 
 from . import sessions, store
 from .adapter import ContractError, validate_contract
-from .nlp import MessageAnalysis, NeedClarification, analysis_to_contract, analyze_message, analyze_message_set
+from .nlp import (
+    MessageAnalysis,
+    NeedClarification,
+    analysis_to_contract,
+    analyze_message,
+    analyze_message_set,
+    infer_schedule_window,
+)
 from .orchestrator import current_mode, local_plan, plan_from_contract
 from .timeutil import TZ, fingerprint, iso, monday_of, parse_dt
 from .week import resolve_week, today
@@ -99,6 +106,18 @@ def _update_draft(session: dict, analysis: MessageAnalysis) -> None:
         draft["deadline"] = analysis.deadline
     if analysis.window:
         draft["window"] = analysis.window
+    if analysis.explicit_start:
+        draft["explicit_start"] = analysis.explicit_start
+    if analysis.allowed_dates:
+        draft["allowed_dates"] = list(analysis.allowed_dates)
+    if analysis.day_window_start:
+        draft["day_window_start"] = analysis.day_window_start
+    if analysis.day_window_end:
+        draft["day_window_end"] = analysis.day_window_end
+    if analysis.max_chunk_minutes:
+        draft["max_chunk_minutes"] = analysis.max_chunk_minutes
+    if analysis.daily_cap_minutes:
+        draft["daily_cap_minutes"] = analysis.daily_cap_minutes
     draft["intent"] = analysis.intent
     draft["pending"] = [q["id"] for q in analysis.questions]
 
@@ -112,7 +131,26 @@ def _task_from_analysis(
     source_message_id: str | None = None,
 ) -> None:
     existing = session.setdefault("tasks", [])
-    if (replace or analysis.intent == "amend_duration" or analysis.note == "date_only_with_draft") and existing:
+    if analysis.note == "draft_correction" and existing:
+        keep = existing[-1]
+        keep_title = str(keep.get("title") or "")
+        existing[:] = [
+            item
+            for item in existing
+            if item is keep or str(item.get("title") or "") != keep_title
+        ]
+    same_title_retry = bool(
+        existing
+        and session.get("last_type") == "negotiation"
+        and analysis.title
+        and str(existing[-1].get("title") or "") == analysis.title
+    )
+    if (
+        replace
+        or same_title_retry
+        or analysis.intent == "amend_duration"
+        or analysis.note in ("date_only_with_draft", "draft_correction")
+    ) and existing:
         task = existing[-1]
         if analysis.title and (replace or analysis.intent == "update_task"):
             task["title"] = analysis.title
@@ -120,6 +158,22 @@ def _task_from_analysis(
             task["estimated_minutes"] = analysis.duration_minutes
         if analysis.deadline:
             task["deadline"] = analysis.deadline
+        if analysis.window:
+            task["window_start"] = analysis.window["start"]
+            task["window_end"] = analysis.window["end"]
+        else:
+            task.pop("window_start", None)
+            task.pop("window_end", None)
+        if analysis.allowed_dates:
+            task["allowed_dates"] = list(analysis.allowed_dates)
+        if analysis.day_window_start:
+            task["day_window_start"] = analysis.day_window_start
+        if analysis.day_window_end:
+            task["day_window_end"] = analysis.day_window_end
+        if analysis.max_chunk_minutes:
+            task["max_chunk_minutes"] = analysis.max_chunk_minutes
+        if analysis.daily_cap_minutes:
+            task["daily_cap_minutes"] = analysis.daily_cap_minutes
         if source_message_id:
             task["source_message_id"] = source_message_id
         if analysis.explicit_start:
@@ -183,8 +237,19 @@ def _aligned_not_before(now: datetime) -> datetime:
 
 
 def _schedule_session(session: dict, week_start: str | None, now: datetime | None = None) -> dict:
+    tasks = deepcopy(session.get("tasks") or [])
+    for task in tasks:
+        if not task.get("window_start") and not task.get("window_end") and not task.get("allowed_dates") and not task.get("day_window_start"):
+            window = infer_schedule_window(
+                str(task.get("source_text") or ""),
+                task.get("deadline"),
+                int(task.get("estimated_minutes") or 0) or None,
+            )
+            if window:
+                task["window_start"] = window["start"]
+                task["window_end"] = window["end"]
     payload = {
-        "tasks": deepcopy(session.get("tasks") or []),
+        "tasks": tasks,
         "calendar_events": [],
     }
     if now is not None:
@@ -220,11 +285,16 @@ def _negotiation(session: dict, response: dict, analysis: MessageAnalysis, week_
             "description": "保留任务总量，放宽每天可用时间或允许占用周末。",
         },
     ]
+    task_title = first.get("task_title") or "这项任务"
+    option_labels = "、".join(item.get("label", "") for item in options[:3] if item.get("label"))
     result = {
         "type": "negotiation",
         "mode": "negotiation",
         "session_id": session["session_id"],
-        "assistant_message": f"这个安排放不下：{reason}。可以选一个调整方式，我再重新排。",
+        "assistant_message": (
+            f"「{task_title}」这次没能放进可用时间：{reason}。"
+            f"我可以按“{option_labels}”继续调整，你选一个方向就行。"
+        ),
         "clarifying_questions": [],
         "draft": deepcopy(session.get("draft") or {}),
         "tasks_preview": deepcopy(session.get("tasks") or []),
@@ -436,12 +506,15 @@ def chat_turn(
     week_start: str | None = None,
     now: datetime | None = None,
     session_version: int | None = None,
+    profile_context: dict | None = None,
 ) -> dict:
     """处理一轮对话。返回四类结构之一；除 confirmed 外绝不写任务/计划。"""
     now = (now or datetime.now(TZ)).astimezone(TZ)
     if current_mode().get("mode") == "proxy":
         return _proxy_chat_turn(text, session_id=session_id, week_start=week_start, now=now, session_version=session_version)
     session = sessions.get_or_create(session_id, now)
+    if profile_context is not None:
+        session["profile_context"] = deepcopy(profile_context)
     if session_version is not None and int(session.get("session_version") or 0) != int(session_version):
         raise ChatFlowError("会话版本不一致，请刷新后重试", "SESSION_VERSION_CONFLICT", 409)
     turn_id = sessions.new_local_id("t")

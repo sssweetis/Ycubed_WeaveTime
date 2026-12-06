@@ -27,6 +27,7 @@ interface ExplanationPanelProps {
   needConfirmation: boolean;
   stale?: boolean;
   onEditTask?: (task: Task) => void;
+  readOnly?: boolean;
 }
 
 const taskStatusText: Record<TaskStatus, string> = {
@@ -118,6 +119,7 @@ export default function ExplanationPanel({
   unscheduledTasks,
   stale = false,
   onEditTask,
+  readOnly = false,
 }: ExplanationPanelProps) {
   const task = block
     ? tasks.find((item) => item.task_id === block.task_id) ?? null
@@ -166,7 +168,7 @@ export default function ExplanationPanel({
               <ClockCircleOutlined /> {formatDate(block.date)} · {block.start_time}–
               {block.end_time}
             </p>
-            {task && onEditTask && (
+            {task && onEditTask && !readOnly && (
               <div className="explain-actions">
                 <Button
                   size="small"
