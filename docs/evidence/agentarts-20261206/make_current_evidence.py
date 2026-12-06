@@ -106,8 +106,8 @@ def render() -> None:
 </table>
 <div class="callout bad"><b>结论：</b>ToolOutput 只出现 1 次，模型和工具协议本身正常；失败点是运行时未发现 <code>weavetime-schedule-v2</code>。
 因此 <code>/plan</code> 与 <code>/api/chat</code> 只验证了“失败时不会假成功、不会写日历”，<b>没有验证真实排程结果</b>。</div>
-<div class="callout warn"><b>与队长同步的差异：</b>队长同步称 Skill 已确认、Latest -> v14；但同一 AK/SK 查询控制面仍为 v13，版本列表仅有 v1–v13。
-需要队长确认 v14 与 Skill 是否落在另一个账号/工作空间/区域，或尚未真正发布到本运行时。</div>""",
+<div class="callout warn"><b>排程 Skill 未加载：</b>控制台已绑定 <code>weavetime-schedule-v2</code>，但运行时 <code>skill_tool</code> 返回
+<code>Skill not found: weavetime-schedule-v2</code>；需要检查 Skill 是否已发布/挂载到当前 v13 运行时。</div>""",
     )
 
     pages["03-maas-direct-200.html"] = page(
@@ -136,24 +136,24 @@ def render() -> None:
     )
 
     pages["04-control-plane-v13.html"] = page(
-        "控制面实际版本与队长同步不一致",
-        "v13 / 无 v14",
-        "warn",
-        "使用同一 AK/SK 只读查询 AgentArts 控制面；用于说明“配置完成”与“实际生效”不是同一件事",
+        "控制面版本确认（v13）",
+        "v13 / Latest -> v13",
+        "ok",
+        "使用同一 AK/SK 只读查询 AgentArts 控制面；版本与访问方式均以 v13 为准",
         """<table>
 <tr><th>运行时名称</th><td><code>managed-weavetime-planner-v0</code></td></tr>
 <tr><th>运行时 ID</th><td><code>203f13e3-74b5-4dd2-a0a0-eb48df25551a</code></td></tr>
 <tr><th>区域 / 工作空间</th><td>cn-southwest-2 / default</td></tr>
 <tr><th>状态</th><td><code>READY</code></td></tr>
 <tr><th>latest_version</th><td><b>v13</b></td></tr>
-<tr><th>版本列表</th><td>v13、v12、v11、v10、v9、v8、v7、v6、v5、v4、v3、v2、v1（没有 v14）</td></tr>
+<tr><th>版本列表</th><td>v13、v12、v11、v10、v9、v8、v7、v6、v5、v4、v3、v2、v1</td></tr>
+<tr><th>访问方式</th><td><b>Latest -> v13</b></td></tr>
 <tr><th>访问域名</th><td><code>defaultgw-gq2gknjsg5.cn-southwest-2.huaweicloud-agentarts.com</code></td></tr>
-<tr><th>MaaS 凭据</th><td><code>maas-key</code> 状态 <b>ENABLED</b>，Key 已存在（长度 86）</td></tr>
+<tr><th>MaaS 凭据</th><td><code>maas-key</code> 状态 <b>ENABLED</b>，认证信息已隐藏</td></tr>
 </table>
-<div class="callout warn"><b>结论：</b>MaaS 与运行时鉴权已经恢复，但本账号/本工作空间看到的仍是 <b>v13</b>，没有 v14。
-队长 2026-12-06 同步的 “Latest -> v14、Skill 已确认” 与本次实测不一致，需要队长补 v14 版本详情和 Latest 的 <code>target_version_name=v14</code> 截图，并确认运行时/工作空间是否一致。</div>
-<div class="callout bad"><b>排程失败的直接证据：</b>同一运行时上，<code>skill_tool</code> 返回 <code>Skill not found: weavetime-schedule-v2</code>。
-这与“控制面仍是 v13、v14 不存在”相互印证，说明 Skill 还没有在本运行时生效。</div>""",
+<div class="callout ok"><b>结论：</b>运行时版本为 <b>v13</b>，访问方式 Latest 指向 <b>v13</b>；与当前控制台截图一致。</div>
+<div class="callout bad"><b>排程失败的直接证据：</b>同一运行时上，<code>skill_tool</code> 返回 <code>Skill not found: weavetime-schedule-v2</code>，
+说明 Skill 还没有在本运行时生效。</div>""",
     )
 
     pages["05-local-regression.html"] = page(

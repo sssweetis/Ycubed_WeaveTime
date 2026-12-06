@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>控制面实际版本与队长同步不一致</title><style>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>控制面版本确认（v13）</title><style>
 :root { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 28px 36px 34px; background: #f8fafc; color: #0f172a;
@@ -28,23 +28,23 @@ pre { margin: 16px 0 0; padding: 15px 18px; background: #0f172a; color: #e2e8f0;
 ul { margin: 8px 0 0 18px; padding: 0; font-size: 13px; line-height: 1.8; }
 </style></head>
 <body><div class="card">
-  <div class="top"><div><h1>控制面实际版本与队长同步不一致</h1><div class="sub">使用同一 AK/SK 只读查询 AgentArts 控制面；用于说明“配置完成”与“实际生效”不是同一件事<br>
+  <div class="top"><div><h1>控制面版本确认（v13）</h1><div class="sub">使用同一 AK/SK 只读查询 AgentArts 控制面；版本与访问方式均以 v13 为准<br>
   采集时间：2026-12-06 16:11–16:35（Asia/Shanghai）　来源：Runtime Invocation 实测 / 控制面只读 API</div></div>
-  <div class="badge warn">v13 / 无 v14</div></div>
+  <div class="badge ok">v13 / Latest -&gt; v13</div></div>
   <table>
 <tr><th>运行时名称</th><td><code>managed-weavetime-planner-v0</code></td></tr>
 <tr><th>运行时 ID</th><td><code>203f13e3-74b5-4dd2-a0a0-eb48df25551a</code></td></tr>
 <tr><th>区域 / 工作空间</th><td>cn-southwest-2 / default</td></tr>
 <tr><th>状态</th><td><code>READY</code></td></tr>
 <tr><th>latest_version</th><td><b>v13</b></td></tr>
-<tr><th>版本列表</th><td>v13、v12、v11、v10、v9、v8、v7、v6、v5、v4、v3、v2、v1（没有 v14）</td></tr>
+<tr><th>版本列表</th><td>v13、v12、v11、v10、v9、v8、v7、v6、v5、v4、v3、v2、v1</td></tr>
+<tr><th>访问方式</th><td><b>Latest -> v13</b></td></tr>
 <tr><th>访问域名</th><td><code>defaultgw-gq2gknjsg5.cn-southwest-2.huaweicloud-agentarts.com</code></td></tr>
-<tr><th>MaaS 凭据</th><td><code>maas-key</code> 状态 <b>ENABLED</b>，Key 已存在（长度 86）</td></tr>
+<tr><th>MaaS 凭据</th><td><code>maas-key</code> 状态 <b>ENABLED</b>，认证信息已隐藏</td></tr>
 </table>
-<div class="callout warn"><b>结论：</b>MaaS 与运行时鉴权已经恢复，但本账号/本工作空间看到的仍是 <b>v13</b>，没有 v14。
-队长 2026-12-06 同步的 “Latest -> v14、Skill 已确认” 与本次实测不一致，需要队长补 v14 版本详情和 Latest 的 <code>target_version_name=v14</code> 截图，并确认运行时/工作空间是否一致。</div>
-<div class="callout bad"><b>排程失败的直接证据：</b>同一运行时上，<code>skill_tool</code> 返回 <code>Skill not found: weavetime-schedule-v2</code>。
-这与“控制面仍是 v13、v14 不存在”相互印证，说明 Skill 还没有在本运行时生效。</div>
+<div class="callout ok"><b>结论：</b>运行时版本为 <b>v13</b>，访问方式 Latest 指向 <b>v13</b>；与当前控制台截图一致。</div>
+<div class="callout bad"><b>排程失败的直接证据：</b>同一运行时上，<code>skill_tool</code> 返回 <code>Skill not found: weavetime-schedule-v2</code>，
+说明 Skill 还没有在本运行时生效。</div>
   <div class="foot">本页由真实命令输出整理；不含 AK/SK、API Key、手机号或完整账号 ID，认证信息已隐藏。
   每一项只代表对应检查项，不能据此写成“AgentArts 端到端全部通过”。</div>
 </div></body></html>
