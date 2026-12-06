@@ -238,7 +238,7 @@ def build_intro() -> None:
         "第十一届华为 ICT 大赛中国创新赛 · 赛题 2（AgentArts）· 作品介绍技术部分\n"
         "版本：2026-12-06　技术负责人：李丹阳　团队：Ycubed（最终队名/成员/指导老师以方可圆汇总版为准）",
     )
-    note(doc, "状态口径：本地后端、桥接、E2E、边界与附件解析回归通过；AgentArts 侧“配置完成，但当前平台运行未完全通过”（maas-key 冻结、Skill 未安装、v14 未创建）。详见第 6 节与证据目录。", RED)
+    note(doc, "最新状态（2026-12-06 队长同步）：MaaS Key 已处理（直连 HTTP 200）、Skill 与运行时已确认（Latest -> v14）、ECS/网站已恢复；当前平台阻塞是 AgentArts Playground 已知 Bug（工单 BUG2026112604923）。线上仍 local；待 IAM 工作空间授权后验证 Runtime Invocation。", RED)
 
     h1(doc, "1. 一句话价值")
     para(doc, "把课程、DDL、会议、通知和个人目标编织成一份可执行的周计划；遇到变化时，不是推倒重来，而是在不破坏硬约束的前提下做最小调整。", bold=True, size=12)
@@ -327,7 +327,7 @@ def build_intro() -> None:
     table(doc, ["资产", "选择", "理由"], [
         ["模型", "华为云 MaaS GLM-5.3", "中文理解与工具调用能力较好；通过 MaaS 统一接入，便于成本与配额管理。"],
         ["Agent 运行时", "AgentArts Managed Agent", "托管运行时、IAM 入站、Skill/工具编排、日志与指标。"],
-        ["Skill", "weavetime-schedule-v2", "把排程服务封装为 Agent 可调用能力；当前运行时沙箱未找到（见第 7 节）。"],
+        ["Skill", "weavetime-schedule-v2", "把排程服务封装为 Agent 可调用能力；队长 2026-12-06 已确认生效（Latest -> v14）。"],
         ["确定性排程", "自研 Python Scheduler + Validator", "时间计算不让模型猜；硬约束、依赖、负荷、冲突可复现。"],
         ["前端", "React 19 + TypeScript + Vite + Ant Design", "快速构建对话、周计划、解释区与任务清单。"],
         ["知识库", "3 份校内/竞赛官方材料", "校历、课程规则、竞赛说明；按需检索并带来源。"],
@@ -337,14 +337,14 @@ def build_intro() -> None:
     h1(doc, "7. AgentArts 配置、工具/Skill/知识库")
     h2(doc, "7.1 当前配置")
     table(doc, ["项目", "当前值", "状态"], [
-        ["运行时", "managed-weavetime-planner-v0，v13，READY", "配置完成"],
+        ["运行时", "managed-weavetime-planner-v0，Latest -> v14（队长同步）", "配置完成"],
         ["访问域名", "defaultgw-gq2gknjsg5.cn-southwest-2.huaweicloud-agentarts.com", "配置完成"],
         ["入站认证", "IAM（Agent identity authorizer_type=IAM）", "配置完成"],
         ["模型", "GLM-5.3，MaaS OpenAI 兼容接口", "配置完成"],
         ["Agent", "weavetime-planner-v0，系统提示词 3547 字符", "配置完成"],
-        ["Skill", "weavetime-schedule-v2（skill_id d90a8ea0-…）", "绑定存在 / 运行未通过"],
+        ["Skill", "weavetime-schedule-v2（skill_id d90a8ea0-…）", "已确认"],
         ["允许工具", "allowed_tools = []", "当前仅 Skill 路径"],
-        ["访问方式", "Latest → v13", "v14 未创建"],
+        ["访问方式", "Latest -> v14（队长同步）", "已确认"],
     ], widths=[3.0, 9.8, 3.2])
     h2(doc, "7.2 工具 / Skill / 知识库")
     table(doc, ["能力", "入口", "说明"], [
@@ -357,22 +357,21 @@ def build_intro() -> None:
         ["日历", "GET /api/calendar", "按周读取事件、任务、计划提交状态。"],
         ["桥接", "POST /plan", "后端 proxy 模式调用 AgentArts；内部 WebSocket E2A。"],
     ], widths=[2.4, 5.6, 8.6])
-    para(doc, "Skill 的目标是把排程能力封装给 Agent；当前运行时 LTS 明确报 Skill not found: weavetime-schedule-v2。Agent 配置里能看到绑定，但沙箱里没有安装包，所以“配置完成”不等于“运行通过”。")
+    para(doc, "Skill 的目标是把排程能力封装给 Agent；队长 2026-12-06 已确认 weavetime-schedule-v2 与运行时 Latest -> v14。此前 LTS 的 Skill not found 是诊断时点记录，不再按 Skill 缺失或版本未生效排查。Runtime Invocation 的最终验证待 IAM 工作空间授权后执行。")
 
     h1(doc, "8. 当前 AgentArts 真实状态、阻塞项与工单证据")
-    para(doc, "本节按“配置完成 / 历史通过 / 当前未通过 / 缺失”四类分别陈述，避免把不同状态混在一起。")
-    table(doc, ["检查项", "当前结果", "证据"], [
-        ["运行时 / Agent / 模型", "v13 READY；GLM-5.3；IAM；配置存在", "证据 a01 / a03"],
-        ["v14 与 Latest -> v14", "v14 未创建；Latest -> v13", "证据 a02 / a09"],
-        ["MaaS Key", "CSMS maas-key = FROZEN；MaaS 直连 401 ModelArts.81003", "证据 a04 / a10"],
-        ["Skill", "LTS: Skill not found: weavetime-schedule-v2（2026-12-03 23:59:56）", "证据 a05"],
-        ["历史 ToolOutput", "2026-12-02 23:20:24 成功返回 plan.blocks", "证据 a06"],
-        ["历史模型用量", "2026-12-03 23:46:52：24,686/292/24,978，9.19s；23:59:03：25,425/147/25,572，4.98s", "证据 a07"],
-        ["网站主流程", "诊断机访问 1.95.90.149:80/8000 超时；历史 v3 通过", "证据 a08 / v3 证据"],
-        ["AgentArts 工单", "工单号待队长提供；已知 Bug 见证据目录", "证据 a11"],
-    ], widths=[3.2, 9.5, 3.3])
-    note(doc, "结论必须写成：“配置完成，但当前平台运行未完全通过。” 不能写成“AgentArts 已全部通过”。", RED)
-    para(doc, "历史成功说明：2026-12-02 的工具调用曾返回结构化 plan.blocks；2026-12-03 的短调用和模型用量也成功过。这些证明链路曾经可用，但不代表当前 v13 已通过。")
+    para(doc, "2026-12-06 队长同步了最新状态；本节以队长同步为准。此前 14:27 的控制面采集快照（a01–a11）保留用于说明诊断过程，不再作为最终结论。")
+    table(doc, ["检查项", "最新状态（队长同步）", "证据"], [
+        ["MaaS Key", "已处理；直连 MaaS HTTP 200，能触发模型响应。此前空输出主要是 max_tokens 被 reasoning 消耗，以及 PowerShell 中文字符显示问题，不是 Key 失效。", "队长同步；a12"],
+        ["Skill / 运行时", "Skill weavetime-schedule-v2 已确认；运行时 Latest 已指向 v14；不再按 Skill 缺失/版本未生效排查。", "队长同步；a12"],
+        ["ECS / 网站", "1.95.90.149:22 可连接；:80 HTTP 200；:8000/healthz HTTP 200；网站已恢复。本诊断机网络路径仍超时，不代表功能问题。", "队长同步；a12"],
+        ["Playground", "仍卡住；新建最小智能体也能复现；华为云工程师确认平台已知问题，工单 BUG2026112604923；当前未修复；不是网页/MaaS/桥接导致。", "a12"],
+        ["Runtime Invocation", "待 IAM 工作空间授权后测试：①“只回复 OK”200 + 最终输出；②“明天下午三点开会一小时”；③ ToolOutput 只出现一次；④ 再验证 /plan 与 /api/chat。", "下一步"],
+        ["历史 ToolOutput / 用量", "2026-12-02 plan.blocks；2026-12-03 24,686/292、25,425/147；仅作历史成功证据。", "a06 / a07"],
+        ["当前线上", "继续 local；不切 proxy；不改网站；不删 Agent/运行时/Skill；保留桥接代码和分支。", "队长要求"],
+    ], widths=[3.2, 9.8, 3.0])
+    note(doc, "最新结论以队长 2026-12-06 同步为准：平台配置已更新，Playground 平台 Bug 未修复，Runtime Invocation 待 IAM 授权；线上仍 local。", RED)
+    para(doc, "此前诊断记录的价值：确认了 401 是签名 Header 多带字段、HTTP /invocations 无 entrypoint、WebSocket E2A 可用、模型 Key 冻结时的 401 表现；这些经验保留在 docs/54 与证据 a01–a11 中。")
 
     h1(doc, "9. 效果验证与量化指标")
     para(doc, "以下数字来自 2026-12-06 最终版本的真实回归（commit e6e981d），不是手工固定的旧数字。")
@@ -386,8 +385,8 @@ def build_intro() -> None:
         ["附件解析", "28 个用例通过", "PDF/DOCX/TXT/图片/OCR/坏文件/超限"],
         ["proxy 端到端", "11 个用例通过", "转发、错误映射、超时、坏 JSON"],
     ], widths=[4.0, 4.5, 8.0])
-    para(doc, "历史 AgentArts 量化：短调用 4.98s（25,425 input / 147 output），常规调用 9.19s（24,686 / 292），长推理调用 76.48s（81,007 / 4,086 / cache 54,848）。当前因 Key 冻结，未能在 2026-12-06 重新得到 AgentArts 端到端数字；这部分在回归报告中明确标注为“当前阻塞”。")
-    para(doc, "网站侧历史 v3 证据：B-05（2 个 PDF 候选）与 B-06（3 个扫描 OCR 候选）在公网版本通过，截止时间正常、未确认前未写日历；截图见 docs/evidence/v3-20261129。2026-12-06 未复测，原因是诊断机到 1.95.90.149 网络超时。")
+    para(doc, "历史 AgentArts 量化：短调用 4.98s（25,425 input / 147 output），常规调用 9.19s（24,686 / 292），长推理调用 76.48s（81,007 / 4,086 / cache 54,848）。队长已同步 MaaS Key 直连 200；此前空输出主要是 max_tokens 被 reasoning 消耗和 PowerShell 中文显示问题，不是 Key 失效。Runtime Invocation 的当前端到端数字待 IAM 授权后补测。")
+    para(doc, "网站侧历史 v3 证据：B-05（2 个 PDF 候选）与 B-06（3 个扫描 OCR 候选）在公网版本通过，截止时间正常、未确认前未写日历；截图见 docs/evidence/v3-20261129。队长 2026-12-06 确认 ECS/网站已恢复（:80/:8000 200）；本诊断机网络路径仍超时，未在本地复测，不能据此判断功能问题。")
 
     h1(doc, "10. 安全、成本、局限与后续规划")
     h2(doc, "10.1 安全")
@@ -408,7 +407,7 @@ def build_intro() -> None:
         bullet(doc, text)
     h2(doc, "10.3 局限")
     for text in [
-        "当前 AgentArts 平台侧未完全通过：maas-key 冻结、Skill not found、v14 未创建；网站主流程未在 2026-12-06 复测。",
+        "当前 AgentArts 平台侧的主要阻塞是 Playground 已知 Bug（工单 BUG2026112604923，未修复）；Runtime Invocation 待 IAM 工作空间授权后验证；网站已由队长确认恢复，本诊断机网络路径仍不可达。",
         "模型仍可能产生长推理或非契约输出；代码会标记 not_run，不伪造计划，但交互时延会受影响。",
         "知识库目前是 3 份材料的轻量 RAG，覆盖校历、课程规则和竞赛说明，不等同于完整校园知识库。",
         "当前以单用户/单会话为主，多用户协作、跨设备同步和真实日历 OAuth 还未纳入本轮范围。",
@@ -417,7 +416,7 @@ def build_intro() -> None:
         bullet(doc, text)
     h2(doc, "10.4 后续规划")
     for text in [
-        "平台恢复：解冻/更新 maas-key；在运行时沙箱安装并绑定 weavetime-schedule-v2；创建 v14 并把 Latest 指向 v14。",
+        "平台验证：等 IAM 工作空间授权后，用 Runtime Invocation 测“只回复 OK”200 + 最终输出、“明天下午三点开会一小时”、ToolOutput 只出现一次，再验证 /plan 与 /api/chat；Playground Bug 修复前不切 proxy。",
         "端到端：在可达网络环境完成 AgentArts 真实排程 → 桥 /plan → 后端 /api/chat → 任务清单/日历同步。",
         "成本与体验：关闭不必要推理、压缩系统提示词、优化工具返回、补充 latency/token 看板。",
         "能力：扩大知识库、支持更多文档类型与 OCR、增加多用户协作和真实日历同步。",
@@ -427,7 +426,7 @@ def build_intro() -> None:
 
     h1(doc, "附录：证据与复现")
     para(doc, "最终回归：python backend/tools/final_regression.py；证据目录：docs/evidence/agentarts-20261206/；接口与状态说明：docs/54-agentarts-http-bridge.md。")
-    note(doc, "本材料中的“通过”仅指对应检查项；AgentArts 平台侧当前未完全通过，必须与证据目录一起阅读。")
+    note(doc, "本材料中的“通过”仅指对应检查项；AgentArts 最新状态以队长 2026-12-06 同步和证据 a12 为准；Playground Bug 未修复，Runtime Invocation 待 IAM 授权，线上仍 local。")
     doc.save(OUT / "01-作品介绍-技术部分.docx")
 
 
@@ -447,10 +446,10 @@ def build_regression() -> None:
         ["Fingerprint 一致性", "PASS", "三项一致"],
         ["附件解析", "PASS", "28 个用例"],
         ["proxy 端到端", "PASS", "11 个用例"],
-        ["AgentArts 平台", "未完全通过", "maas-key 冻结、Skill not found、v14 未创建"],
-        ["网站主流程", "未复测", "诊断机访问 1.95.90.149 超时；历史 v3 通过"],
+        ["AgentArts 平台", "配置已更新", "MaaS 直连 200、Skill 确认、Latest -> v14；Playground 平台 Bug 未修复"],
+        ["网站主流程", "队长确认恢复", "1.95.90.149:80/8000 已恢复；本诊断机网络路径仍超时，未本地复测"],
     ], widths=[4.2, 3.4, 9.0])
-    note(doc, "因此最终口径是：“本地回归全部通过；AgentArts 平台运行未完全通过；网站主流程当前未复测。”不能写成端到端全部通过。", RED)
+    note(doc, "最终口径是：“本地回归全部通过；AgentArts 平台配置已更新，但 Playground 已知 Bug 未修复，Runtime Invocation 待 IAM 授权；网站已由队长确认恢复，本诊断机未复测。”不能写成端到端全部通过。", RED)
 
     h1(doc, "2. 后端单元测试")
     para(doc, "命令：cd backend && python -m unittest discover -s tests -t .")
@@ -486,7 +485,7 @@ def build_regression() -> None:
     para(doc, "命令：cd backend && python -m unittest tests.test_proxy_e2e -v")
     para(doc, "结果：11 个用例通过。覆盖转发与返回、Authorization 透传、health 模式、上游 500→502、401/429 不误导、token 不回显、坏 JSON/缺字段→502、不可达/缺 URL/超时→503。")
     h1(doc, "10. 网站主流程验证")
-    para(doc, "2026-12-06 当前诊断机访问 1.95.90.149:80/8000 超时，未能在本机复测网站主流程。历史 v3 公网版本证据：")
+    para(doc, "队长 2026-12-06 确认 ECS 已恢复：1.95.90.149:22 可连接，:80 返回 HTTP 200，:8000/healthz 返回 HTTP 200。本诊断机访问 1.95.90.149:80/8000 仍超时，属于本地网络路径问题，不能据此判断功能问题；未在本机复测。历史 v3 公网版本证据：")
     for text in [
         "B-05：2 个 PDF 候选，截止时间正常，未确认前未写日历；截图 20261130_李丹阳_文档候选任务_05.png。",
         "B-06：3 个扫描 OCR 候选，截止时间正常，未确认前未写日历；截图 20261130_李丹阳_扫描件OCR_06.png。",
@@ -494,15 +493,16 @@ def build_regression() -> None:
         "历史证据目录：docs/evidence/v3-20261129/，B-check-report.md 已标 PASS。",
     ]:
         bullet(doc, text)
-    note(doc, "历史网站证据不能替代 2026-12-06 当前复测；需要在可达网络环境按 docs/53 重新截图。", RED)
-    h1(doc, "11. AgentArts 当前阻塞")
+    note(doc, "历史网站证据不能替代 2026-12-06 当前复测；本诊断机网络路径超时，如需当前截图请在可达网络按 docs/53 补。", RED)
+    h1(doc, "11. AgentArts 当前状态（队长同步）")
     table(doc, ["检查项", "当前结果", "说明"], [
-        ["运行时版本", "v13，2026-12-02 后无新版本", "v14 未创建"],
-        ["Latest", "target_version_name = v13", "未指向 v14"],
-        ["maas-key", "CSMS FROZEN；MaaS 401 ModelArts.81003", "模型不可调用"],
-        ["Skill", "LTS: Skill not found: weavetime-schedule-v2", "排程 Skill 不可用"],
-        ["历史成功", "2026-12-02 ToolOutput；2026-12-03 模型用量", "仅历史"],
-        ["工单", "待队长提供工单号", "已知 Bug 见证据目录"],
+        ["MaaS Key", "已处理；直连 MaaS HTTP 200", "此前空输出是 max_tokens 被 reasoning 消耗 + PowerShell 中文显示问题"],
+        ["Skill", "weavetime-schedule-v2 已确认", "不再按 Skill 缺失/版本未生效排查"],
+        ["运行时", "Latest -> v14", "队长已确认"],
+        ["ECS / 网站", ":22 可连接；:80 200；:8000/healthz 200", "网站已恢复；本诊断机网络路径超时"],
+        ["Playground", "平台已知 Bug；工单 BUG2026112604923", "新建最小智能体也复现；当前未修复"],
+        ["Runtime Invocation", "待 IAM 工作空间授权后测试", "只回复 OK 200 + 最终输出；ToolOutput 只出现一次；再验证 /plan、/api/chat"],
+        ["线上模式", "local", "不切 proxy；不改网站；不删 Agent/运行时/Skill"],
     ], widths=[3.4, 7.0, 5.8])
     h1(doc, "12. 复现命令")
     code(doc, """cd D:\\huawei-ict\\Ycubed_WeaveTime
@@ -644,28 +644,32 @@ def build_evidence() -> None:
     add_title(doc, "AgentArts 证据目录", "织时 WeaveTime · 初赛技术材料",
               "采集：2026-12-06 14:27（Asia/Shanghai）　运行时：managed-weavetime-planner-v0\n"
               "来源：AgentArts 控制面只读 API、AgentIdentity/CSMS、LTS 日志；不含 AK/SK/API Key")
-    h1(doc, "0. 统一口径")
-    para(doc, "配置完成，但当前平台运行未完全通过。", bold=True, color=RED, size=12)
+    h1(doc, "0. 最新口径（队长 2026-12-06 同步）")
+    para(doc, "平台配置已更新；当前阻塞是 Playground 平台已知 Bug，不是网页、MaaS Key 或桥接代码。", bold=True, color=GREEN, size=12)
     for text in [
-        "Agent、运行时、模型、Skill 的配置项存在；",
-        "maas-key 的 CSMS 凭据处于 FROZEN，MaaS 直连 401 ModelArts.81003；",
-        "运行时沙箱找不到 weavetime-schedule-v2，LTS 报 Skill not found；",
-        "当前最新版本 v13，v14 未创建，Latest 指向 v13；",
-        "因此不能写成“AgentArts 已全部通过”。",
+        "MaaS Key 已处理：直连 MaaS HTTP 200，能触发模型响应；此前空输出主要是 max_tokens 被 reasoning 消耗，以及 PowerShell 中文字符显示问题。",
+        "Skill：weavetime-schedule-v2 已确认；运行时 Latest 已指向 v14；不再按 Skill 缺失/版本未生效排查。",
+        "ECS/网站：1.95.90.149:22 可连接，:80 HTTP 200，:8000/healthz HTTP 200；网站已恢复。",
+        "Playground：仍卡住，新建最小智能体也能复现；华为云工程师确认平台已知问题，工单 BUG2026112604923；当前未修复。",
+        "当前线上继续 local；不切 proxy；不改网站；不删 Agent/运行时/Skill；保留桥接代码和分支。",
+        "下一步：等 IAM 工作空间授权后，用 Runtime Invocation 测“只回复 OK”200 + 最终输出、“明天下午三点开会一小时”、ToolOutput 只出现一次，再验证 /plan 与 /api/chat。",
     ]:
         bullet(doc, text)
+    note(doc, "a01–a11 是 2026-12-06 14:27 的控制面采集快照，保留用于说明诊断过程；最新结论以本页和 a12 为准。", RED)
 
-    h1(doc, "1. 当前状态证据")
+    h1(doc, "1. 最新状态证据")
+    evidence_image(doc, "20261206-a12-captain-update.png", "图 0　队长最新状态同步：MaaS 200、v14/Latest、ECS 恢复、Playground 工单 BUG2026112604923", width_in=9.2)
+    para(doc, "以下 a01–a11 为 2026-12-06 14:27 控制面采集快照，保留用于说明诊断过程；最新结论以 a12 与队长同步为准。")
     for name, cap in [
-        ("20261206-a01-runtime-config.png", "图 1　运行时配置：v13 READY、访问域名、调用配置、模型、Skill 绑定"),
-        ("20261206-a03-agent-model-skill.png", "图 2　Agent / 模型 / Skill 配置：GLM-5.3、IAM、weavetime-schedule-v2"),
-        ("20261206-a02-versions-latest.png", "图 3　版本列表与 Latest：v14 未创建，Latest -> v13"),
-        ("20261206-a04-maas-frozen.png", "图 4　MaaS Key：CSMS FROZEN，MaaS 直连 401"),
-        ("20261206-a05-skill-not-found.png", "图 5　LTS：Skill not found: weavetime-schedule-v2"),
-        ("20261206-a08-status-summary.png", "图 6　统一状态表：配置完成 / 运行未完全通过"),
-        ("20261206-a09-v14-missing.png", "图 7　v14 与 Latest -> v14 缺失，需队长补交"),
-        ("20261206-a10-maas-success-missing.png", "图 8　MaaS 直连成功截图当前缺失，需补交"),
-        ("20261206-a11-ticket-known-bugs.png", "图 9　工单号待提供与已知 Bug 列表"),
+        ("20261206-a01-runtime-config.png", "图 1　14:27 快照：运行时 v13、访问域名、调用配置、模型、Skill 绑定"),
+        ("20261206-a03-agent-model-skill.png", "图 2　14:27 快照：Agent / 模型 / Skill 配置：GLM-5.3、IAM、weavetime-schedule-v2"),
+        ("20261206-a02-versions-latest.png", "图 3　14:27 快照：Latest -> v13（队长已确认最新 Latest -> v14）"),
+        ("20261206-a04-maas-frozen.png", "图 4　14:27 快照：maas-key FROZEN / 401（队长已确认直连 200）"),
+        ("20261206-a05-skill-not-found.png", "图 5　14:27 快照：LTS Skill not found（队长已确认 Skill 生效）"),
+        ("20261206-a08-status-summary.png", "图 6　14:27 快照：统一状态表（历史诊断）"),
+        ("20261206-a09-v14-missing.png", "图 7　14:27 快照：v14 缺失（队长已确认 v14/Latest，需补截图）"),
+        ("20261206-a10-maas-success-missing.png", "图 8　14:27 快照：MaaS 成功截图缺失（队长已确认 200，需补截图）"),
+        ("20261206-a11-ticket-known-bugs.png", "图 9　14:27 快照：此前工单/Bug 页（最新工单 BUG2026112604923 见 a12）"),
     ]:
         evidence_image(doc, name, cap)
 
@@ -675,7 +679,7 @@ def build_evidence() -> None:
         ("20261206-a07-usage-success.png", "图 11　历史 GLM-5.3 用量：24,686/292；25,425/147；81,007/4,086"),
     ]:
         evidence_image(doc, name, cap)
-    note(doc, "历史成功只证明“曾经可用”，不能代表当前 v13 已通过。", RED)
+    note(doc, "历史成功只证明“曾经可用”；队长 2026-12-06 已确认最新状态，当前不再按 Skill 缺失排查。", RED)
 
     h1(doc, "3. 历史控制台截图（仅作历史参考）")
     for name, cap in [
@@ -687,29 +691,30 @@ def build_evidence() -> None:
 
     h1(doc, "4. 缺失证据与补交清单")
     table(doc, ["缺失项", "当前情况", "补交要求"], [
-        ["v14 与 Latest->v14", "v14 未创建，Latest->v13", "队长创建 v14，Latest 指向 v14，补两张控制台截图"],
-        ["MaaS Key 直连成功", "CSMS FROZEN，直连 401", "解冻/更新 Key，直连 MaaS 200 截图"],
-        ["AgentArts 工单号", "未找到工单号", "队长提供工单号，或按建议描述提交后回填"],
+        ["v14 与 Latest->v14", "队长已确认 v14/Latest", "补两张控制台截图（v14 详情 + Latest 的 target_version_name=v14）"],
+        ["MaaS Key 直连成功", "队长已确认直连 200", "补一张 HTTP 200 + 模型返回截图；不要把历史运行时成功写成当前直连"],
+        ["AgentArts 工单号", "已提供 BUG2026112604923", "确认工单号与平台已知 Bug 说明已写入材料"],
         ["当前控制台配置截图", "登录受 MFA 限制，本次用 API 快照", "队长登录后补 a01–a03 对应控制台截图"],
-        ["网站主流程当前复测", "诊断机访问 1.95.90.149 超时", "在可达网络按 docs/53 复测并截图"],
+        ["网站主流程当前复测", "队长确认 ECS/网站恢复；本机网络超时", "在可达网络按 docs/53 复测并截图"],
     ], widths=[4.0, 6.0, 6.7])
 
-    h1(doc, "5. 已知 Bug / 工单建议")
-    table(doc, ["编号", "现象", "证据"], [
-        ["AA-01", "maas-key CSMS FROZEN；MaaS 401 ModelArts.81003", "a04 / a10"],
-        ["AA-02", "Skill not found: weavetime-schedule-v2", "a05"],
-        ["AA-03", "v14 未创建，Latest -> v13", "a02 / a09"],
-        ["AA-04", "网站 1.95.90.149:80/8000 诊断机不可达", "a08"],
+    h1(doc, "5. 已知 Bug 与工单")
+    table(doc, ["编号", "现象", "证据 / 状态"], [
+        ["AA-01", "MaaS Key：此前 401，空输出主要因 max_tokens 被 reasoning 消耗 + PowerShell 中文显示", "队长已处理，直连 200；a04/a10 为历史快照"],
+        ["AA-02", "Skill：此前 LTS Skill not found", "队长已确认 weavetime-schedule-v2 生效；a05 为历史快照"],
+        ["AA-03", "v14 / Latest：此前 v14 未创建", "队长已确认 Latest -> v14；需补截图"],
+        ["AA-04", "AgentArts Playground 卡住；新建最小智能体也复现", "平台已知 Bug；工单 BUG2026112604923；未修复"],
+        ["AA-05", "网站：本诊断机访问 1.95.90.149 超时", "队长确认 :80/:8000 恢复；本机网络路径问题"],
     ], widths=[2.0, 10.5, 4.2])
-    code(doc, """建议工单描述：
-AgentArts 运行时 managed-weavetime-planner-v0 的 maas-key 凭据被冻结，
-MaaS 调用返回 401 ModelArts.81003；同时运行时沙箱提示
-Skill not found: weavetime-schedule-v2。请协助解冻凭据、确认 Skill 安装/绑定，
-并提供 v14 版本与 Latest 指向 v14 的配置证据。""")
+    code(doc, """最新工单：BUG2026112604923
+问题：AgentArts Playground 卡住；新建最小智能体也能复现。
+华为云工程师确认是平台已知问题，当前未修复。
+影响：不能依赖 Playground 做验收；改用 Runtime Invocation 接口测试。
+说明：不是我们的网页、MaaS Key 或桥接代码导致。""")
 
     h1(doc, "6. 复现与文件")
     para(doc, "复现：python docs/evidence/agentarts-20261206/collect_snapshot.py；python docs/evidence/agentarts-20261206/make_evidence.py。两个脚本只读，不修改运行时/Agent/Skill/线上配置。")
-    para(doc, "文件：snapshot.json、20261206-a01~a11（PNG+HTML）、historical-01~06、README.md。")
+    para(doc, "文件：snapshot.json、20261206-a01~a12（PNG+HTML）、historical-01~06、README.md。")
     doc.save(OUT / "04-AgentArts证据目录.docx")
 
 
@@ -727,23 +732,23 @@ def build_ask() -> None:
     ], widths=[6.0, 7.0, 3.5])
     h1(doc, "2. 需要队长/你补交的 AgentArts 证据")
     for text in [
-        "v14 版本详情截图，以及访问方式 Latest 的 target_version_name = v14 截图；当前只有 v13，不能冒充。",
-        "MaaS Key 直连成功截图（HTTP 200 + 模型返回）；当前 maas-key 为 FROZEN，直连 401。",
-        "AgentArts 工单号；当前材料中没有，已知 Bug 描述可参考证据目录 a11。",
+        "v14 版本详情截图，以及访问方式 Latest 的 target_version_name = v14 截图；队长已确认 v14/Latest，需补实际截图。",
+        "MaaS Key 直连成功截图（HTTP 200 + 模型返回）；队长已确认直连 200，需补截图。",
+        "AgentArts 工单号：已提供 BUG2026112604923（Playground 平台已知 Bug）；请确认写入材料。",
         "当前控制台配置截图（运行时/Agent/模型/Skill）；本次登录受 MFA 限制，使用了控制面 API 快照。",
-        "网站 1.95.90.149:80/8000 的可达地址或安全组确认；当前诊断机访问超时，网站主流程未复测。",
+        "网站 1.95.90.149:80/8000 已由队长确认恢复；本诊断机仍超时，如需当前截图请在可达网络复测。",
     ]:
         bullet(doc, text)
     h1(doc, "3. 技术材料口径")
-    para(doc, "请统一使用：“本地后端/桥接/E2E/边界/附件解析回归通过；AgentArts 配置完成，但当前平台运行未完全通过（maas-key 冻结、Skill not found、v14 未创建）；网站主流程当前未复测。”", bold=True)
-    para(doc, "不要写成“AgentArts 已全部通过”或“端到端全部通过”。历史成功证据（2026-12-02 ToolOutput、2026-12-03 模型用量）只能标注为历史。")
+    para(doc, "请统一使用：“本地后端/桥接/E2E/边界/附件解析回归通过；AgentArts 配置已更新（MaaS 直连 200、Skill 确认、Latest -> v14）；当前平台阻塞是 Playground 已知 Bug（工单 BUG2026112604923，未修复）；Runtime Invocation 待 IAM 工作空间授权；网站已由队长确认恢复，本诊断机未复测；线上仍 local。”", bold=True)
+    para(doc, "不要写成“AgentArts 已全部通过”或“端到端全部通过”。历史成功证据（2026-12-02 ToolOutput、2026-12-03 模型用量）只能标注为历史；此前 a01–a11 的 v13/FROZEN/Skill not found 是 14:27 诊断快照，最终以队长 2026-12-06 同步和 a12 为准。")
     h1(doc, "4. 我这边已交付")
     table(doc, ["文件", "内容"], [
         ["01-作品介绍-技术部分.docx / .pdf", "作品简介、痛点、场景、编排、架构、模型资产、AgentArts 配置、状态、指标、安全成本局限规划"],
-        ["02-最终回归与效果指标.docx / .pdf", "274 后端、32 桥、13/13 E2E、20/20 边界、30/30 评测、28 附件、11 proxy；AgentArts 当前阻塞"],
+        ["02-最终回归与效果指标.docx / .pdf", "274 后端、32 桥、13/13 E2E、20/20 边界、30/30 评测、28 附件、11 proxy；AgentArts 最新状态与 Playground 工单"],
         ["03-接口说明.docx / .pdf", "现有接口冻结说明、/plan 契约、/api/chat 四态、错误码；不新增接口"],
-        ["04-AgentArts证据目录.docx / .pdf", "当前状态截图、历史证据、缺失项、已知 Bug、复现方式"],
-        ["docs/evidence/agentarts-20261206/", "a01–a11 截图、snapshot.json、历史截图、README"],
+        ["04-AgentArts证据目录.docx / .pdf", "a12 队长最新同步、当前/历史证据、缺失项、已知 Bug、复现方式"],
+        ["docs/evidence/agentarts-20261206/", "a01–a12 截图、snapshot.json、历史截图、README"],
     ], widths=[7.0, 9.0])
     note(doc, "所有材料只读生成，没有修改网站、线上配置、Agent、运行时或 Skill。")
     doc.save(OUT / "05-给方可圆的需求清单.docx")
